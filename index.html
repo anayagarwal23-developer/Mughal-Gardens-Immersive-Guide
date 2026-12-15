@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2a1a12">
+<title>Walk Through a Mughal Garden</title>
+<meta name="description" content="Walk through a 3D Mughal garden on your phone, with a narrated guided tour, a garden plan and the flowers and trees the Mughals planted.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{ "imports": { "three": "./js/three.module.min.js" } }</script>
+<link rel="modulepreload" href="js/three.module.min.js">
+<link rel="modulepreload" href="js/garden.js">
+</head>
+<body data-mode="overview">
+<canvas id="scene" aria-label="3D view of a Mughal garden"></canvas>
+<div id="tags" aria-hidden="false"></div>
+
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true">✦</span><span>A Mughal Garden</span></div>
+  <button id="btnSound" class="chip" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="waves" d="M16 8.5c1.5 1 1.5 6 0 7M18.5 6c3 2.5 3 9.5 0 12" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path class="cross" d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Sound on</span></button>
+</header>
+
+<div id="hint" class="hint"><b>Drag</b> to look around · <b>Tap</b> anywhere to go there</div>
+<div id="toast" class="toast" role="status"></div>
+
+<nav class="dock" aria-label="Main">
+  <button id="btnTour" class="btn primary big"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>Start the tour</button>
+  <div class="row">
+    <button id="btnView" class="btn">Walk in</button>
+    <button id="btnPlan" class="btn">Garden plan</button>
+    <button id="btnFlora" class="btn">Flowers &amp; trees</button>
+    <button id="btnAbout" class="btn icon" aria-label="About this garden">i</button>
+  </div>
+</nav>
+
+<!-- info card for a place -->
+<section id="card" class="card" aria-live="polite">
+  <button id="cardClose" class="x" aria-label="Close">×</button>
+  <h2 id="cardTitle"></h2>
+  <p id="cardText"></p>
+  <button id="cardGo" class="btn primary">Go there</button>
+</section>
+
+<!-- guided tour -->
+<section id="tourPanel" class="tour" aria-live="polite">
+  <div class="bar"><div id="tourBar"></div></div>
+  <div class="tourhead"><span id="tourStep" class="step"></span><button id="tourClose" class="x" aria-label="End the tour">×</button></div>
+  <h2 id="tourTitle"></h2>
+  <p id="tourText" class="caption"></p>
+  <div class="tourbtns">
+    <button id="tourPrev" class="btn">Back</button>
+    <button id="tourPause" class="btn">Pause</button>
+    <button id="tourNext" class="btn primary">Next</button>
+  </div>
+</section>
+
+<section id="tourEnd" class="sheet small">
+  <div class="sheetbody center">
+    <div class="ornament" aria-hidden="true">❖</div>
+    <h2>Thank you for visiting</h2>
+    <p>You have walked through a Mughal garden of paradise.</p>
+    <div class="stack">
+      <button id="exploreBtn" class="btn primary close">Explore on my own</button>
+      <button id="againBtn" class="btn">Watch the tour again</button>
+    </div>
+  </div>
+</section>
+
+<section id="plan" class="sheet" aria-label="Garden plan">
+  <div class="sheethead"><h2>Garden plan</h2><button class="x close" aria-label="Close">×</button></div>
+  <div class="sheetbody">
+    <p class="lead">Tap a number to learn about that part of the garden.</p>
+    <div id="planWrap" class="planwrap"></div>
+    <div id="planInfo" class="planinfo"><p class="muted">The tomb is at the top (north). The entrance gateway is at the bottom.</p></div>
+    <ol id="planList" class="planlist"></ol>
+  </div>
+</section>
+
+<section id="flora" class="sheet" aria-label="Flowers and trees">
+  <div class="sheethead"><h2>Flowers &amp; trees</h2><button class="x close" aria-label="Close">×</button></div>
+  <div class="sheetbody">
+    <p class="lead">Plants the Mughals loved and planted in their gardens. The word in italics is the name used in Persian or Hindi.</p>
+    <div id="floraGrid" class="floragrid"></div>
+  </div>
+</section>
+
+<section id="about" class="sheet" aria-label="About">
+  <div class="sheethead"><h2>About this garden</h2><button class="x close" aria-label="Close">×</button></div>
+  <div class="sheetbody prose">
+    <p>This is an imagined Mughal garden, built in 3D to show the main ideas of the <i>char bagh</i>, or four-part garden. It is not an exact copy of any one real garden, but it borrows from real ones: the long water axis and the tomb at the end, like the Taj Mahal; the red sandstone and white marble, like Humayun's Tomb in Delhi; and the sunken beds, cypress avenues and fountains found in many gardens of the time.</p>
+    <h3>How to use it</h3>
+    <ul>
+      <li><b>Start the tour</b> for a narrated walk through 12 stops. The words also appear on screen, so you can follow along without earphones.</li>
+      <li><b>Drag</b> to look around. <b>Tap</b> anywhere on the ground to walk there.</li>
+      <li>Tap a <b>name tag</b> to read about that place.</li>
+      <li><b>View from above</b> shows the whole garden; pinch to zoom.</li>
+    </ul>
+    <h3>Places to visit</h3>
+    <p>Humayun's Tomb, Delhi · Taj Mahal and Ram Bagh, Agra · Shalimar Gardens, Lahore · Shalimar Bagh and Nishat Bagh, Srinagar.</p>
+    <p class="muted small">Made for an exhibition. 3D view built with three.js. Narration uses your device's built-in voice.</p>
+  </div>
+</section>
+
+<div id="loading" class="loading">
+  <div class="ornament spin" aria-hidden="true">✦</div>
+  <p>Opening the garden gates…</p>
+</div>
+<div id="nogl" class="loading hidden">
+  <p>Sorry, this device can't show the 3D garden. Try a newer browser, or ask at the stall.</p>
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

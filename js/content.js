@@ -1,0 +1,156 @@
+// All the words on the site live here, so they are easy to edit.
+
+export const TOUR = [
+  {
+    title: 'Welcome to the garden',
+    text: 'You are standing just inside the great gateway of a Mughal garden. Look straight ahead. One long line of water runs all the way to the tomb at the far end, and everything in the garden is arranged around it. The Mughal emperors ruled much of South Asia from the early 1500s to the 1700s, and gardens like this were among their proudest creations.',
+    pos: [0, 2.0, 55], look: [0, 9, -75],
+  },
+  {
+    title: 'A picture of paradise',
+    text: 'From above, you can see the plan. Two water channels cross in the middle and divide the garden into four equal parts. This is called a char bagh, which means four gardens. The four channels stand for the four rivers of paradise described in the Quran: rivers of water, milk, wine and honey.',
+    pos: [75, 90, 80], look: [0, 0, -12],
+  },
+  {
+    title: 'The walls',
+    text: 'High walls of red sandstone surround the whole garden. Our word paradise comes from the old Persian word pairidaeza, which simply meant a walled enclosure. Outside lay dust, heat and noise. Inside, behind the walls, was a cool, green and ordered world.',
+    pos: [-40, 2.2, 3.2], look: [-58.4, 4.5, -7],
+  },
+  {
+    title: 'Raised walkways',
+    text: 'The paths are built higher than the flower beds. Walking along them, visitors looked down over the flowers, as if over a carpet. In fact, Persian and Mughal carpets were often woven with this very pattern of channels, paths and flower beds, so that a garden could be carried indoors.',
+    pos: [-50, 2.1, 1.8], look: [0, 0.4, 0],
+  },
+  {
+    title: 'Running water',
+    text: 'Water is the heart of the garden. It was brought from a river or a deep well, often lifted by oxen turning a wheel, and then it flowed gently by gravity through these narrow stone channels. The sound and movement of water cooled the air in the hot Indian summer.',
+    pos: [2.6, 1.5, 32], look: [0, -0.1, 10],
+  },
+  {
+    title: 'The central pool',
+    text: 'Where the two channels meet is a square pool with fountains. The Mughals called a pool like this a hauz. It is the centre of the whole design. Sitting beside it, you could see the garden reflected in still water and hear the fountains splashing all around you.',
+    pos: [3.2, 3.0, 19], look: [0, 0.6, 0],
+  },
+  {
+    title: 'The four quadrants',
+    text: 'Each of the four parts is divided again into four smaller beds, giving sixteen in all. The beds are sunken, so that flowers and fruit grow at about the height of a visitor\'s hand. A small fountain sits where the narrower paths cross.',
+    pos: [28.5, 3.4, 45], look: [28.5, -0.5, 27],
+  },
+  {
+    title: 'Cypress and fruit trees',
+    text: 'Tall, dark cypress trees line the main walkway. The cypress stays green all year, so it stood for eternity. Fruit trees, such as mango, orange and pomegranate, flower and fruit again every year, so they stood for life and renewal. Planting them together showed both ideas side by side.',
+    pos: [3.0, 1.75, 46], look: [6, 5, 12],
+  },
+  {
+    title: 'Flowers',
+    text: 'The beds were planted with roses, tulips, narcissus, irises, carnations and sweet-smelling jasmine. The emperor Babur, who founded the Mughal dynasty, loved flowers. He wrote that in the hills near Kabul he once had thirty-two or thirty-three different kinds of tulip counted.',
+    pos: [4.6, 1.0, 5.4], look: [22, -0.4, 8.5],
+  },
+  {
+    title: 'The tomb',
+    text: 'At the end of the main axis, on a high terrace, stands a tomb of red sandstone and white marble. Great Mughal tombs, such as Humayun\'s Tomb in Delhi and the Taj Mahal in Agra, were built inside gardens like this one, so that the person buried there would rest in a garden of paradise.',
+    pos: [0, 3.6, -18], look: [0, 13, -75],
+  },
+  {
+    title: 'Babur, the first gardener',
+    text: 'Babur came to India from Kabul in 1526. He complained in his memoirs that the plains of Hindustan had no running water and no gardens. So he started building them. One of the first, in Agra, is still known today as the Ram Bagh. Every Mughal emperor after him built gardens of his own.',
+    pos: [-58, 42, 55], look: [0, 4, -30],
+  },
+  {
+    title: 'Gardens across the empire',
+    text: 'You can still visit Mughal gardens today: the Shalimar Bagh and Nishat Bagh beside Dal Lake in Kashmir, the Shalimar Gardens in Lahore, Humayun\'s Tomb in Delhi and the Taj Mahal in Agra. Thank you for walking through this garden. You can now explore it on your own.',
+    pos: [0, 55, 115], look: [0, 6, -30],
+  },
+];
+
+// Places that have floating name tags in 3D and numbered dots on the plan.
+export const PLACES = [
+  {
+    id: 'gate', name: 'The Gateway', at: [0, 16.5, 62], plan: [0, 62],
+    walk: [0, 40],
+    text: 'Visitors entered through a single great gateway of red sandstone. Its tall pointed arch is called an iwan. From the gateway you see the whole length of the garden at once, with the water leading your eye to the tomb.',
+  },
+  {
+    id: 'pool', name: 'Central Pool', at: [0, 4.5, 0], plan: [0, 0],
+    walk: [8.5, 8.5],
+    text: 'The square pool, or hauz, sits where the two main channels cross. Fountains splash in the middle and at the corners. It is the centre point of the whole garden plan.',
+  },
+  {
+    id: 'channel', name: 'Water Channel', at: [0, 2.2, 32], plan: [0, 32],
+    walk: [2.6, 34],
+    text: 'Narrow channels lined with stone carry water through the garden. The water moves slowly by gravity. Small fountains along the way add sound and keep the air cool.',
+  },
+  {
+    id: 'tomb', name: 'The Tomb', at: [0, 34, -75], plan: [0, -75],
+    walk: [0, -40],
+    text: 'The tomb stands on a high terrace at the end of the main axis. It is built of red sandstone with white marble outlines, and topped by a white marble dome and four small domed pavilions called chhatris.',
+  },
+  {
+    id: 'terrace', name: 'Terrace Steps', at: [0, 6.5, -56], plan: [0, -55],
+    walk: [0, -50],
+    text: 'A wide flight of steps leads up to the terrace. The terrace is decorated with rows of arched niches, outlined in white marble.',
+  },
+  {
+    id: 'beds', name: 'Sunken Flower Beds', at: [16, 2.2, 16], plan: [16, 16],
+    walk: [3.5, 16],
+    text: 'Each of the four quadrants is split into four sunken beds. Flowers grow along the edges, close to the eye of anyone walking past on the raised paths, and fruit trees fill the middle.',
+  },
+  {
+    id: 'qfountain', name: 'Quadrant Fountain', at: [28.5, 2.4, 28.5], plan: [28.5, 28.5],
+    walk: [28.5, 33],
+    text: 'Where the smaller paths cross in each quadrant, a little pool with a fountain repeats the pattern of the big central pool, on a smaller scale.',
+  },
+  {
+    id: 'cypress', name: 'Cypress Avenue', at: [-6.8, 10.5, 24], plan: [-6.8, 24],
+    walk: [-3, 30],
+    text: 'Cypress trees line the main walkway. Evergreen and tall, the cypress stood for eternity, while the fruit trees beside them stood for life and renewal.',
+  },
+  {
+    id: 'wall', name: 'Garden Walls', at: [-59, 9.5, -20], plan: [-59, -20],
+    walk: [-55, -20],
+    text: 'Sandstone walls with a row of blind arches on the inside enclose the whole garden. Towers with domed pavilions stand at the four corners.',
+  },
+];
+
+export const FLORA = [
+  {
+    id: 'rose', name: 'Rose', local: 'gul',
+    text: 'The favourite flower of Persian poetry. Rose water was used in food, medicine and perfume. According to the emperor Jahangir\'s memoirs, his wife Nur Jahan\'s mother discovered a way to make attar, a rich perfumed oil, from roses.',
+  },
+  {
+    id: 'tulip', name: 'Tulip', local: 'lala',
+    text: 'Wild tulips grow in the hills of Afghanistan and Central Asia, where the Mughals came from. Babur wrote that near Kabul he once had 32 or 33 different kinds of tulip counted.',
+  },
+  {
+    id: 'narcissus', name: 'Narcissus', local: 'nargis',
+    text: 'A small, sweet-smelling spring flower. In Persian poetry the narcissus stands for an eye, because its pale petals and dark centre seem to be looking at you.',
+  },
+  {
+    id: 'iris', name: 'Iris', local: 'susan',
+    text: 'Irises appear again and again in Mughal paintings and in the stone inlay of the Taj Mahal. In Kashmir they are still planted in large numbers.',
+  },
+  {
+    id: 'jasmine', name: 'Jasmine', local: 'chameli',
+    text: 'White jasmine opens and smells strongest in the evening. Some Mughal gardens, such as the Mehtab Bagh, the moonlight garden across the river from the Taj Mahal, were planted with pale, fragrant flowers to be enjoyed at night.',
+  },
+  {
+    id: 'cypress', name: 'Cypress', local: 'sarv',
+    text: 'Tall, slender and always green, the cypress stood for eternity. It was planted in long avenues beside the walkways and channels.',
+  },
+  {
+    id: 'chinar', name: 'Chinar (Plane tree)', local: 'chinar',
+    text: 'A huge shady tree with leaves that turn red and gold in autumn. The Mughals planted many chinars in Kashmir; Akbar\'s Nasim Bagh in Srinagar was planted with hundreds of them.',
+  },
+  {
+    id: 'mango', name: 'Mango', local: 'aam',
+    text: 'Babur did not like much about India at first, but he praised the mango and called it the best fruit of Hindustan. Mango groves were planted in many Mughal gardens.',
+  },
+  {
+    id: 'pomegranate', name: 'Pomegranate', local: 'anar',
+    text: 'The pomegranate is one of the fruits of paradise named in the Quran. With its red flowers and red fruit, it was a favourite garden tree.',
+  },
+  {
+    id: 'orange', name: 'Orange', local: 'narang',
+    text: 'Babur planted orange and pomegranate trees in his Garden of Fidelity, the Bagh-i Wafa, near Jalalabad, and wrote with pride about the oranges turning yellow.',
+  },
+];
