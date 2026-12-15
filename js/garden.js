@@ -91,9 +91,23 @@ function makeTextures(maxAniso) {
     g.fillStyle = '#56782f'; g.fillRect(0, 0, s, s);
     noise(g, s, 6000, ['#4c6d29', '#638a37', '#6e933d', '#466426', '#7a9c46'], 0.8, 2.6, 0.5, r);
   });
-  const field = canvasTex(256, (g, s) => {
-    g.fillStyle = '#7f8a45'; g.fillRect(0, 0, s, s);
-    noise(g, s, 3000, ['#8b9450', '#737e3c', '#998f55', '#6a7a3a', '#a49a5e'], 2, 9, 0.35, r);
+  // a patchwork of farm fields, with crop rows and hedges between them
+  const field = canvasTex(1024, (g, s) => {
+    g.fillStyle = '#7a8442'; g.fillRect(0, 0, s, s);
+    const cols = ['#8a9449', '#6f7f3a', '#a89a58', '#7d8f40', '#b3a464', '#5f7434', '#94884c', '#c2b06e'];
+    const split = (x, y, w, h, d) => {
+      if (d > 4 || (d > 2 && r() < 0.3)) {
+        g.fillStyle = cols[(r() * cols.length) | 0]; g.fillRect(x + 2, y + 2, w - 4, h - 4);
+        g.globalAlpha = 0.18; g.strokeStyle = r() < 0.5 ? '#4f5e2a' : '#d6c88a'; g.lineWidth = 2;
+        const vert = r() < 0.5;
+        for (let k = 6; k < (vert ? w : h); k += 7) { g.beginPath(); if (vert) { g.moveTo(x + k, y + 3); g.lineTo(x + k, y + h - 3); } else { g.moveTo(x + 3, y + k); g.lineTo(x + w - 3, y + k); } g.stroke(); }
+        g.globalAlpha = 1; return;
+      }
+      if (w > h) { const k = w * (0.3 + r() * 0.4); split(x, y, k, h, d + 1); split(x + k, y, w - k, h, d + 1); }
+      else { const k = h * (0.3 + r() * 0.4); split(x, y, w, k, d + 1); split(x, y + k, w, h - k, d + 1); }
+    };
+    split(0, 0, s, s, 0);
+    noise(g, s, 5000, ['#55652c', '#9a9058', '#6d7a3c'], 1, 4, 0.18, r);
   });
   for (const t of [sandstone, paving, marble, grass, field]) t.anisotropy = maxAniso;
   return { sandstone, paving, marble, grass, field };
@@ -220,14 +234,26 @@ function waterMaterial(sunDir) {
 function skyMaterial(sunDir) {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { uSun: { value: sunDir.clone() } },
+    uniforms: { uSun: { value: sunDir.clone() }, uTime: { value: 0 } },
     vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform vec3 uSun; varying vec3 vD;
+    fragmentShader: `uniform vec3 uSun; uniform float uTime; varying vec3 vD;
+      float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+        return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
+      float fbm(vec2 p){ float a = 0.5, v = 0.0; for (int i = 0; i < 5; i++){ v += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return v; }
       void main(){
         float y = max(vD.y, 0.0);
         vec3 zen = vec3(0.30,0.52,0.82), hor = vec3(0.98,0.84,0.62), mid = vec3(0.62,0.74,0.88);
         vec3 c = mix(hor, mid, smoothstep(0.0, 0.18, y)); c = mix(c, zen, smoothstep(0.15, 0.75, y));
         if (vD.y < 0.0) c = hor * 0.95;
+        // soft drifting clouds, thinning toward the horizon
+        if (vD.y > 0.02) {
+          vec2 cp = vD.xz / (vD.y + 0.12) * 1.6 + vec2(uTime * 0.012, uTime * 0.005);
+          float cl = smoothstep(0.52, 0.78, fbm(cp));
+          float lit = 0.5 + 0.5 * fbm(cp * 1.7 + 3.0);
+          vec3 ccol = mix(vec3(0.86, 0.80, 0.76), vec3(1.0, 0.95, 0.86), lit);
+          c = mix(c, ccol, cl * smoothstep(0.02, 0.22, vD.y) * 0.85);
+        }
         float s = max(dot(vD, normalize(uSun)), 0.0);
         c += vec3(1.0,0.78,0.5) * (pow(s, 8.0) * 0.35 + pow(s, 60.0) * 0.6) + vec3(1.0,0.95,0.85) * smoothstep(0.9993, 0.9997, s) * 1.5;
         gl_FragColor = vec4(c, 1.0);
@@ -268,13 +294,14 @@ export function createGarden(canvas, opts = {}) {
 
   const scene = new THREE.Scene();
   const horizon = new THREE.Color('#e9d4b4');
-  scene.fog = new THREE.Fog(horizon, 160, 760);
+  scene.fog = new THREE.Fog(horizon, 170, 900);
   scene.background = horizon;
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 1400);
   const sunDir = new THREE.Vector3(-0.55, 0.42, 0.72).normalize();
 
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), skyMaterial(sunDir)));
+  const skyMat = skyMaterial(sunDir);
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), skyMat));
   const hemi = new THREE.HemisphereLight('#c3d8f2', '#8a6a48', 1.15); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffd7a6', 2.7);
   sun.position.copy(sunDir).multiplyScalar(200); sun.target.position.set(0, 0, -15);
@@ -300,11 +327,15 @@ export function createGarden(canvas, opts = {}) {
   const W = WALL_IN;
 
   // ground: lawn inside, fields outside
-  T.grass.repeat.set(30, 40); T.field.repeat.set(90, 90);
+  T.grass.repeat.set(30, 40); T.field.repeat.set(7, 7);
   const lawn = new THREE.Mesh(new THREE.PlaneGeometry(W.x1 - W.x0, W.z1 - W.z0), mats.lawn);
   lawn.rotation.x = -Math.PI / 2; lawn.position.set(0, -0.35, (W.z0 + W.z1) / 2); lawn.receiveShadow = true; scene.add(lawn);
   const outside = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), mats.field);
   outside.rotation.x = -Math.PI / 2; outside.position.y = -0.4; outside.receiveShadow = true; scene.add(outside);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(9, 600).rotateX(-Math.PI / 2).translate(0, -0.37, W.z1 + 302), new THREE.MeshLambertMaterial({ color: '#c4a27a' }));
+  road.receiveShadow = true; scene.add(road);
+  const forecourt = new THREE.Mesh(new THREE.PlaneGeometry(60, 24).rotateX(-Math.PI / 2).translate(0, -0.37, W.z1 + 13), road.material);
+  forecourt.receiveShadow = true; scene.add(forecourt);
 
   // ---- paths (top at y=0) ----
   const P = (x0, x1, z0, z1, y0 = -0.36, y1 = 0) => B.add('pave', boxFrom(x0, x1, y0, y1, z0, z1));
@@ -525,7 +556,7 @@ export function createGarden(canvas, opts = {}) {
   const r = rng(42);
   const trunkMat = new THREE.MeshLambertMaterial({ color: '#5a4030' });
   const cypressMat = swayMaterial({ color: '#2f4a26' }, 0.012);
-  const leafMat = swayMaterial({ vertexColors: false }, 0.02);
+  const leafMat = swayMaterial({ vertexColors: true }, 0.02);
   const fruitMat = new THREE.MeshLambertMaterial();
 
   const cypGeo = (() => {
@@ -533,9 +564,28 @@ export function createGarden(canvas, opts = {}) {
     return g;
   })();
   const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1.6, 6).translate(0, 0.8, 0);
-  const crownGeo = new THREE.IcosahedronGeometry(1, 1);
-  { const p = crownGeo.attributes.position; const rr = rng(3); for (let i = 0; i < p.count; i++) { const k = 0.85 + rr() * 0.3; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.85 + 0.0, p.getZ(i) * k); } crownGeo.computeVertexNormals(); }
-  crownGeo.translate(0, 1, 0);
+  const crownGeo = (() => {
+    const rr = rng(3), parts = [];
+    for (const [cx, cy, cz, sc] of [[0, 0.15, 0, 0.82], [0.42, -0.08, 0.2, 0.62], [-0.38, -0.05, -0.25, 0.64], [0.05, 0.05, -0.45, 0.55], [-0.1, 0.55, 0.12, 0.5]]) {
+      const g = new THREE.IcosahedronGeometry(1, 1).toNonIndexed();
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const k = 0.88 + rr() * 0.24;
+        p.setXYZ(i, cx + p.getX(i) * sc * k, cy + p.getY(i) * sc * k * 0.85, cz + p.getZ(i) * sc * k);
+      }
+      parts.push(g);
+    }
+    const g = mergeGeometries(parts);
+    const p = g.attributes.position, n = new Float32Array(p.count * 3), c = new Float32Array(p.count * 3);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.set(p.getX(i), (p.getY(i) - 0.1) * 1.3, p.getZ(i)).normalize(); n.set([v.x, v.y, v.z], i * 3);
+      const b = THREE.MathUtils.clamp(0.62 + (p.getY(i) + 0.6) * 0.32 + (rr() - 0.5) * 0.1, 0.5, 1.12);
+      c.set([b, b, b * 0.95], i * 3);
+    }
+    g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    return g.translate(0, 1, 0);
+  })();
   const crownGeoSway = crownGeo;
 
   const cyp = [], fruitTrees = [], outsideTrees = [];
@@ -557,7 +607,7 @@ export function createGarden(canvas, opts = {}) {
   // chinar trees in the forecourt corners
   for (const [x, z] of [[-46, -80], [46, -80], [-46, -64], [46, -64], [-44, 56.5], [44, 56.5]]) fruitTrees.push({ x, z, kind: 3, s: 4.6 + r() * 0.6 });
   // outside the walls
-  for (let i = 0; i < (lowPower ? 220 : 380); i++) {
+  for (let i = 0; i < (lowPower ? 150 : 380); i++) {
     const a = r() * Math.PI * 2, d = 80 + Math.pow(r(), 1.4) * 330;
     const x = Math.cos(a) * d, z = Math.sin(a) * d * 1.1 - 15;
     if (Math.abs(x) < 16 && z > 60) continue;
@@ -641,15 +691,25 @@ export function createGarden(canvas, opts = {}) {
   im(bushGeo, swayMaterial({ color: '#3f6427' }, 0.03), bushes.length, (i, d) => { const [x, z] = bushes[i]; d.position.set(x, -0.35, z); d.scale.setScalar(0.8 + r() * 0.5); d.rotation.y = r() * 6; d.updateMatrix(); }, false);
 
   // ---- distant hills ----
-  const hillGeos = [];
-  for (let i = 0; i < 26; i++) {
-    const a = i / 26 * Math.PI * 2 + r() * 0.2, d = 520 + r() * 220;
-    const g = new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-    g.scale(90 + r() * 120, 22 + r() * 45, 60 + r() * 60).rotateY(-a).translate(Math.cos(a) * d, -2, Math.sin(a) * d);
-    hillGeos.push(g.toNonIndexed());
-  }
-  const hills = new THREE.Mesh(mergeGeometries(hillGeos), new THREE.MeshLambertMaterial({ color: '#8e9a6c' }));
-  scene.add(hills);
+  // two ranges of hills around the horizon: a nearer green one and a far blue one in the haze
+  const ridge = (radius, base, amp, seed, segs = 240) => {
+    const rr = rng(seed), ph = [rr() * 6, rr() * 6, rr() * 6, rr() * 6];
+    const pos = [], idx = [];
+    for (let i = 0; i <= segs; i++) {
+      const a = i / segs * Math.PI * 2;
+      let h = Math.sin(a * 3 + ph[0]) * 0.35 + Math.sin(a * 7 + ph[1]) * 0.25 + Math.sin(a * 17 + ph[2]) * 0.12 + Math.sin(a * 41 + ph[3]) * 0.05;
+      h = base + amp * Math.max(0.08, 0.55 + h);
+      const toward = Math.cos(a - Math.PI / 2); // keep the view behind the gateway lower
+      h *= 1 - 0.35 * Math.max(0, toward);
+      const x = Math.cos(a) * radius, z = Math.sin(a) * radius;
+      pos.push(x, -5, z, x * 0.985, h, z * 0.985);
+      if (i < segs) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  };
+  scene.add(new THREE.Mesh(ridge(560, 8, 46, 5), new THREE.MeshLambertMaterial({ color: '#7d8a5c', side: THREE.DoubleSide })));
+  scene.add(new THREE.Mesh(ridge(840, 30, 120, 9), new THREE.MeshBasicMaterial({ color: '#b8bcbc', fog: false, side: THREE.DoubleSide })));
 
   // ---- birds (kites circling) ----
   const birds = [];
@@ -662,6 +722,16 @@ export function createGarden(canvas, opts = {}) {
     const wl = new THREE.Mesh(wingGeo, birdMat), wr = new THREE.Mesh(wingGeo, birdMat); wr.scale.x = -1;
     g.add(body, wl, wr); scene.add(g);
     birds.push({ g, wl, wr, cx: (r() - 0.5) * 80, cz: (r() - 0.5) * 100 - 15, rad: 25 + r() * 40, h: 35 + r() * 30, sp: (0.08 + r() * 0.06) * (r() < 0.5 ? 1 : -1), ph: r() * 6 });
+  }
+
+  const parrotMat = new THREE.MeshLambertMaterial({ color: '#4caf3c', side: THREE.DoubleSide });
+  const parrots = [];
+  for (let i = 0; i < 9; i++) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.7, 5).rotateX(Math.PI / 2), parrotMat);
+    const wl = new THREE.Mesh(wingGeo, parrotMat), wr = new THREE.Mesh(wingGeo, parrotMat); wr.scale.x = -1;
+    g.scale.setScalar(0.5); g.add(body, wl, wr); scene.add(g);
+    parrots.push({ g, wl, wr, ox: (r() - 0.5) * 8, oy: (r() - 0.5) * 3, oz: (r() - 0.5) * 8, ph: r() * 6 });
   }
 
   // ---- butterflies near flowers ----
@@ -684,7 +754,7 @@ export function createGarden(canvas, opts = {}) {
   const pickables = [lawn, ...solids, waterMesh];
 
   function update(dt, t) {
-    shared.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
+    shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     for (const b of birds) {
       const a = t * b.sp + b.ph;
@@ -692,6 +762,13 @@ export function createGarden(canvas, opts = {}) {
       b.g.rotation.set(0, -a + (b.sp > 0 ? 0 : Math.PI), b.sp > 0 ? 0.25 : -0.25);
       const f = Math.sin(t * 3 + b.ph) * (Math.sin(t * 0.4 + b.ph) > 0.3 ? 0.5 : 0.08);
       b.wl.rotation.z = f; b.wr.rotation.z = -f;
+    }
+    // the flock loops around the garden every 40 seconds
+    const fa = t * 0.16, fx = Math.cos(fa) * 45, fz = Math.sin(fa * 1.3) * 60 - 10, fy = 14 + Math.sin(fa * 2) * 4;
+    for (const pq of parrots) {
+      pq.g.position.set(fx + pq.ox + Math.sin(t * 1.3 + pq.ph) * 1.2, fy + pq.oy + Math.sin(t * 2 + pq.ph), fz + pq.oz);
+      pq.g.rotation.set(0, Math.atan2(-Math.sin(fa) * 45, Math.cos(fa * 1.3) * 78), 0);
+      const f = Math.sin(t * 16 + pq.ph) * 0.7; pq.wl.rotation.z = f; pq.wr.rotation.z = -f;
     }
     for (let i = 0; i < bfN; i++) {
       const b = bfs[i], tt = t * b.sp + b.ph;

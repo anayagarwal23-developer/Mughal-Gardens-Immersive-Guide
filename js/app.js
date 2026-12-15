@@ -403,7 +403,8 @@ addEventListener('resize', resize); resize();
 
 setMode('overview'); placeOrbit();
 const tourPanel = $('#tourPanel'); let viewOff = 0;
-let last = performance.now(), frames = 0, fpsT = 0, stepAcc = 0, qualityChecked = false, running = true;
+let last = performance.now(), frames = 0, fpsT = 0, stepAcc = 0, running = true, goodWindows = 0, qualityLast = performance.now();
+const maxPR = renderer.getPixelRatio();
 const clock0 = performance.now();
 document.addEventListener('visibilitychange', () => {
   running = !document.hidden;
@@ -462,13 +463,15 @@ function loop(now) {
   renderer.render(scene, camera);
   updateTags();
 
-  // drop the resolution once if the device is struggling
-  frames++; fpsT += dt;
-  if (!qualityChecked && t > 4 && fpsT > 3) {
-    const fps = frames / fpsT; qualityChecked = true;
-    if (fps < 34 && renderer.getPixelRatio() > 1.1) { renderer.setPixelRatio(Math.max(1, renderer.getPixelRatio() * 0.7)); resize(); }
+  // keep things smooth: every 2.5 s, lower the resolution a step if frames are slow,
+  // and raise it again (up to the device's best) when there is time to spare
+  frames++; fpsT += (now - qualityLast) / 1000; qualityLast = now;
+  if (fpsT > 2.5) {
+    const fps = frames / fpsT, pr = renderer.getPixelRatio();
+    if (t > 3 && fps < 42 && pr > 0.9) { renderer.setPixelRatio(Math.max(0.85, pr * 0.82)); resize(); goodWindows = 0; }
+    else if (fps > 57 && pr < maxPR - 0.05 && ++goodWindows >= 3) { renderer.setPixelRatio(Math.min(maxPR, pr * 1.12)); resize(); goodWindows = 0; }
+    frames = 0; fpsT = 0;
   }
-  if (fpsT > 3 && qualityChecked) { frames = 0; fpsT = 0; }
   requestAnimationFrame(loop);
 }
 // render shadows once things are in place, then start

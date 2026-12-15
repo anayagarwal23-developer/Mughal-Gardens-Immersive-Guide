@@ -67,7 +67,7 @@ export const TOUR = [
 export const PLACES = [
   {
     id: 'gate', name: 'The Gateway', at: [0, 16.5, 62], plan: [0, 62],
-    walk: [0, 40],
+    walk: [0, 26],
     text: 'Visitors entered through a single great gateway of red sandstone. Its tall pointed arch is called an iwan. From the gateway you see the whole length of the garden at once, with the water leading your eye to the tomb.',
   },
   {
