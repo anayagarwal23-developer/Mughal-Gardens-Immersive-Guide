@@ -10,7 +10,7 @@ const lowPower = isPhone && (navigator.hardwareConcurrency || 4) <= 4;
 
 let G;
 try {
-  G = createGarden(canvas, { lowPower });
+  G = createGarden(canvas, { lowPower, maxPR: lowPower ? 1.5 : isPhone ? 1.75 : 2 });
 } catch (e) {
   console.error(e);
   $('#loading').classList.add('hidden');
@@ -469,7 +469,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 setMode('overview'); placeOrbit();
-const tourPanel = $('#tourPanel'); let viewOff = 0;
+const tourPanel = $('#tourPanel'); let viewOff = 0, viewSide = false;
 let last = performance.now(), frames = 0, fpsT = 0, stepAcc = 0, running = true, goodWindows = 0, qualityLast = performance.now();
 const maxPR = renderer.getPixelRatio();
 const clock0 = performance.now();
@@ -559,10 +559,15 @@ function loop(now) {
   }
 
   // during the tour on a tall screen, lift the picture so it sits above the caption panel
-  const wantOff = mode === 'tour' && innerHeight > innerWidth ? tourPanel.offsetHeight * 0.85 : 0;
-  if (Math.abs(wantOff - viewOff) > 0.5) {
+  // (on a phone held sideways, or a big screen, the panel is at the side, so shift the picture sideways instead)
+  const sidePanel = innerWidth >= 760 || (innerWidth > innerHeight && innerHeight <= 520);
+  const wantOff = mode === 'tour' ? (sidePanel ? (tourPanel.offsetWidth + 20) * 0.9 : tourPanel.offsetHeight * 0.85) : 0;
+  if (Math.abs(wantOff - viewOff) > 0.5 || sidePanel !== viewSide) {
+    if (sidePanel !== viewSide) { viewSide = sidePanel; viewOff = 0; }
     viewOff += (wantOff - viewOff) * Math.min(1, dt * 5);
-    if (viewOff < 1) camera.clearViewOffset(); else camera.setViewOffset(innerWidth, innerHeight + viewOff, 0, viewOff, innerWidth, innerHeight);
+    if (viewOff < 1) camera.clearViewOffset();
+    else if (sidePanel) camera.setViewOffset(innerWidth + viewOff, innerHeight, 0, 0, innerWidth, innerHeight);
+    else camera.setViewOffset(innerWidth, innerHeight + viewOff, 0, viewOff, innerWidth, innerHeight);
   }
   G.update(dt, t);
   renderer.render(scene, camera);

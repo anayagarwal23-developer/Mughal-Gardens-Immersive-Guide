@@ -198,10 +198,24 @@ const M4 = () => new THREE.Matrix4();
 
 // ---------- materials with swaying foliage ----------
 const shared = { uTime: { value: 0 } };
-function swayMaterial(params, amount) {
+function swayMaterial(params, amount, leafy = false) {
   const m = new THREE.MeshLambertMaterial(params);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = shared.uTime;
+    if (leafy) {
+      // clumps of leaves: light and dark patches in world space, plus a sun-warm tint on top
+      sh.fragmentShader = 'varying vec3 vLeaf;\nfloat lh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\nfloat ln(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n return mix(mix(mix(lh(i), lh(i+vec3(1,0,0)), f.x), mix(lh(i+vec3(0,1,0)), lh(i+vec3(1,1,0)), f.x), f.y), mix(mix(lh(i+vec3(0,0,1)), lh(i+vec3(1,0,1)), f.x), mix(lh(i+vec3(0,1,1)), lh(i+vec3(1,1,1)), f.x), f.y), f.z); }\n' +
+        sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float leaves = ln(vLeaf * 2.2) * 0.6 + ln(vLeaf * 6.5) * 0.4;
+        diffuseColor.rgb *= 0.72 + leaves * 0.55;
+        diffuseColor.rgb += vec3(0.05, 0.04, -0.01) * smoothstep(0.6, 1.0, leaves);`);
+      sh.vertexShader = 'varying vec3 vLeaf;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+        #ifdef USE_INSTANCING
+        vLeaf = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        #else
+        vLeaf = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #endif`);
+    }
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
       vec3 ip = instanceMatrix[3].xyz;
@@ -260,7 +274,7 @@ function skyMaterial(sunDir) {
       float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
-      float fbm(vec2 p){ float a = 0.5, v = 0.0; for (int i = 0; i < 5; i++){ v += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return v; }
+      float fbm(vec2 p){ float a = 0.5, v = 0.0; for (int i = 0; i < 4; i++){ v += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return v; }
       void main(){
         float y = max(vD.y, 0.0);
         vec3 zen = vec3(0.30,0.52,0.82), hor = vec3(0.98,0.84,0.62), mid = vec3(0.62,0.74,0.88);
@@ -307,7 +321,7 @@ function fountainMaterial() {
 export function createGarden(canvas, opts = {}) {
   const lowPower = opts.lowPower;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPower ? 1.5 : 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.maxPR || (lowPower ? 1.5 : 2)));
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -575,8 +589,8 @@ export function createGarden(canvas, opts = {}) {
   // ---- trees ----
   const r = rng(42);
   const trunkMat = new THREE.MeshLambertMaterial({ color: '#5a4030' });
-  const cypressMat = swayMaterial({ color: '#2f4a26' }, 0.012);
-  const leafMat = swayMaterial({ vertexColors: true }, 0.02);
+  const cypressMat = swayMaterial({ color: '#34522a' }, 0.012, true);
+  const leafMat = swayMaterial({ vertexColors: true }, 0.02, true);
   const fruitMat = new THREE.MeshLambertMaterial();
 
   const cypGeo = (() => {
@@ -660,6 +674,13 @@ export function createGarden(canvas, opts = {}) {
     m.setMatrixAt(i, d.matrix); col.set(t.col).offsetHSL(0, 0, (r() - 0.5) * 0.06); m.setColorAt(i, col);
   });
   crownMesh.userData.what = (i) => treeId(fruitTrees[i]);
+  // a soft dark patch on the ground under each tree, so trees sit in the ground instead of floating
+  const blobTex = canvasTex(64, (g, s) => { const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); gr.addColorStop(0, '#fff'); gr.addColorStop(0.55, '#888'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, s, s); });
+  blobTex.colorSpace = THREE.NoColorSpace;
+  const blobs = [...cyp.map(([x, z, sc]) => [x, z, 1.9 * sc]), ...fruitTrees.map(t => [t.x, t.z, t.s * (t.kind === 3 ? 1.5 : 1.25)]), ...outsideTrees.map(t => [t.x, t.z, t.s * 1.2])];
+  const blobMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#160c04', alphaMap: blobTex, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), blobs.length);
+  blobs.forEach(([x, z, rr], i) => { dummy.position.set(x, heightAt(x, z) > 1 ? heightAt(x, z) + 0.02 : (Math.abs(x) > 60 || z > 62 || z < -92 ? -0.385 : heightAt(x, z) + 0.015), z); dummy.rotation.set(0, 0, 0); dummy.scale.set(rr, 1, rr); dummy.updateMatrix(); blobMesh.setMatrixAt(i, dummy.matrix); });
+  blobMesh.renderOrder = 1; scene.add(blobMesh);
   // fruit dots
   const fruitGeo = new THREE.IcosahedronGeometry(0.16, 0);
   const fruits = [];
@@ -820,6 +841,17 @@ export function createGarden(canvas, opts = {}) {
   bfMesh.frustumCulled = false; scene.add(bfMesh);
 
   renderer.shadowMap.needsUpdate = true;
+  {
+    const envScene = new THREE.Scene();
+    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), skyMat));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(480, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#6f6a3e' }));
+    ground.position.y = -2; envScene.add(ground);
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(envScene, 0.04, 0.1, 1200).texture;
+    scene.environmentIntensity = 0.4;
+    pm.dispose();
+    hemi.intensity = 0.85;
+  }
 
   // things a tap can land on (tiny things such as flowers and grass are found by distance instead)
   const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, trunkMesh, fruitMesh];
