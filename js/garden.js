@@ -243,7 +243,7 @@ function waterMaterial(sunDir) {
   return new THREE.ShaderMaterial({
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      uTime: { value: 0 }, uDeep: { value: new THREE.Color('#1d4f5c') }, uSky: { value: new THREE.Color('#a8c8dc') },
+      uTime: { value: 0 }, uDeep: { value: new THREE.Color('#1f5560') }, uSky: { value: new THREE.Color('#8fb7dc') },
       uSun: { value: sunDir.clone() }, uSunCol: { value: new THREE.Color('#fff0d0') },
     }]),
     vertexShader: `varying vec3 vW;
@@ -261,11 +261,18 @@ function waterMaterial(sunDir) {
         d += vec2(sin((p.x+p.y)*6.3+t*3.7), cos((p.x-p.y)*5.7-t*3.3))*0.018;
         vec3 n = normalize(vec3(d.x, 1.0, d.y));
         vec3 v = normalize(cameraPosition - vW);
-        float fr = 0.12 + 0.88 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
+        float fr = 0.06 + 0.7 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
         vec3 r = reflect(-v, n);
-        float spec = pow(max(dot(r, normalize(uSun)), 0.0), 160.0) * 2.2;
-        vec3 sky = mix(uSky * 1.05, vec3(0.98,0.86,0.66), pow(1.0 - max(r.y,0.0), 3.0));
-        vec3 col = mix(uDeep, sky, fr) + uSunCol * spec;
+        float spec = pow(max(dot(r, normalize(uSun)), 0.0), 220.0) * 3.0;
+        // reflected sky: blue overhead, warm haze low down, and the dark line of trees and walls along the edge
+        vec3 sky = mix(vec3(0.98,0.86,0.66), uSky, smoothstep(0.05, 0.45, r.y));
+        sky = mix(vec3(0.10,0.16,0.10), sky, smoothstep(0.015, 0.11, r.y + (d.x + d.y) * 0.25));
+        // deep water: darker where it is calm, a little brighter on ripple crests
+        float crest = clamp(0.5 + (d.x - d.y) * 4.0, 0.0, 1.0);
+        vec3 deep = mix(uDeep * 0.7, uDeep * 1.25, crest);
+        // little sun sparkles on the ripples
+        float sp = pow(max(sin(p.x * 9.0 + t * 2.3) * sin(p.y * 8.0 - t * 1.9), 0.0), 24.0) * pow(max(dot(r, normalize(uSun)), 0.0), 10.0);
+        vec3 col = mix(deep, sky, fr) + uSunCol * (spec + sp * 0.35);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -286,7 +293,7 @@ function skyMaterial(sunDir) {
       float fbm(vec2 p){ float a = 0.5, v = 0.0; for (int i = 0; i < 4; i++){ v += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return v; }
       void main(){
         float y = max(vD.y, 0.0);
-        vec3 zen = vec3(0.30,0.52,0.82), hor = vec3(0.98,0.84,0.62), mid = vec3(0.62,0.74,0.88);
+        vec3 zen = vec3(0.20,0.42,0.78), hor = vec3(0.98,0.84,0.62), mid = vec3(0.50,0.66,0.86);
         vec3 c = mix(hor, mid, smoothstep(0.0, 0.18, y)); c = mix(c, zen, smoothstep(0.15, 0.75, y));
         if (vD.y < 0.0) c = hor * 0.95;
         // soft drifting clouds, thinning toward the horizon
@@ -441,7 +448,10 @@ export function createGarden(canvas, opts = {}) {
   // stairs
   for (let i = 0; i < 9; i++) {
     const zf = tr.z1 + 6 - i * (6 / 9);
-    B.add('marble', boxFrom(-5, 5, -0.36, (i + 1) * tr.h / 9, zf - 6 / 9, zf, 2));
+    const top = (i + 1) * tr.h / 9;
+    B.add('sand', boxFrom(-5, 5, -0.36, top - 0.06, zf - 6 / 9, zf));
+    // white marble nosing on each tread, so every step reads clearly
+    B.add('marble', boxFrom(-5, 5, top - 0.06, top, zf - 6 / 9, zf + 0.03, 2));
   }
   // arched niches on terrace front (sides of stairs) and sides
   const niche = (x, z, ry, w = 2.8, h = 3.3) => {
