@@ -68,12 +68,20 @@ function noise(g, s, n, colors, rmin, rmax, alpha, r) {
 }
 function makeTextures(maxAniso) {
   const r = rng(7);
-  const sandstone = canvasTex(256, (g, s) => {
+  const sandstone = canvasTex(512, (g, s) => {
     g.fillStyle = '#b4583a'; g.fillRect(0, 0, s, s);
-    noise(g, s, 2500, ['#a54d31', '#c2694a', '#9a452c', '#c97a5a'], 1, 4, 0.35, r);
-    g.strokeStyle = 'rgba(80,30,18,0.35)'; g.lineWidth = 2;
-    for (let y = 0; y <= s; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); }
-    for (let y = 0; y < s; y += 64) for (let x = (y / 64) % 2 ? 0 : 64; x < s; x += 128) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 64); g.stroke(); }
+    // each block slightly different in tone
+    for (let y = 0; y < s; y += 128) for (let x = ((y / 128) % 2) * -128; x < s; x += 256) {
+      g.fillStyle = `rgba(${r() < 0.5 ? '90,35,20' : '215,140,100'},${0.05 + r() * 0.12})`; g.fillRect(x, y, 256, 128);
+    }
+    noise(g, s, 7000, ['#a54d31', '#c2694a', '#9a452c', '#c97a5a', '#d08a68'], 0.8, 3.2, 0.32, r);
+    // weathering streaks
+    for (let i = 0; i < 40; i++) { const x = r() * s; const gr = g.createLinearGradient(0, 0, 0, s); gr.addColorStop(0, 'rgba(60,25,15,0)'); gr.addColorStop(1, 'rgba(60,25,15,0.12)'); g.fillStyle = gr; g.fillRect(x, r() * s * 0.5, 2 + r() * 6, s); }
+    g.strokeStyle = 'rgba(70,26,14,0.45)'; g.lineWidth = 2.5;
+    for (let y = 0; y <= s; y += 128) { g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); }
+    for (let y = 0; y < s; y += 128) for (let x = (y / 128) % 2 ? 0 : 128; x < s; x += 256) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 128); g.stroke(); }
+    g.strokeStyle = 'rgba(240,190,150,0.18)'; g.lineWidth = 1.2;
+    for (let y = 2; y <= s; y += 128) { g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); }
   });
   const paving = canvasTex(256, (g, s) => {
     g.fillStyle = '#c98e68'; g.fillRect(0, 0, s, s);
@@ -87,9 +95,18 @@ function makeTextures(maxAniso) {
     g.strokeStyle = 'rgba(150,140,130,0.18)'; g.lineWidth = 1;
     for (let i = 0; i < 9; i++) { g.beginPath(); let x = r() * s, y = 0; g.moveTo(x, y); while (y < s) { x += (r() - 0.5) * 30; y += 20; g.lineTo(x, y); } g.stroke(); }
   });
-  const grass = canvasTex(256, (g, s) => {
+  const grass = canvasTex(512, (g, s) => {
     g.fillStyle = '#56782f'; g.fillRect(0, 0, s, s);
-    noise(g, s, 6000, ['#4c6d29', '#638a37', '#6e933d', '#466426', '#7a9c46'], 0.8, 2.6, 0.5, r);
+    // mowing stripes
+    for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? 'rgba(120,160,70,0.13)' : 'rgba(30,60,20,0.10)'; g.fillRect(0, i * s / 4, s, s / 4); }
+    noise(g, s, 9000, ['#4c6d29', '#638a37', '#6e933d', '#466426', '#7a9c46'], 0.7, 2.2, 0.5, r);
+    // short blade strokes
+    g.lineWidth = 1;
+    for (let i = 0; i < 7000; i++) {
+      const x = r() * s, y = r() * s, l = 2 + r() * 4;
+      g.strokeStyle = r() < 0.5 ? 'rgba(140,180,80,0.35)' : 'rgba(30,55,18,0.35)';
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 2, y - l); g.stroke();
+    }
   });
   // a patchwork of farm fields, with crop rows and hedges between them
   const field = canvasTex(1024, (g, s) => {
@@ -689,6 +706,49 @@ export function createGarden(canvas, opts = {}) {
   im(flowerGeo, flowerMat, flowers.length, (i, d, m) => { const f = flowers[i]; d.position.set(f.x, -0.35, f.z); d.scale.setScalar(f.s * (1 + r() * 0.3)); d.rotation.set((r() - 0.5) * 0.5, r() * 6.3, (r() - 0.5) * 0.5); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(f.c)); }, false);
   const bushGeo = new THREE.IcosahedronGeometry(0.42, 0).scale(1, 0.75, 1).translate(0, 0.15, 0);
   im(bushGeo, swayMaterial({ color: '#3f6427' }, 0.03), bushes.length, (i, d) => { const [x, z] = bushes[i]; d.position.set(x, -0.35, z); d.scale.setScalar(0.8 + r() * 0.5); d.rotation.y = r() * 6; d.updateMatrix(); }, false);
+
+  // ---- grass tufts in the beds ----
+  const tuftGeo = (() => {
+    const pos = [];
+    for (let k = 0; k < 3; k++) {
+      const a = k * Math.PI / 3, c = Math.cos(a) * 0.13, sn = Math.sin(a) * 0.13, lean = (k - 1) * 0.06;
+      pos.push(-c, 0, -sn, c, 0, sn, lean, 0.42, lean * 0.5);
+      pos.push(-c * 0.5, 0, -sn * 0.5, c * 0.8, 0, sn * 0.8, -lean + 0.05, 0.3, 0.04);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    const col = []; for (let i = 0; i < pos.length / 3; i++) { const top = pos[i * 3 + 1] > 0.1; col.push(...(top ? [1.15, 1.12, 0.9] : [0.55, 0.6, 0.5])); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return g;
+  })();
+  const tufts = [];
+  const spacing = lowPower ? 1.15 : 0.8;
+  for (const [x0, x1, z0, z1] of BEDS) for (let x = x0 + 0.5; x < x1 - 0.4; x += spacing) for (let z = z0 + 0.5; z < z1 - 0.4; z += spacing) {
+    tufts.push([x + (r() - 0.5) * spacing, z + (r() - 0.5) * spacing]);
+  }
+  const tuftMat = swayMaterial({ vertexColors: true, side: THREE.DoubleSide }, 0.16);
+  im(tuftGeo, tuftMat, tufts.length, (i, d, m) => { const [x, z] = tufts[i]; d.position.set(x, -0.36, z); d.scale.set(1, 0.7 + r() * 0.8, 1); d.rotation.set(0, r() * 6.3, 0); d.updateMatrix(); m.setColorAt(i, col.set(r() < 0.5 ? '#5f8a35' : '#6f9a3e').offsetHSL(0, 0, (r() - 0.5) * 0.08)); }, false);
+
+  // ---- soft contact shadows where walls meet the ground and along the sunken beds ----
+  const aoTex = canvasTex(64, (g, s) => { const gr = g.createLinearGradient(0, 0, 0, s); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, s, s); });
+  aoTex.colorSpace = THREE.NoColorSpace;
+  const aoGeos = [];
+  // a strip from (ax,az) to (bx,bz), shading toward the side given by (nx,nz)
+  const ao = (ax, az, bx, bz, nx, nz, w, y) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([ax, y, az, bx, y, bz, ax + nx * w, y, az + nz * w, bx + nx * w, y, bz + nz * w], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 0, 0, 1, 0], 2));
+    g.setIndex([0, 2, 1, 1, 2, 3]); aoGeos.push(g.toNonIndexed());
+  };
+  ao(W.x0, W.z0, W.x0, W.z1, 1, 0, 2.2, 0.012); ao(W.x1, W.z0, W.x1, W.z1, -1, 0, 2.2, 0.012);
+  ao(W.x0, W.z0, W.x1, W.z0, 0, 1, 2.2, 0.012); ao(W.x0, W.z1, W.x1, W.z1, 0, -1, 2.2, 0.012);
+  ao(TERRACE.x0, TERRACE.z1, -5, TERRACE.z1, 0, 1, 2.5, 0.012); ao(5, TERRACE.z1, TERRACE.x1, TERRACE.z1, 0, 1, 2.5, 0.012);
+  ao(TERRACE.x0, TERRACE.z0, TERRACE.x0, TERRACE.z1, -1, 0, 2.5, 0.012); ao(TERRACE.x1, TERRACE.z0, TERRACE.x1, TERRACE.z1, 1, 0, 2.5, 0.012);
+  for (const [x0, x1, z0, z1] of BEDS) {
+    const y = -0.345, w = 1.1;
+    ao(x0, z0, x1, z0, 0, 1, w, y); ao(x0, z1, x1, z1, 0, -1, w, y); ao(x0, z0, x0, z1, 1, 0, w, y); ao(x1, z0, x1, z1, -1, 0, w, y);
+  }
+  const aoMesh = new THREE.Mesh(mergeGeometries(aoGeos), new THREE.MeshBasicMaterial({ color: '#1a0e06', alphaMap: aoTex, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  aoMesh.renderOrder = 1; scene.add(aoMesh);
 
   // ---- distant hills ----
   // two ranges of hills around the horizon: a nearer green one and a far blue one in the haze
