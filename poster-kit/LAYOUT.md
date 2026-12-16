@@ -74,3 +74,7 @@ The QR code opens **https://mughal-gardens-immersive-guide.vercel.app/**. It use
 - Keep a white margin around it at least 4 squares wide. The white tile already does this.
 - Dark code on a light background only. Never invert it, put it on a photo or add a gradient.
 - Print at **100% scale**, not "fit to page".
+
+## Garden picture
+
+`garden-render.jpg` (2000 × 2300 px) is a high-resolution render of the 3D garden from above. It is the image used on `poster.html` / `poster.pdf`, placed full-bleed across the page (64–200 mm from the top) and cropped to the walls of the garden. At that size it prints at roughly 240 dpi.
