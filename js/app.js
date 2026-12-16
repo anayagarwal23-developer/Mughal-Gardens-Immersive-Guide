@@ -155,7 +155,9 @@ function goToPlace(pl) {
 function setMode(m) {
   mode = m;
   document.body.dataset.mode = m;
-  $('#btnView').textContent = m === 'overview' ? 'Walk in' : 'View from above';
+  const v = $('#btnView'), over = m === 'overview';
+  v.querySelector('span').textContent = over ? 'Walk in' : 'Above';
+  v.querySelector('use').setAttribute('href', over ? '#i-walk' : '#i-above');
 }
 
 // ---------------- name tags ----------------
@@ -282,7 +284,7 @@ const Sound = (() => {
     },
   };
 })();
-function paintMute() { $('#btnSound').setAttribute('aria-pressed', String(!Sound.muted)); $('#btnSound').querySelector('span').textContent = Sound.muted ? 'Sound off' : 'Sound on'; $('#btnSound').classList.toggle('off', Sound.muted); }
+function paintMute() { const b = $('#btnSound'); b.setAttribute('aria-pressed', String(!Sound.muted)); b.setAttribute('aria-label', Sound.muted ? 'Sound off' : 'Sound on'); b.querySelector('use').setAttribute('href', Sound.muted ? '#i-mute' : '#i-sound'); }
 $('#btnSound').onclick = () => { Sound.start(); Sound.toggle(); paintMute(); if (Sound.muted) Narrator.stop(); else if (mode === 'tour' && !tour.paused) Narrator.say(TOUR[tour.i].text, tourSpoken); };
 paintMute();
 
@@ -336,12 +338,12 @@ function showStop(i) {
   tour.i = i; tour.arrived = false; tour.spoken = false;
   tour.minUntil = performance.now() + Math.max(8, TOUR[i].text.split(/\s+/).length / 3.4) * 1000;
   const s = TOUR[i];
-  $('#tourStep').textContent = `${i + 1} of ${TOUR.length}`;
+  $('#tourStep').textContent = `${i + 1} / ${TOUR.length}`;
   $('#tourTitle').textContent = s.title; $('#tourText').textContent = s.text;
   $('#tourBar').style.width = `${(i + 1) / TOUR.length * 100}%`;
   $('#tourPrev').disabled = i === 0;
-  $('#tourPause').textContent = 'Pause';
-  $('#tourPanel').scrollTop = 0;
+  paintPause(false);
+  $('#tourText').scrollTop = 0;
   fly = null;
   flyTo(s.pos, s.look, i === 0 ? 3.2 : undefined, () => { tour.arrived = true; maybeNext(); });
   if (!tour.paused) Narrator.say(s.text, tourSpoken);
@@ -375,12 +377,17 @@ function finishTour() {
   setMode('fly'); flyTo([0, 55, 115], [0, 6, -30], 2, () => { enterOverviewFromHere(); });
   $('#tourEnd').classList.add('open');
 }
+function paintPause(paused) { const b = $('#tourPause'); b.querySelector('use').setAttribute('href', paused ? '#i-play' : '#i-pause'); b.setAttribute('aria-label', paused ? 'Play' : 'Pause'); }
 $('#btnTour').onclick = () => startTour(0);
+// first screen
+function leaveWelcome() { $('#welcome').classList.add('gone'); document.body.classList.remove('welcoming'); Sound.start(); }
+$('#welcomeTour').onclick = () => { leaveWelcome(); startTour(0); };
+$('#welcomeExplore').onclick = () => { leaveWelcome(); Sound.click(); setTimeout(hideHint, 8000); };
 $('#tourNext').onclick = () => { Sound.click(); nextStop(); };
 $('#tourPrev').onclick = () => { Sound.click(); if (tour.i > 0) showStop(tour.i - 1); };
 $('#tourPause').onclick = () => {
   tour.paused = !tour.paused; Sound.click();
-  $('#tourPause').textContent = tour.paused ? 'Play' : 'Pause';
+  paintPause(tour.paused);
   if (tour.paused) { clearTimeout(tour.timer); Narrator.stop(); } else { tour.spoken = false; Narrator.say(TOUR[tour.i].text, tourSpoken); }
 };
 $('#tourClose').onclick = () => { Sound.click(); endTour(true); };

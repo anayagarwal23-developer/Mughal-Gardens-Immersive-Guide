@@ -24,3 +24,4 @@ All tour text, place descriptions and plant facts are in `js/content.js`.
 - `js/app.js`: walking, tour, narration, sound
 - `js/drawings.js`: the garden plan and flower drawings
 - `js/three.module.min.js`, `js/BufferGeometryUtils.js`: three.js r170 (MIT licence)
+- `fonts/cormorant.woff2`: Cormorant Garamond (SIL Open Font Licence)
