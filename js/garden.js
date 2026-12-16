@@ -41,6 +41,9 @@ export function clampWalk(x, z) {
   out(0, TOMB.z, TOMB.half + 2.2, TOMB.half + 2.2);
   out(0, 0, 7.2, 7.2);
   for (const [qx, qz] of QF) out(qx, qz, 2.6, 2.6);
+  // step out of the narrow water channels onto the path beside them
+  if (Math.abs(x) < 1.7 && z > -52 && z < WALL_IN.z1 - 2 && Math.abs(z) > 7.5) x = x < 0 ? -2.6 : 2.6;
+  if (Math.abs(z) < 1.7 && Math.abs(x) > 7.5 && Math.abs(x) < WALL_IN.x1 - 2) z = z < 0 ? -2.6 : 2.6;
   // terrace sides: only reach the top by the stairs
   if (z < TERRACE.z1 + 0.6 && z > TERRACE.z1 - 1.5 && Math.abs(x) > 5 && Math.abs(x) < TERRACE.x1) z = TERRACE.z1 + 0.6;
   return [x, z];
@@ -641,28 +644,36 @@ export function createGarden(canvas, opts = {}) {
   const allTrunks = [...cyp.map(([x, z, s]) => ({ x, z, s: s * 0.8, y: heightAt(x, z) })),
     ...fruitTrees.map(t => ({ x: t.x, z: t.z, s: t.s * 0.75, y: heightAt(t.x, t.z) })),
     ...outsideTrees.map(t => ({ x: t.x, z: t.z, s: t.s * 0.8, y: -0.4 }))];
-  im(trunkGeo, trunkMat, allTrunks.length, (i, d) => { const t = allTrunks[i]; d.position.set(t.x, t.y, t.z); d.scale.set(t.s, t.s * (t.s > 3 ? 1.4 : 1), t.s); d.rotation.set(0, 0, 0); d.updateMatrix(); });
-  im(cypGeo, cypressMat, cyp.length, (i, d) => { const [x, z, s] = cyp[i]; d.position.set(x, heightAt(x, z), z); d.scale.set(s, s * (1 + (i % 3) * 0.06), s); d.rotation.y = i; d.updateMatrix(); });
+  const nCyp = cyp.length, nFruitT = fruitTrees.length;
+  const treeId = (t) => t ? ['orange', 'mango', 'pomegranate', 'chinar'][t.kind] : 'village-tree';
+  const trunkMesh = im(trunkGeo, trunkMat, allTrunks.length, (i, d) => { const t = allTrunks[i]; d.position.set(t.x, t.y, t.z); d.scale.set(t.s, t.s * (t.s > 3 ? 1.4 : 1), t.s); d.rotation.set(0, 0, 0); d.updateMatrix(); });
+  trunkMesh.userData.what = (i) => i < nCyp ? 'cypress' : treeId(fruitTrees[i - nCyp]);
+  const cypMesh = im(cypGeo, cypressMat, cyp.length, (i, d) => { const [x, z, s] = cyp[i]; d.position.set(x, heightAt(x, z), z); d.scale.set(s, s * (1 + (i % 3) * 0.06), s); d.rotation.y = i; d.updateMatrix(); });
   const col = new THREE.Color();
   const crowns = [...fruitTrees.map(t => ({ ...t, y: heightAt(t.x, t.z), col: t.kind === 3 ? '#4f7a2e' : kinds[t.kind].leaf })),
     ...outsideTrees.map(t => ({ ...t, y: -0.4, col: t.c < 0.5 ? '#4a6a2c' : t.c < 0.8 ? '#5c7a34' : '#3e5c28' }))];
-  im(crownGeoSway, leafMat, crowns.length, (i, d, m) => {
+  cypMesh.userData.what = () => 'cypress';
+  const crownMesh = im(crownGeoSway, leafMat, crowns.length, (i, d, m) => {
     const t = crowns[i]; const big = t.kind === 3;
     d.position.set(t.x, t.y + t.s * (big ? 0.75 : 0.55), t.z);
     d.scale.set(t.s * (big ? 1.25 : 1), t.s * (big ? 1.1 : 0.95), t.s * (big ? 1.25 : 1)); d.rotation.y = i * 1.7; d.updateMatrix();
     m.setMatrixAt(i, d.matrix); col.set(t.col).offsetHSL(0, 0, (r() - 0.5) * 0.06); m.setColorAt(i, col);
   });
+  crownMesh.userData.what = (i) => treeId(fruitTrees[i]);
   // fruit dots
   const fruitGeo = new THREE.IcosahedronGeometry(0.16, 0);
   const fruits = [];
   for (const t of fruitTrees) if (t.kind < 3) for (let k = 0; k < 9; k++) {
     const a = r() * Math.PI * 2, el = (r() - 0.3) * 1.2, rr = t.s * 0.92;
-    fruits.push({ x: t.x + Math.cos(a) * Math.cos(el) * rr, y: heightAt(t.x, t.z) + t.s * 1.5 + Math.sin(el) * rr * 0.8, z: t.z + Math.sin(a) * Math.cos(el) * rr, c: kinds[t.kind].fruit });
+    fruits.push({ x: t.x + Math.cos(a) * Math.cos(el) * rr, y: heightAt(t.x, t.z) + t.s * 1.5 + Math.sin(el) * rr * 0.8, z: t.z + Math.sin(a) * Math.cos(el) * rr, c: kinds[t.kind].fruit, id: treeId(t) });
   }
-  im(fruitGeo, fruitMat, fruits.length, (i, d, m) => { const f = fruits[i]; d.position.set(f.x, f.y, f.z); d.scale.setScalar(1); d.rotation.set(0, 0, 0); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(f.c)); }, false);
+  const fruitMesh = im(fruitGeo, fruitMat, fruits.length, (i, d, m) => { const f = fruits[i]; d.position.set(f.x, f.y, f.z); d.scale.setScalar(1); d.rotation.set(0, 0, 0); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(f.c)); }, false);
 
+  fruitMesh.userData.what = (i) => fruits[i].id;
   // ---- flower beds ----
   const palettes = [['#c8243a', '#e0475b', '#f2a3b3', '#fff4f0'], ['#f0c43a', '#e98b2a', '#fff1c4', '#d9542e'], ['#7a4fb4', '#a986d8', '#f4efe6', '#5b3f9c'], ['#e23b58', '#f6d04d', '#ffffff', '#ec7a2e']];
+  const SPECIES = { '#c8243a': 'rose', '#e0475b': 'rose', '#f2a3b3': 'rose', '#fff4f0': 'jasmine', '#f0c43a': 'tulip', '#e98b2a': 'tulip', '#fff1c4': 'narcissus', '#d9542e': 'tulip',
+    '#7a4fb4': 'iris', '#a986d8': 'iris', '#f4efe6': 'jasmine', '#5b3f9c': 'iris', '#e23b58': 'rose', '#f6d04d': 'narcissus', '#ffffff': 'jasmine', '#ec7a2e': 'tulip' };
   const flowers = [], bushes = [];
   const step = lowPower ? 0.55 : 0.42;
   BEDS.forEach(([x0, x1, z0, z1], bi) => {
@@ -810,8 +821,40 @@ export function createGarden(canvas, opts = {}) {
 
   renderer.shadowMap.needsUpdate = true;
 
-  // things a tap can land on
-  const pickables = [lawn, ...solids, waterMesh];
+  // things a tap can land on (tiny things such as flowers and grass are found by distance instead)
+  const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, trunkMesh, fruitMesh];
+
+  // the flower nearest a point in a bed, within reach of a fingertip
+  function nearestFlower(x, z, maxD) {
+    let best = null, bd = maxD * maxD;
+    for (const f of flowers) { const d = (f.x - x) ** 2 + (f.z - z) ** 2; if (d < bd) { bd = d; best = f; } }
+    return best;
+  }
+  // say what a tap landed on: returns an id from content.js, or 'path' / 'ground' for places to walk
+  function identify(hit) {
+    const o = hit.object, p = hit.point;
+    if (o.userData.what) return o.userData.what(hit.instanceId);
+    if (o === outside) return 'countryside';
+    if (o === road || o === forecourt) return 'road';
+    const { x, y, z } = p, ax = Math.abs(x);
+    const tz = TOMB.z, roofY = TERRACE.h + 13.5;
+    if (ax < 12 && Math.abs(z - tz) < 12 && y > roofY - 0.2) return Math.hypot(x, z - tz) < 7.9 ? 'dome' : 'chhatri';
+    if (ax < 11.5 && Math.abs(z - tz) < 11.5 && y > TERRACE.h - 0.1) return 'tomb';
+    if (ax < 5.2 && z > TERRACE.z1 - 0.5 && z < -51.5) return 'steps';
+    if (x > TERRACE.x0 - 0.3 && x < TERRACE.x1 + 0.3 && z > TERRACE.z0 && z < TERRACE.z1 + 0.3) return y > TERRACE.h - 0.2 ? 'terrace-top' : 'terrace';
+    if (ax < 12 && z > W.z1 - 4.5) return y > 9.5 && ax > 8 ? 'chhatri-gate' : 'gate';
+    for (const cx of [W.x0, W.x1]) for (const cz of [W.z0, W.z1]) if (Math.hypot(x - cx, z - cz) < 5) return 'tower';
+    if (x < W.x0 + 0.25 || x > W.x1 - 0.25 || z < W.z0 + 0.25 || z > W.z1 - 0.25 || y > 1.2) return 'wall';
+    if (ax < 7.7 && Math.abs(z) < 7.7) return y > 0.4 && ax < 1.8 && Math.abs(z) < 1.8 ? 'fountain' : 'pool';
+    for (const [qx, qz] of QF) if (Math.hypot(x - qx, z - qz) < 2.6) return 'qfountain';
+    if (o === waterMesh || (ax < 1.6 && Math.abs(z) < 58) || (Math.abs(z) < 1.6 && ax < 58)) return 'channel';
+    for (const [x0, x1, z0, z1] of BEDS) if (x > x0 && x < x1 && z > z0 && z < z1) {
+      const f = nearestFlower(x, z, 0.75);
+      if (f) return SPECIES[f.c] || 'rose';
+      return (x - x0 < 2.3 || x1 - x < 2.3 || z - z0 < 2.3 || z1 - z < 2.3) ? 'shrub' : 'lawn';
+    }
+    return 'path';
+  }
 
   function update(dt, t) {
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
@@ -839,5 +882,5 @@ export function createGarden(canvas, opts = {}) {
     bfMesh.instanceMatrix.needsUpdate = true;
   }
 
-  return { renderer, scene, camera, update, pickables, sun };
+  return { renderer, scene, camera, update, pickables, identify, sun };
 }

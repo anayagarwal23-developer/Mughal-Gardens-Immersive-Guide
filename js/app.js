@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createGarden, heightAt, clampWalk, WALL_IN } from './garden.js';
-import { TOUR, PLACES, FLORA } from './content.js';
+import { TOUR, PLACES, FLORA, describe } from './content.js';
 import { planSVG, floraSVG } from './drawings.js';
 
 const $ = (s) => document.querySelector(s);
@@ -23,6 +23,7 @@ const EYE = 1.65;
 // ---------------- camera state ----------------
 let mode = 'overview'; // overview | walk | fly | tour
 const orbit = { yaw: 0.65, pitch: 0.62, dist: 175, target: new THREE.Vector3(0, 0, -14) };
+let baseFov = 64;
 const walk = { x: 0, z: 55, yaw: 0, pitch: 0.06, y: EYE, tx: null, tz: null };
 let fly = null;
 let lastInput = performance.now();
@@ -57,34 +58,44 @@ function flyTo(pos, look, dur, done) {
 // ---------------- input ----------------
 const pointers = new Map();
 let down = null, pinch0 = 0;
+const lookVel = { x: 0, y: 0 };      // keeps the view gliding a little after a swipe
+let lastMoveT = 0;
 canvas.addEventListener('pointerdown', (e) => {
-  canvas.setPointerCapture(e.pointerId);
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* some browsers refuse for synthetic or stale pointers */ }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
   if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); down = null; }
+  lookVel.x = lookVel.y = 0;
   lastInput = performance.now(); Sound.start();
 });
+function turnView(dx, dy) {
+  const k = 0.0042 * (isPhone ? 1.25 : 1) * (camera.fov / 64);
+  if (mode === 'overview') { orbit.yaw -= dx * k; orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + dy * k, 0.12, 1.45); }
+  else if (mode === 'walk') { walk.yaw += dx * k * 0.9; walk.pitch = THREE.MathUtils.clamp(walk.pitch + dy * k * 0.9, -1.0, 0.9); walk.autoTurn = false; }
+}
 canvas.addEventListener('pointermove', (e) => {
   const p = pointers.get(e.pointerId); if (!p) return;
-  const dx = e.clientX - p.x, dy = e.clientY - p.y;
-  p.x = e.clientX; p.y = e.clientY; lastInput = performance.now();
+  const dx = e.clientX - p.x, dy = e.clientY - p.y, now = performance.now();
+  p.x = e.clientX; p.y = e.clientY; lastInput = now;
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
-    if (mode === 'overview' && pinch0) orbit.dist = THREE.MathUtils.clamp(orbit.dist * pinch0 / d, 45, 300);
+    if (pinch0) {
+      if (mode === 'overview') orbit.dist = THREE.MathUtils.clamp(orbit.dist * pinch0 / d, 45, 300);
+      else if (mode === 'walk') { walk.fov = THREE.MathUtils.clamp(walk.fov * pinch0 / d, 30, 75); }
+    }
     pinch0 = d; return;
   }
   if (down) down.moved += Math.abs(dx) + Math.abs(dy);
-  const k = 0.0042 * (isPhone ? 1.25 : 1);
-  if (mode === 'overview') {
-    orbit.yaw -= dx * k; orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + dy * k, 0.12, 1.45);
-  } else if (mode === 'walk') {
-    walk.yaw += dx * k * 0.9; walk.pitch = THREE.MathUtils.clamp(walk.pitch + dy * k * 0.9, -0.9, 0.9);
-  }
+  if (down && down.moved < 10) return; // not a drag yet: it may still be a tap
+  turnView(dx, dy);
+  const ddt = Math.max(8, now - lastMoveT); lastMoveT = now;
+  lookVel.x = lookVel.x * 0.5 + (dx / ddt) * 0.5; lookVel.y = lookVel.y * 0.5 + (dy / ddt) * 0.5;
 });
 const endPointer = (e) => {
   pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch0 = 0;
-  if (down && e.type === 'pointerup' && down.moved < 10 && performance.now() - down.t < 500) onTap(e.clientX, e.clientY);
+  if (down && e.type === 'pointerup' && down.moved < 10 && performance.now() - down.t < 600) { lookVel.x = lookVel.y = 0; onTap(e.clientX, e.clientY); }
+  if (performance.now() - lastMoveT > 80) lookVel.x = lookVel.y = 0; // finger stopped before lifting
   if (pointers.size === 0) down = null;
 };
 canvas.addEventListener('pointerup', endPointer);
@@ -92,46 +103,80 @@ canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault(); lastInput = performance.now();
   if (mode === 'overview') orbit.dist = THREE.MathUtils.clamp(orbit.dist * Math.exp(e.deltaY * 0.001), 45, 300);
+  else if (mode === 'walk') walk.fov = THREE.MathUtils.clamp(walk.fov * Math.exp(e.deltaY * 0.001), 30, 75);
 }, { passive: false });
+
+// keyboard, for computers: arrows or WASD to walk and turn
+const keys = new Set();
+addEventListener('keydown', (e) => { if (/^(Arrow|Key[WASD])/.test(e.code) && !e.target.closest?.('input,textarea')) { keys.add(e.code); lastInput = performance.now(); } });
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.62, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff6dc', transparent: true, opacity: 0, depthWrite: false }));
-scene.add(marker);
+const picked = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0, depthWrite: false, depthTest: false }));
+picked.renderOrder = 5;
+scene.add(marker, picked);
+
+const WALKABLE = new Set(['path', 'lawn']);
+// how far back to stand to look at each kind of thing
+const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, fountain: 6, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30 };
 
 function onTap(cx, cy) {
   if (mode === 'tour' || mode === 'fly') return;
-  closeCard();
   ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObjects(G.pickables, false)[0];
-  let x, z;
-  if (hit) {
-    const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
-    x = hit.point.x; z = hit.point.z;
-    if (Math.abs(n.y) < 0.6) { x += n.x * 2.5; z += n.z * 2.5; } // tapped a wall: stop in front of it
-  } else if (mode === 'walk') {
-    const d = ray.ray.direction; x = walk.x + d.x * 30; z = walk.z + d.z * 30;
-  } else return;
+  if (!hit) { closeCard(); return; } // the sky
+  const id = G.identify(hit);
+  hideHint();
+  if (WALKABLE.has(id)) { closeCard(); goTo(hit.point.x, hit.point.z); return; }
+  const info = describe(id);
+  if (!info) { closeCard(); return; }
+  // ring at the foot of what was tapped
+  const gx = hit.point.x, gz = hit.point.z;
+  const groundY = hit.point.y < 2 ? hit.point.y : heightAt(gx, gz);
+  picked.position.set(gx, groundY + 0.08, gz); picked.material.opacity = 1; picked.userData.t = 0;
+  picked.scale.setScalar(Math.max(0.6, Math.min(4, camera.position.distanceTo(hit.point) / 14)));
+  openCard(info, { point: hit.point.clone(), id });
+}
+
+// walk (or fly down) to a spot; optionally turn to face something when you get there
+function goTo(x, z, face) {
   if (x < WALL_IN.x0 - 5 || x > WALL_IN.x1 + 5 || z < WALL_IN.z0 - 5 || z > WALL_IN.z1 + 12) { toast('That is outside the garden walls'); return; }
   [x, z] = clampWalk(x, z);
-  hideHint();
   if (mode === 'overview') {
-    const back = new THREE.Vector3(camera.position.x - x, 0, camera.position.z - z).normalize();
-    const p = [x + back.x * 0.01, heightAt(x, z) + EYE, z + back.z * 0.01];
-    const look = [x - back.x * 20, heightAt(x, z) + EYE + 0.6, z - back.z * 20];
-    setMode('fly');
-    flyTo(p, look, 2.6, () => enterWalk(p, look));
+    let look;
+    if (face) look = [face.x, Math.max(face.y, heightAt(x, z) + EYE - 1), face.z];
+    else { const back = new THREE.Vector3(camera.position.x - x, 0, camera.position.z - z).normalize(); look = [x - back.x * 20, heightAt(x, z) + EYE + 0.6, z - back.z * 20]; }
+    const p = [x, heightAt(x, z) + EYE, z];
+    setMode('fly'); flyTo(p, look, 2.6, () => enterWalk(p, look));
     return;
   }
-  walk.tx = x; walk.tz = z;
+  walk.tx = x; walk.tz = z; walk.face = face || null; walk.autoTurn = true;
   marker.position.set(x, heightAt(x, z) + 0.06, z); marker.material.opacity = 0.95; marker.scale.setScalar(1);
   Sound.click();
 }
+// a good spot to stand to look at something that was tapped
+function standFor(id, point) {
+  const info = describe(id);
+  if (info?.place && ['tomb', 'gate', 'terrace'].includes(id)) return { x: info.place.walk[0], z: info.place.walk[1] };
+  const d = STAND[id] ?? 4;
+  const from = new THREE.Vector2(camera.position.x - point.x, camera.position.z - point.z);
+  if (from.lengthSq() < 0.01) from.set(0, 1);
+  from.normalize();
+  return { x: point.x + from.x * d, z: point.z + from.y * d };
+}
 
+function turnToward(yawT, rate) {
+  let d = yawT - walk.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+  walk.yaw += d * Math.min(1, rate);
+  return Math.abs(d) < 0.02;
+}
 function enterWalk(p, look) {
   walk.x = p[0]; walk.z = p[2]; walk.y = p[1];
   [walk.yaw, walk.pitch] = lookToYawPitch(new THREE.Vector3(...p), new THREE.Vector3(...look));
-  walk.tx = walk.tz = null; setMode('walk');
+  walk.tx = walk.tz = null; walk.face = null; walk.fov = baseFov; setMode('walk');
 }
 function enterOverview() {
   const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
@@ -144,7 +189,8 @@ function enterOverview() {
 }
 function goToPlace(pl) {
   closeAll();
-  const p = [pl.walk[0], heightAt(pl.walk[0], pl.walk[1]) + EYE, pl.walk[1]];
+  const [wx, wz] = clampWalk(pl.walk[0], pl.walk[1]);
+  const p = [wx, heightAt(wx, wz) + EYE, wz];
   // look at the place, but never tilt more than ~20 degrees up or down
   const dx = pl.at[0] - p[0], dz = pl.at[2] - p[2], hd = Math.max(Math.hypot(dx, dz), 0.1);
   const dy = THREE.MathUtils.clamp(pl.at[1] - 3 - p[1], -hd * 0.35, hd * 0.35);
@@ -153,6 +199,7 @@ function goToPlace(pl) {
 }
 
 function setMode(m) {
+  if (m !== 'walk' && camera.fov !== baseFov) { camera.fov = baseFov; camera.updateProjectionMatrix(); }
   mode = m;
   document.body.dataset.mode = m;
   const v = $('#btnView'), over = m === 'overview';
@@ -164,7 +211,7 @@ function setMode(m) {
 const tagLayer = $('#tags');
 const tags = PLACES.map((pl) => {
   const b = document.createElement('button'); b.className = 'tag'; b.textContent = pl.name;
-  b.addEventListener('click', (e) => { e.stopPropagation(); openCard(pl); });
+  b.addEventListener('click', (e) => { e.stopPropagation(); openCard(describe(pl.id) || pl); });
   tagLayer.appendChild(b); return { pl, el: b, v: new THREE.Vector3(...pl.at) };
 });
 const tmpV = new THREE.Vector3();
@@ -193,12 +240,25 @@ function updateTags() {
 // ---------------- info card ----------------
 const card = $('#card');
 let cardTimer = 0;
-function openCard(pl) {
+// info: from describe(); opts.point: where it was tapped (to walk there)
+function openCard(info, opts = {}) {
   closeAll(true);
-  $('#cardTitle').textContent = pl.name; $('#cardText').textContent = pl.text;
-  $('#cardGo').onclick = () => goToPlace(pl);
+  $('#cardKind').textContent = info.kind || 'In the garden';
+  $('#cardTitle').textContent = info.name;
+  $('#cardLocal').textContent = info.local ? info.local : '';
+  $('#cardText').textContent = info.text;
+  const pic = $('#cardPic');
+  if (info.plant) { pic.innerHTML = floraSVG(info.id); pic.hidden = false; } else { pic.innerHTML = ''; pic.hidden = true; }
+  const go = $('#cardGo');
+  if (opts.point) {
+    go.querySelector('span').textContent = mode === 'overview' ? 'Go and see it' : 'Walk closer';
+    go.onclick = () => { closeCard(); const s = standFor(opts.id, opts.point); goTo(s.x, s.z, opts.point); };
+  } else if (info.place) {
+    go.querySelector('span').textContent = 'Go there';
+    go.onclick = () => goToPlace(info.place);
+  } else go.onclick = closeCard;
   card.classList.add('open'); Sound.click();
-  clearTimeout(cardTimer); cardTimer = setTimeout(closeCard, 25000);
+  clearTimeout(cardTimer); cardTimer = setTimeout(closeCard, 30000);
 }
 function closeCard() { card.classList.remove('open'); }
 $('#cardClose').onclick = closeCard;
@@ -404,7 +464,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false); camera.aspect = w / h;
-  camera.fov = w < h ? 68 : 58; camera.updateProjectionMatrix();
+  baseFov = w < h ? 68 : 58; camera.fov = mode === 'walk' && walk.fov ? walk.fov : baseFov; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 
@@ -423,6 +483,11 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const t = (now - clock0) / 1000;
 
+  // glide a little after a swipe
+  if (!fly && !pointers.size && (Math.abs(lookVel.x) + Math.abs(lookVel.y)) > 0.01) {
+    turnView(lookVel.x * dt * 1000, lookVel.y * dt * 1000);
+    const f = Math.exp(-dt * 5); lookVel.x *= f; lookVel.y *= f;
+  }
   if (fly) {
     fly.t += dt / fly.dur; const k = ease(Math.min(1, fly.t));
     // when coming down, travel across first and then descend (and the reverse going up),
@@ -438,15 +503,43 @@ function loop(now) {
     if (now - lastInput > 4000) orbit.yaw += dt * 0.035;
     placeOrbit();
   } else if (mode === 'walk') {
+    // keyboard walking
+    if (keys.size) {
+      const turn = (keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0);
+      const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+      const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+      walk.yaw += turn * dt * 1.6;
+      if (fwd || side) {
+        walk.tx = walk.tz = null;
+        const sp = 4.2 * dt, sy = Math.sin(walk.yaw), cy = Math.cos(walk.yaw);
+        const [nx, nz] = clampWalk(walk.x + (-sy * fwd + cy * side) * sp, walk.z + (-cy * fwd - sy * side) * sp);
+        stepAcc += Math.hypot(nx - walk.x, nz - walk.z); walk.x = nx; walk.z = nz;
+        if (stepAcc > 1.4) { stepAcc = 0; Sound.step(); }
+      }
+    }
+    const wantFov = walk.fov || baseFov;
+    if (Math.abs(camera.fov - wantFov) > 0.05 && !viewOff) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
     if (walk.tx !== null) {
       const dx = walk.tx - walk.x, dz = walk.tz - walk.z, d = Math.hypot(dx, dz);
       const sp = Math.max(4.2, Math.min(14, d * 0.9));
       if (d < 0.15) { walk.tx = walk.tz = null; }
+      if (walk.tx === null && walk.face) walk.facing = walk.face;
       else {
-        const s = Math.min(d, sp * dt); walk.x += dx / d * s; walk.z += dz / d * s;
+        const s = Math.min(d, sp * dt * Math.min(1, d / 1.2 + 0.35)); walk.x += dx / d * s; walk.z += dz / d * s;
+        // turn gently to face the way we are walking, like Street View
+        if (walk.autoTurn && d > 2) turnToward(Math.atan2(-dx, -dz), dt * 2.2);
         // gently turn toward where we are going if it's off to the side
         stepAcc += s; if (stepAcc > 1.4) { stepAcc = 0; Sound.step(); }
       }
+    }
+    // after arriving, turn to look at what was tapped
+    if (walk.facing && walk.tx === null) {
+      const f = walk.facing, ddx = f.x - walk.x, ddz = f.z - walk.z;
+      const yawT = Math.atan2(-ddx, -ddz), hd = Math.max(0.5, Math.hypot(ddx, ddz));
+      const pitchT = THREE.MathUtils.clamp(Math.atan2(f.y - walk.y, hd), -0.7, 0.45);
+      const done = turnToward(yawT, dt * 3);
+      walk.pitch += (pitchT - walk.pitch) * Math.min(1, dt * 3);
+      if (done && Math.abs(pitchT - walk.pitch) < 0.02) walk.facing = null;
     }
     const gy = heightAt(walk.x, walk.z) + EYE;
     walk.y += (gy - walk.y) * Math.min(1, dt * 6);
@@ -455,6 +548,11 @@ function loop(now) {
     Sound.setWater(0.03 + 0.09 * Math.max(0, 1 - dw / 18));
   }
   if (mode !== 'walk') Sound.setWater(0.04);
+  if (picked.material.opacity > 0) {
+    picked.userData.t += dt;
+    picked.material.opacity = Math.max(0, 1 - Math.max(0, picked.userData.t - 1.6) * 1.5);
+    picked.rotation.y += dt;
+  }
   if (marker.material.opacity > 0) {
     marker.material.opacity = walk.tx === null ? Math.max(0, marker.material.opacity - dt * 2) : 0.9;
     marker.scale.setScalar(1 + Math.sin(t * 6) * 0.06);
@@ -487,4 +585,4 @@ requestAnimationFrame((n) => { last = n; loop(n); });
 setTimeout(() => { $('#loading').classList.add('hidden'); }, 150);
 
 // help with debugging from the console
-window.__garden = { finishFly: () => { if (fly) fly.t = 1; }, camera, renderer, get mode() { return mode; }, startTour, goToPlace, PLACES };
+window.__garden = { finishFly: () => { if (fly) fly.t = 1; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h) : 'sky'; }, camera, renderer, get mode() { return mode; }, startTour, goToPlace, PLACES };

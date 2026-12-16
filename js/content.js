@@ -154,3 +154,32 @@ export const FLORA = [
     text: 'Babur planted orange and pomegranate trees in his Garden of Fidelity, the Bagh-i Wafa, near Jalalabad, and wrote with pride about the oranges turning yellow.',
   },
 ];
+
+// What a tap on anything in the garden says. Plants reuse the FLORA texts;
+// places reuse PLACES; the rest are here.
+const EXTRA = {
+  dome: { name: 'The Marble Dome', kind: 'Building', text: 'A great onion-shaped dome of white marble crowns the tomb. It sits on a round base called a drum, and is topped by a gilded finial. Domes like this can be seen on Humayun\'s Tomb and the Taj Mahal.' },
+  chhatri: { name: 'Chhatri', kind: 'Building', text: 'A chhatri is a small domed pavilion held up on slender pillars. The word means umbrella. Chhatris stand on the corners of the roof and make the outline of the building more graceful against the sky.' },
+  'chhatri-gate': { name: 'Chhatri', kind: 'Building', text: 'A chhatri is a small domed pavilion held up on slender pillars. The word means umbrella. These ones crown the gateway, so it can be seen from far away.' },
+  tower: { name: 'Corner Tower', kind: 'Building', text: 'A many-sided tower stands at each corner of the garden wall, topped with a domed chhatri. From up here, the people of the court could look out over the countryside.' },
+  steps: { name: 'Terrace Steps', kind: 'Building', text: 'A wide flight of steps rises from the garden to the terrace where the tomb stands. Climbing them, visitors moved from the garden of the living towards the resting place of the dead.' },
+  'terrace-top': { name: 'The Terrace', kind: 'Building', text: 'The tomb stands on a broad raised platform called a plinth. Raising it up made the tomb look grander, and gave a view back over the whole garden.' },
+  terrace: { name: 'The Terrace', kind: 'Building', text: 'The front of the terrace is lined with rows of arched niches, each outlined in white marble. The same arch shape repeats everywhere in the garden, from the walls to the tomb itself.' },
+  fountain: { name: 'Lotus Fountain', kind: 'Water', text: 'In the centre of the pool, a fountain rises from a stone platform carved like a lotus flower. Mughal engineers used the height of a water tank to push water up through pipes, with no pumps at all.' },
+  lawn: { name: 'Sunken Bed', kind: 'Garden', text: 'The beds are set lower than the paths, so that the tops of the flowers and fruit trees are close to the eye of someone walking past. The ground was watered by little channels opened from the main water courses.' },
+  shrub: { name: 'Border Shrubs', kind: 'Plant', text: 'Low shrubs and herbs fill the edges of the beds behind the flowers, giving them a green background. Fragrant plants such as basil and mint were often grown in Mughal gardens.' },
+  'village-tree': { name: 'Trees of the Countryside', kind: 'Plant', text: 'Outside the walls grow the trees of the countryside: shady neem, peepal and banyan trees around wells and villages. Compare their loose shapes with the neat rows inside the garden.' },
+  countryside: { name: 'The Countryside', kind: 'Landscape', text: 'Beyond the walls lie farm fields of wheat, millet and mustard. The garden was a world apart from the hot, dusty plains around it.' },
+  road: { name: 'The Approach', kind: 'Landscape', text: 'A road leads across the fields to the great gateway. Visitors would arrive along it and see only the walls and the gate, with no hint of the green paradise hidden inside.' },
+};
+const kindOf = { rose: 'Flower', tulip: 'Flower', narcissus: 'Flower', iris: 'Flower', jasmine: 'Flower', cypress: 'Tree', chinar: 'Tree', mango: 'Fruit tree', pomegranate: 'Fruit tree', orange: 'Fruit tree' };
+const placeKind = { gate: 'Building', pool: 'Water', channel: 'Water', tomb: 'Building', terrace: 'Building', beds: 'Garden', qfountain: 'Water', cypress: 'Tree', wall: 'Building' };
+
+export function describe(id) {
+  if (EXTRA[id]) return { id, ...EXTRA[id] };
+  const f = FLORA.find(x => x.id === id);
+  if (f) return { id, name: f.name, kind: kindOf[id] || 'Plant', text: f.text, local: f.local, plant: true };
+  const p = PLACES.find(x => x.id === id);
+  if (p) return { id, name: p.name, kind: placeKind[id] || 'Garden', text: p.text, place: p };
+  return null;
+}

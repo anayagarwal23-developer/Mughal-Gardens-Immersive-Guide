@@ -44,7 +44,7 @@
   </div>
 </header>
 
-<div id="hint" class="hint glass"><b>Drag</b> to look around&ensp;·&ensp;<b>Tap</b> to walk there</div>
+<div id="hint" class="hint glass"><b>Drag</b> to look&ensp;·&ensp;<b>Tap</b> anything to learn about it</div>
 <div id="toast" class="toast glass" role="status"></div>
 
 <nav class="tabbar glass" aria-label="Main">
@@ -69,10 +69,16 @@
 
 <!-- info card for a place -->
 <section id="card" class="card" aria-live="polite">
-  <div class="cardhead"><span class="eyebrow"><svg><use href="#i-pin"/></svg>In the garden</span><button id="cardClose" class="round soft" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
-  <h2 id="cardTitle" class="display"></h2>
+  <div class="cardhead"><span class="eyebrow"><svg><use href="#i-pin"/></svg><span id="cardKind">In the garden</span></span><button id="cardClose" class="round soft" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+  <div class="cardbody">
+    <div id="cardPic" class="cardpic" hidden></div>
+    <div>
+      <h2 id="cardTitle" class="display"></h2>
+      <p id="cardLocal" class="cardlocal"></p>
+    </div>
+  </div>
   <p id="cardText"></p>
-  <button id="cardGo" class="btn primary">Go there</button>
+  <button id="cardGo" class="btn primary"><svg><use href="#i-walk"/></svg><span>Go there</span></button>
 </section>
 
 <!-- guided tour player -->
