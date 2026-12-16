@@ -164,13 +164,21 @@ function archPoints(cx, y0, w, h, seg = 8) {
   pts.push(...c1.getPoints(seg).slice(1), ...c2.getPoints(seg).slice(1), new THREE.Vector2(rgt, y0));
   return pts;
 }
+function archBandGeo(ow, oh, iw, ih) {
+  const outer = archPoints(0, 0, ow, oh), inner = archPoints(0, 0, iw, ih).reverse();
+  return new THREE.ShapeGeometry(new THREE.Shape([...outer, ...inner]));
+}
 function archShapeGeo(w, h) { return new THREE.ShapeGeometry(new THREE.Shape(archPoints(0, 0, w, h))); }
 // a flat panel w x h with an arched opening, extruded by depth along +z
 function archedPanel(w, h, depth, aw, ah, ay = 0) {
-  const s = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(w / 2, h), new THREE.Vector2(-w / 2, h)]);
-  const hole = archPoints(0, ay, aw, ah);
-  if (ay === 0) { hole[0].y = -0.001; hole[hole.length - 1].y = -0.001; }
-  s.holes.push(new THREE.Path(hole.reverse()));
+  let s;
+  if (ay === 0) {
+    // the opening reaches the ground: trace it as part of the outline (a hole touching the edge is not cut)
+    s = new THREE.Shape([new THREE.Vector2(-w / 2, 0), ...archPoints(0, 0, aw, ah), new THREE.Vector2(w / 2, 0), new THREE.Vector2(w / 2, h), new THREE.Vector2(-w / 2, h)]);
+  } else {
+    s = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(w / 2, h), new THREE.Vector2(-w / 2, h)]);
+    s.holes.push(new THREE.Path(archPoints(0, ay, aw, ah).reverse()));
+  }
   const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 8 });
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / TILE, uv.getY(i) / TILE);
   return g;
@@ -471,9 +479,7 @@ export function createGarden(canvas, opts = {}) {
     const base = M4().makeTranslation(0, ty, tz).multiply(face);
     B.add('sand', archedPanel(2 * half + 2, panelH, 1.2, 7.2, 11.5), base.clone());
     // marble outline of the main iwan
-    const outline = new THREE.Shape(archPoints(0, 0, 8.2, 12.3));
-    outline.holes.push(new THREE.Path(archPoints(0, -0.01, 7.2, 11.5).reverse()));
-    B.add('marble', new THREE.ShapeGeometry(outline), base.clone().multiply(M4().makeTranslation(0, 0, 1.22)));
+    B.add('marble', archBandGeo(8.2, 12.3, 7.2, 11.5), base.clone().multiply(M4().makeTranslation(0, 0, 1.22)));
     // door inside the iwan
     B.add('dark', archShapeGeo(3.4, 6), base.clone().multiply(M4().makeTranslation(0, 0, 0.02)));
     B.add('marble', archShapeGeo(4.6, 8.6).translate(0, 0, 0.01), base.clone());
@@ -557,9 +563,7 @@ export function createGarden(canvas, opts = {}) {
   for (const zo of [-0.02, gd + 0.02]) {
     const flip = zo < 0 ? M4().makeRotationY(Math.PI) : M4();
     const m = M4().makeTranslation(0, -0.36, gz - gd / 2 + zo).multiply(flip);
-    const outline = new THREE.Shape(archPoints(0, 0, 8.2, 12.4));
-    outline.holes.push(new THREE.Path(archPoints(0, -0.01, 7, 11.5).reverse()));
-    B.add('marble', new THREE.ShapeGeometry(outline), m.clone());
+    B.add('marble', archBandGeo(8.2, 12.4, 7, 11.5), m.clone());
     for (const sx of [-1, 1]) {
       B.add('marble', archShapeGeo(3.3, 5).translate(sx * 7.5, 1, -0.005), m.clone());
       B.add('dark', archShapeGeo(2.7, 4.5).translate(sx * 7.5, 1.2, 0), m.clone());
@@ -617,20 +621,23 @@ export function createGarden(canvas, opts = {}) {
   const trunkMat = new THREE.MeshLambertMaterial({ color: '#5a4030' });
   const cypressMat = swayMaterial({ color: '#34522a' }, 0.012, true);
   const leafMat = swayMaterial({ vertexColors: true }, 0.02, true);
+  // light coming through and bouncing under the leaves, so the shaded side of a crown is deep green, not black
+  leafMat.emissive.set('#1a2c0e'); cypressMat.emissive.set('#122009');
   const fruitMat = new THREE.MeshLambertMaterial();
 
   const cypGeo = (() => {
     const g = lathe([[0.001, 0.9], [0.75, 1.3], [1.15, 2.6], [1.2, 4.0], [1.0, 5.6], [0.65, 7.2], [0.25, 8.4], [0.001, 9.0]], 9);
     return g;
   })();
-  const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1.6, 6).translate(0, 0.8, 0);
-  const crownGeo = (() => {
+  const trunkGeo = new THREE.CylinderGeometry(0.11, 0.21, 1.6, 10, 2).translate(0, 0.8, 0);
+  const makeCrown = (detail) => {
     const rr = rng(3), parts = [];
     for (const [cx, cy, cz, sc] of [[0, 0.15, 0, 0.82], [0.42, -0.08, 0.2, 0.62], [-0.38, -0.05, -0.25, 0.64], [0.05, 0.05, -0.45, 0.55], [-0.1, 0.55, 0.12, 0.5]]) {
-      const g = new THREE.IcosahedronGeometry(1, 1).toNonIndexed();
+      const g = new THREE.IcosahedronGeometry(1, detail).toNonIndexed();
       const p = g.attributes.position;
       for (let i = 0; i < p.count; i++) {
-        const k = 0.88 + rr() * 0.24;
+        const ox = p.getX(i), oy = p.getY(i), oz = p.getZ(i);
+        const k = 0.9 + 0.2 * (0.5 + 0.5 * Math.sin(ox * 5.1 + oy * 3.7 + oz * 4.3 + cx * 9.0 + cz * 7.0));
         p.setXYZ(i, cx + p.getX(i) * sc * k, cy + p.getY(i) * sc * k * 0.85, cz + p.getZ(i) * sc * k);
       }
       parts.push(g);
@@ -640,13 +647,14 @@ export function createGarden(canvas, opts = {}) {
     const v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.set(p.getX(i), (p.getY(i) - 0.1) * 1.3, p.getZ(i)).normalize(); n.set([v.x, v.y, v.z], i * 3);
-      const b = THREE.MathUtils.clamp(0.62 + (p.getY(i) + 0.6) * 0.32 + (rr() - 0.5) * 0.1, 0.5, 1.12);
+      const b = THREE.MathUtils.clamp(0.8 + (p.getY(i) + 0.6) * 0.24 + (rr() - 0.5) * 0.08, 0.74, 1.12);
       c.set([b, b, b * 0.95], i * 3);
     }
     g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
     return g.translate(0, 1, 0);
-  })();
-  const crownGeoSway = crownGeo;
+  };
+  // rounder crowns for the garden's own trees, which you walk right up to; simpler ones far away
+  const crownNear = makeCrown(lowPower ? 1 : 2), crownFar = makeCrown(1);
 
   const cyp = [], fruitTrees = [], outsideTrees = [];
   for (let z = -48; z <= 52; z += 6) if (Math.abs(z) > 8) for (const x of [-6.8, 6.8]) cyp.push([x, z, 1 + r() * 0.12]);
@@ -690,16 +698,19 @@ export function createGarden(canvas, opts = {}) {
   trunkMesh.userData.what = (i) => i < nCyp ? 'cypress' : treeId(fruitTrees[i - nCyp]);
   const cypMesh = im(cypGeo, cypressMat, cyp.length, (i, d) => { const [x, z, s] = cyp[i]; d.position.set(x, heightAt(x, z), z); d.scale.set(s, s * (1 + (i % 3) * 0.06), s); d.rotation.y = i; d.updateMatrix(); });
   const col = new THREE.Color();
-  const crowns = [...fruitTrees.map(t => ({ ...t, y: heightAt(t.x, t.z), col: t.kind === 3 ? '#4f7a2e' : kinds[t.kind].leaf })),
-    ...outsideTrees.map(t => ({ ...t, y: -0.4, col: t.c < 0.5 ? '#4a6a2c' : t.c < 0.8 ? '#5c7a34' : '#3e5c28' }))];
+  const crowns = fruitTrees.map(t => ({ ...t, y: heightAt(t.x, t.z), col: t.kind === 3 ? '#4f7a2e' : kinds[t.kind].leaf }));
+  const farCrowns = outsideTrees.map(t => ({ ...t, y: -0.4, col: t.c < 0.5 ? '#4a6a2c' : t.c < 0.8 ? '#5c7a34' : '#3e5c28' }));
   cypMesh.userData.what = () => 'cypress';
-  const crownMesh = im(crownGeoSway, leafMat, crowns.length, (i, d, m) => {
-    const t = crowns[i]; const big = t.kind === 3;
+  const placeCrown = (list) => (i, d, m) => {
+    const t = list[i]; const big = t.kind === 3;
     d.position.set(t.x, t.y + t.s * (big ? 0.75 : 0.55), t.z);
     d.scale.set(t.s * (big ? 1.25 : 1), t.s * (big ? 1.1 : 0.95), t.s * (big ? 1.25 : 1)); d.rotation.y = i * 1.7; d.updateMatrix();
     m.setMatrixAt(i, d.matrix); col.set(t.col).offsetHSL(0, 0, (r() - 0.5) * 0.06); m.setColorAt(i, col);
-  });
+  };
+  const crownMesh = im(crownNear, leafMat, crowns.length, placeCrown(crowns));
   crownMesh.userData.what = (i) => treeId(fruitTrees[i]);
+  const farCrownMesh = im(crownFar, leafMat, farCrowns.length, placeCrown(farCrowns));
+  farCrownMesh.userData.what = () => 'village-tree';
   // a soft dark patch on the ground under each tree, so trees sit in the ground instead of floating
   const blobTex = canvasTex(64, (g, s) => { const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); gr.addColorStop(0, '#fff'); gr.addColorStop(0.55, '#888'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, s, s); });
   blobTex.colorSpace = THREE.NoColorSpace;
@@ -708,7 +719,7 @@ export function createGarden(canvas, opts = {}) {
   blobs.forEach(([x, z, rr], i) => { dummy.position.set(x, heightAt(x, z) > 1 ? heightAt(x, z) + 0.02 : (Math.abs(x) > 60 || z > 62 || z < -92 ? -0.385 : heightAt(x, z) + 0.015), z); dummy.rotation.set(0, 0, 0); dummy.scale.set(rr, 1, rr); dummy.updateMatrix(); blobMesh.setMatrixAt(i, dummy.matrix); });
   blobMesh.renderOrder = 1; scene.add(blobMesh);
   // fruit dots
-  const fruitGeo = new THREE.IcosahedronGeometry(0.16, 0);
+  const fruitGeo = new THREE.IcosahedronGeometry(0.13, 1);
   const fruits = [];
   for (const t of fruitTrees) if (t.kind < 3) for (let k = 0; k < 9; k++) {
     const a = r() * Math.PI * 2, el = (r() - 0.3) * 1.2, rr = t.s * 0.92;
@@ -873,8 +884,24 @@ export function createGarden(canvas, opts = {}) {
 
   // ---- butterflies near flowers ----
   const bfN = lowPower ? 24 : 48;
-  const bfGeo = new THREE.PlaneGeometry(0.22, 0.16).rotateX(-Math.PI / 2);
+  const bfGeo = (() => {
+    const w = [];
+    for (const sx of [-1, 1]) {
+      // forewing and hindwing on each side of the body (body runs along z)
+      w.push(0, 0, 0.02, sx * 0.13, 0, 0.07, sx * 0.12, 0, -0.01);
+      w.push(0, 0, 0.0, sx * 0.1, 0, -0.03, sx * 0.05, 0, -0.08);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(w, 3)); g.computeVertexNormals(); return g;
+  })();
   const bfMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  bfMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = shared.uTime;
+    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float flap = sin(uTime * 26.0 + instanceMatrix[3].x * 7.0 + instanceMatrix[3].z * 3.0) * 0.9 + 0.35;
+      float ax = abs(position.x);
+      transformed.x = sign(position.x) * ax * cos(flap);
+      transformed.y = ax * sin(flap);`);
+  };
   const bfMesh = new THREE.InstancedMesh(bfGeo, bfMat, bfN);
   const bfs = [];
   const bfCols = ['#f2c230', '#ffffff', '#e8782a', '#8fb6e8'];
@@ -901,7 +928,7 @@ export function createGarden(canvas, opts = {}) {
   }
 
   // things a tap can land on (tiny things such as flowers and grass are found by distance instead)
-  const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, trunkMesh, fruitMesh];
+  const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, farCrownMesh, trunkMesh, fruitMesh];
 
   // the flower nearest a point in a bed, within reach of a fingertip
   function nearestFlower(x, z, maxD) {
@@ -955,7 +982,7 @@ export function createGarden(canvas, opts = {}) {
     for (let i = 0; i < bfN; i++) {
       const b = bfs[i], tt = t * b.sp + b.ph;
       dummy.position.set(b.x + Math.sin(tt * 0.7) * 2.2 + Math.sin(tt * 2.3) * 0.4, 0.4 + Math.abs(Math.sin(tt * 1.9)) * 0.7, b.z + Math.cos(tt * 0.5) * 2.2);
-      dummy.rotation.set(Math.sin(t * 22 + b.ph) * 0.9, tt, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+      dummy.rotation.set(0, tt, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
       bfMesh.setMatrixAt(i, dummy.matrix);
     }
     bfMesh.instanceMatrix.needsUpdate = true;
