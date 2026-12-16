@@ -20,12 +20,21 @@ export function bedRects() {
   return r;
 }
 const BEDS = bedRects();
+// paving round the central pool and the octagonal pools covers the bed corners there: nothing grows in these spots
+export function paved(x, z) {
+  if (Math.abs(x) < 10.4 && Math.abs(z) < 10.4) return true;
+  for (const [qx, qz] of QF) if (Math.hypot(x - qx, z - qz) < 4.15) return true;
+  return false;
+}
+function inBed(x, z) {
+  for (const [x0, x1, z0, z1] of BEDS) if (x > x0 && x < x1 && z > z0 && z < z1) return !paved(x, z);
+  return false;
+}
 
 export function heightAt(x, z) {
   if (x > TERRACE.x0 && x < TERRACE.x1 && z > TERRACE.z0 && z < TERRACE.z1) return TERRACE.h;
   if (x > -5 && x < 5 && z >= TERRACE.z1 && z < -52) return TERRACE.h * (1 - (z - TERRACE.z1) / 6);
-  for (const [x0, x1, z0, z1] of BEDS) if (x > x0 && x < x1 && z > z0 && z < z1) return -0.35;
-  return 0;
+  return inBed(x, z) ? -0.35 : 0;
 }
 
 // keeps a walking target out of solid things
@@ -386,7 +395,7 @@ export function createGarden(canvas, opts = {}) {
   P(W.x0 + 2, -10, -1.2, 1.2, -0.5, -0.32); P(10, W.x1 - 2, -1.2, 1.2, -0.5, -0.32);
   P(-1.2, 1.2, W.z1 - 2, W.z1); P(W.x0, W.x0 + 2, -1.2, 1.2); P(W.x1 - 2, W.x1, -1.2, 1.2);
   // pool platform
-  P(-10, 10, -10, -7); P(-10, 10, 7, 10); P(-10, -7, -7, 7); P(7, 10, -7, 7);
+  P(-10, 10, -10, -7.6); P(-10, 10, 7.6, 10); P(-10, -7.6, -7.6, 7.6); P(7.6, 10, -7.6, 7.6);
   P(-7, 7, -7, 7, -0.9, -0.55);
   // perimeter walks
   P(W.x0, -52, -50, 52); P(52, W.x1, -50, 52); P(-52, 52, 52, W.z1);
@@ -400,10 +409,16 @@ export function createGarden(canvas, opts = {}) {
   }
   // marble edging along channels and beds
   const E = (x0, x1, z0, z1) => B.add('marble', boxFrom(x0, x1, -0.36, 0.06, z0, z1, 2));
-  E(-1.5, -1.2, -52, -10); E(1.2, 1.5, -52, -10); E(-1.5, -1.2, 10, W.z1 - 2); E(1.2, 1.5, 10, W.z1 - 2);
-  E(W.x0 + 2, -10, -1.5, -1.2); E(W.x0 + 2, -10, 1.2, 1.5); E(10, W.x1 - 2, -1.5, -1.2); E(10, W.x1 - 2, 1.2, 1.5);
+  E(-1.5, -1.18, -52, -10); E(1.18, 1.5, -52, -10); E(-1.5, -1.18, 10, W.z1 - 2); E(1.18, 1.5, 10, W.z1 - 2);
+  E(W.x0 + 2, -10, -1.5, -1.18); E(W.x0 + 2, -10, 1.18, 1.5); E(10, W.x1 - 2, -1.5, -1.18); E(10, W.x1 - 2, 1.18, 1.5);
   for (const [x0, x1, z0, z1] of BEDS) {
-    E(x0, x0 + 0.25, z0, z1); E(x1 - 0.25, x1, z0, z1); E(x0, x1, z0, z0 + 0.25); E(x0, x1, z1 - 0.25, z1);
+    E(x0 - 0.02, x0 + 0.25, z0, z1); E(x1 - 0.25, x1 + 0.02, z0, z1); E(x0, x1, z0 - 0.02, z0 + 0.25); E(x0, x1, z1 - 0.25, z1 + 0.02);
+  }
+  // marble kerb where the pool paving cuts into the inner bed corners
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const a = 9.98, b = 10.25;
+    E(sx > 0 ? a : -b, sx > 0 ? b : -a, sz > 0 ? 5 : -10.25, sz > 0 ? 10.25 : -5);
+    E(sx > 0 ? 5 : -10.25, sx > 0 ? 10.25 : -5, sz > 0 ? a : -b, sz > 0 ? b : -a);
   }
   // central pool rim
   const R = (x0, x1, z0, z1) => B.add('marble', boxFrom(x0, x1, -0.6, 0.35, z0, z1, 2));
@@ -413,7 +428,8 @@ export function createGarden(canvas, opts = {}) {
   // quadrant pools (octagonal)
   for (const [qx, qz] of QF) {
     const m = M4().makeTranslation(qx, 0, qz);
-    B.add('pave', new THREE.CylinderGeometry(3.6, 3.6, 0.36, 8, 1).translate(0, -0.18, 0).rotateY(Math.PI / 8), m.clone());
+    B.add('marble', new THREE.CylinderGeometry(3.95, 3.95, 0.4, 8, 1).translate(0, -0.17, 0).rotateY(Math.PI / 8), m.clone());
+    B.add('pave', new THREE.CylinderGeometry(3.6, 3.6, 0.42, 8, 1).translate(0, -0.16, 0).rotateY(Math.PI / 8), m.clone());
     B.add('marble', new THREE.CylinderGeometry(2.3, 2.3, 0.4, 8, 1, true).translate(0, 0.15, 0).rotateY(Math.PI / 8), m.clone());
     B.add('marble', new THREE.CylinderGeometry(0.35, 0.5, 0.6, 8).translate(0, 0.1, 0), m.clone());
   }
@@ -635,7 +651,7 @@ export function createGarden(canvas, opts = {}) {
   BEDS.forEach(([x0, x1, z0, z1], bi) => {
     const kind = (bi + ((x0 < 0) ? 1 : 0)) % 3;
     for (let x = x0 + 5.5; x < x1 - 4; x += 5.5) for (let z = z0 + 5.5; z < z1 - 4; z += 5.5) {
-      fruitTrees.push({ x: x + (r() - 0.5) * 0.8, z: z + (r() - 0.5) * 0.8, kind, s: kinds[kind].s[0] + r() * (kinds[kind].s[1] - kinds[kind].s[0]) });
+      if (!paved(x, z)) fruitTrees.push({ x: x + (r() - 0.5) * 0.8, z: z + (r() - 0.5) * 0.8, kind, s: kinds[kind].s[0] + r() * (kinds[kind].s[1] - kinds[kind].s[0]) });
     }
   });
   // chinar trees in the forecourt corners
@@ -705,6 +721,7 @@ export function createGarden(canvas, opts = {}) {
         const len = Math.hypot(bx - ax, bz - az);
         for (let s = 0; s < len; s += step) {
           const x = ax + (bx - ax) * s / len + (r() - 0.5) * 0.18, z = az + (bz - az) * s / len + (r() - 0.5) * 0.18;
+          if (paved(x, z)) continue;
           if (inset === 1.8) { if (r() < 0.45) bushes.push([x, z]); continue; }
           flowers.push({ x, z, c: pal[inset === 0.7 ? (r() < 0.75 ? 0 : 1) : (r() < 0.6 ? 2 : 3)], s: 0.75 + r() * 0.5 });
         }
@@ -726,26 +743,43 @@ export function createGarden(canvas, opts = {}) {
       sh.quadraticCurveTo(Math.cos(am - 0.5) * R * 1.35, Math.sin(am - 0.5) * R * 1.35, Math.cos(am) * R, Math.sin(am) * R);
       sh.quadraticCurveTo(Math.cos(am + 0.5) * R * 1.35, Math.sin(am + 0.5) * R * 1.35, Math.cos(a1) * R * 0.25, Math.sin(a1) * R * 0.25);
     }
-    const g = new THREE.ShapeGeometry(sh, 2).rotateX(-Math.PI / 2);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const d = Math.hypot(p.getX(i), p.getZ(i)); p.setY(i, d * d * 3.2); }
-    g.translate(0, 0.36, 0);
-    const stemG = new THREE.CylinderGeometry(0.012, 0.012, 0.36, 3, 1, true).translate(0, 0.18, 0);
-    const a = g.toNonIndexed(), b = stemG.toNonIndexed(); b.deleteAttribute('uv'); a.deleteAttribute('uv');
-    const m = mergeGeometries([a, b]); m.computeVertexNormals(); return m;
+    const g = new THREE.ShapeGeometry(sh, 6).rotateX(-Math.PI / 2);
+    const p = g.attributes.position, cl = [];
+    for (let i = 0; i < p.count; i++) {
+      const d = Math.hypot(p.getX(i), p.getZ(i)); p.setY(i, d * d * 3.2);
+      // deeper colour at the heart of the flower, paler at the petal tips
+      const k = Math.min(1, d / 0.17); cl.push(0.45 + 0.6 * k, 0.4 + 0.62 * k, 0.3 + 0.7 * k);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+    g.deleteAttribute('uv'); g.translate(0, 0.36, 0); g.computeVertexNormals();
+    return g;
   })();
-  const flowerMat = swayMaterial({ side: THREE.DoubleSide }, 0.06);
-  im(flowerGeo, flowerMat, flowers.length, (i, d, m) => { const f = flowers[i]; d.position.set(f.x, -0.35, f.z); d.scale.setScalar(f.s * (1 + r() * 0.3)); d.rotation.set((r() - 0.5) * 0.5, r() * 6.3, (r() - 0.5) * 0.5); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(f.c)); }, false);
-  const bushGeo = new THREE.IcosahedronGeometry(0.42, 0).scale(1, 0.75, 1).translate(0, 0.15, 0);
-  im(bushGeo, swayMaterial({ color: '#3f6427' }, 0.03), bushes.length, (i, d) => { const [x, z] = bushes[i]; d.position.set(x, -0.35, z); d.scale.setScalar(0.8 + r() * 0.5); d.rotation.y = r() * 6; d.updateMatrix(); }, false);
+  // green stems and a pair of leaves, drawn as their own mesh so white and coloured flowers all get green stems
+  const stemGeo = (() => {
+    const st = new THREE.CylinderGeometry(0.01, 0.014, 0.37, 4, 1, true).translate(0, 0.185, 0).toNonIndexed();
+    const leaf = (a, y) => {
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.Float32BufferAttribute([0, y, 0, 0.13, y + 0.07, 0.03, 0.04, y + 0.04, -0.03, 0, y, 0, 0.04, y + 0.04, -0.03, 0.13, y + 0.07, 0.03], 3));
+      lg.computeVertexNormals(); return lg.rotateY(a);
+    };
+    st.deleteAttribute('uv');
+    const m = mergeGeometries([st, leaf(0.4, 0.05), leaf(3.3, 0.1)]); m.computeVertexNormals(); return m;
+  })();
+  const flowerMats = [];
+  const flowerMat = swayMaterial({ side: THREE.DoubleSide, vertexColors: true }, 0.06);
+  im(flowerGeo, flowerMat, flowers.length, (i, d, m) => { const f = flowers[i]; d.position.set(f.x, -0.35, f.z); d.scale.setScalar(f.s * (0.85 + r() * 0.25)); d.rotation.set((r() - 0.5) * 0.35, r() * 6.3, (r() - 0.5) * 0.35); d.updateMatrix(); flowerMats.push(d.matrix.clone()); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(f.c)); }, false);
+  im(stemGeo, swayMaterial({ color: '#4d7a2c', side: THREE.DoubleSide }, 0.06), flowers.length, (i, d) => { d.matrix.copy(flowerMats[i]); }, false);
+  const bushGeo = new THREE.IcosahedronGeometry(0.4, 1).scale(1, 0.72, 1).translate(0, 0.14, 0);
+  im(bushGeo, swayMaterial({ color: '#46702b' }, 0.03, true), bushes.length, (i, d) => { const [x, z] = bushes[i]; d.position.set(x, -0.35, z); d.scale.setScalar(0.8 + r() * 0.5); d.rotation.y = r() * 6; d.updateMatrix(); }, false);
 
   // ---- grass tufts in the beds ----
   const tuftGeo = (() => {
     const pos = [];
-    for (let k = 0; k < 3; k++) {
-      const a = k * Math.PI / 3, c = Math.cos(a) * 0.13, sn = Math.sin(a) * 0.13, lean = (k - 1) * 0.06;
-      pos.push(-c, 0, -sn, c, 0, sn, lean, 0.42, lean * 0.5);
-      pos.push(-c * 0.5, 0, -sn * 0.5, c * 0.8, 0, sn * 0.8, -lean + 0.05, 0.3, 0.04);
+    // seven thin blades leaning out from a clump
+    for (let k = 0; k < 7; k++) {
+      const a = k * 2.4, bx = Math.cos(a) * 0.05, bz = Math.sin(a) * 0.05, w = 0.028, h = 0.24 + ((k * 37) % 11) / 11 * 0.16;
+      const tx = Math.cos(a) * 0.12, tz = Math.sin(a) * 0.12, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
+      pos.push(bx - px, 0, bz - pz, bx + px, 0, bz + pz, bx + tx, h, bz + tz);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
     const col = []; for (let i = 0; i < pos.length / 3; i++) { const top = pos[i * 3 + 1] > 0.1; col.push(...(top ? [1.15, 1.12, 0.9] : [0.55, 0.6, 0.5])); }
@@ -755,7 +789,8 @@ export function createGarden(canvas, opts = {}) {
   const tufts = [];
   const spacing = lowPower ? 1.15 : 0.8;
   for (const [x0, x1, z0, z1] of BEDS) for (let x = x0 + 0.5; x < x1 - 0.4; x += spacing) for (let z = z0 + 0.5; z < z1 - 0.4; z += spacing) {
-    tufts.push([x + (r() - 0.5) * spacing, z + (r() - 0.5) * spacing]);
+    const tx = x + (r() - 0.5) * spacing, tz = z + (r() - 0.5) * spacing;
+    if (inBed(tx, tz) && !paved(tx, tz)) tufts.push([tx, tz]);
   }
   const tuftMat = swayMaterial({ vertexColors: true, side: THREE.DoubleSide }, 0.16);
   im(tuftGeo, tuftMat, tufts.length, (i, d, m) => { const [x, z] = tufts[i]; d.position.set(x, -0.36, z); d.scale.set(1, 0.7 + r() * 0.8, 1); d.rotation.set(0, r() * 6.3, 0); d.updateMatrix(); m.setColorAt(i, col.set(r() < 0.5 ? '#5f8a35' : '#6f9a3e').offsetHSL(0, 0, (r() - 0.5) * 0.08)); }, false);
@@ -835,7 +870,9 @@ export function createGarden(canvas, opts = {}) {
   const bfCols = ['#f2c230', '#ffffff', '#e8782a', '#8fb6e8'];
   for (let i = 0; i < bfN; i++) {
     const b = BEDS[(r() * BEDS.length) | 0];
-    bfs.push({ x: b[0] + 1 + r() * (b[1] - b[0] - 2), z: b[2] + 1 + r() * (b[3] - b[2] - 2), ph: r() * 10, sp: 0.6 + r() * 0.6 });
+    let bx = b[0] + 1 + r() * (b[1] - b[0] - 2), bz = b[2] + 1 + r() * (b[3] - b[2] - 2);
+    if (paved(bx, bz)) { bx = (b[0] + b[1]) / 2; bz = (b[2] + b[3]) / 2; }
+    bfs.push({ x: bx, z: bz, ph: r() * 10, sp: 0.6 + r() * 0.6 });
     bfMesh.setColorAt(i, col.set(bfCols[i % 4]));
   }
   bfMesh.frustumCulled = false; scene.add(bfMesh);
@@ -880,7 +917,7 @@ export function createGarden(canvas, opts = {}) {
     if (ax < 7.7 && Math.abs(z) < 7.7) return y > 0.4 && ax < 1.8 && Math.abs(z) < 1.8 ? 'fountain' : 'pool';
     for (const [qx, qz] of QF) if (Math.hypot(x - qx, z - qz) < 2.6) return 'qfountain';
     if (o === waterMesh || (ax < 1.6 && Math.abs(z) < 58) || (Math.abs(z) < 1.6 && ax < 58)) return 'channel';
-    for (const [x0, x1, z0, z1] of BEDS) if (x > x0 && x < x1 && z > z0 && z < z1) {
+    for (const [x0, x1, z0, z1] of BEDS) if (x > x0 && x < x1 && z > z0 && z < z1 && !paved(x, z)) {
       const f = nearestFlower(x, z, 0.75);
       if (f) return SPECIES[f.c] || 'rose';
       return (x - x0 < 2.3 || x1 - x < 2.3 || z - z0 < 2.3 || z1 - z < 2.3) ? 'shrub' : 'lawn';
