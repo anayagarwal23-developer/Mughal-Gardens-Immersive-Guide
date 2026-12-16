@@ -118,7 +118,7 @@ const picked = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 40).rotateX(-Math
 picked.renderOrder = 5;
 scene.add(marker, picked);
 
-const WALKABLE = new Set(['path', 'lawn', 'tomb-floor']);
+const WALKABLE = new Set(['path', 'lawn', 'tomb-floor', 'steps']);
 let hintShown = true, walkHinted = false, walkTaps = 0;
 const WALK_HINT = '<b>Tap anywhere</b> to walk there&ensp;·&ensp;<b>Drag</b> to look around';
 // how far back to stand to look at each kind of thing
@@ -132,8 +132,13 @@ function onTap(cx, cy) {
   if (!hit) { closeCard(); return; } // the sky
   const id = G.identify(hit);
   // in walk mode the terrace top is somewhere to walk to as well
-  if (WALKABLE.has(id) || (mode === 'walk' && (id === 'terrace-top' || id === 'steps') && hit.face && hit.face.normal.y > 0.5)) {
-    closeCard(); goTo(hit.point.x, hit.point.z);
+  if (WALKABLE.has(id) || (mode === 'walk' && id === 'terrace-top')) {
+    closeCard();
+    if (id === 'steps') {
+      // tapping the stairs climbs them (or goes back down if you're already at the top)
+      const sx = THREE.MathUtils.clamp(hit.point.x, -3.5, 3.5), up = camera.position.z > -56;
+      goTo(sx, up ? -61 : -49.5);
+    } else goTo(hit.point.x, hit.point.z);
     if (mode === 'walk' && ++walkTaps >= 2) setTimeout(hideHint, 1500);
     return;
   }
