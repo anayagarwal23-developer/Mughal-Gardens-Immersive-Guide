@@ -158,6 +158,8 @@ export const FLORA = [
 // What a tap on anything in the garden says. Plants reuse the FLORA texts;
 // places reuse PLACES; the rest are here.
 const EXTRA = {
+  cenotaph: { name: 'The Cenotaph', kind: 'Inside the tomb', text: 'This plain marble block marks the grave, but the body is not here. In Mughal tombs the real grave lies in a quiet chamber underneath, and the cenotaph in the hall above is the one visitors see. It is kept simple, as Islamic tradition asks.' },
+  'tomb-inside': { name: 'The Tomb Hall', kind: 'Inside the tomb', text: 'The central hall is lined with white marble and rises high under the dome. Light comes in through the four great doorways and through stone screens called jali, carved with patterns of tiny holes, so the room stays cool and softly lit.' },
   dome: { name: 'The Marble Dome', kind: 'Building', text: 'A great onion-shaped dome of white marble crowns the tomb. It sits on a round base called a drum, and is topped by a gilded finial. Domes like this can be seen on Humayun\'s Tomb and the Taj Mahal.' },
   chhatri: { name: 'Chhatri', kind: 'Building', text: 'A chhatri is a small domed pavilion held up on slender pillars. The word means umbrella. Chhatris stand on the corners of the roof and make the outline of the building more graceful against the sky.' },
   'chhatri-gate': { name: 'Chhatri', kind: 'Building', text: 'A chhatri is a small domed pavilion held up on slender pillars. The word means umbrella. These ones crown the gateway, so it can be seen from far away.' },

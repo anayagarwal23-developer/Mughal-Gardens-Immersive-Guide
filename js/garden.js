@@ -8,7 +8,20 @@ const BED_X = [[5, 27], [30, 52]];
 const BED_ZN = [[-50, -29], [-26, -5]];
 const BED_ZS = [[5, 27], [30, 52]];
 const TERRACE = { x0: -32, x1: 32, z0: -90.4, z1: -58, h: 4.5 };
-const TOMB = { z: -75, half: 10 };
+export const TOMB = { z: -75, half: 10, wall: 1.2 };
+// inside the tomb's main hall (with a little margin from the walls)
+export function inTomb(x, z, m = 0.6) { const l = TOMB.half - TOMB.wall - m; return Math.abs(x) < l && Math.abs(z - TOMB.z) < l; }
+// a walking route that goes through the nearest doorway when going into or out of the tomb
+export function tombRoute(fx, fz, tx, tz) {
+  const a = inTomb(fx, fz, 0), b = inTomb(tx, tz, 0);
+  if (a === b) return [[tx, tz]];
+  const [ox, oz] = a ? [tx, tz] : [fx, fz]; // the outside end picks the door
+  const dx = ox, dz = oz - TOMB.z;
+  const dir = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz) || 1];
+  const out = TOMB.half + 3, inn = TOMB.half - TOMB.wall - 1.2;
+  const pOut = [dir[0] * out, TOMB.z + dir[1] * out], pIn = [dir[0] * inn, TOMB.z + dir[1] * inn];
+  return a ? [pIn, pOut, [tx, tz]] : [pOut, pIn, [tx, tz]];
+}
 export const QF = [[28.5, -27.5], [-28.5, -27.5], [28.5, 28.5], [-28.5, 28.5]];
 
 export function bedRects() {
@@ -47,7 +60,16 @@ export function clampWalk(x, z) {
       if (dx < dz) x = cx + Math.sign(x - cx || 1) * hx; else z = cz + Math.sign(z - cz || 1) * hz;
     }
   };
-  out(0, TOMB.z, TOMB.half + 2.2, TOMB.half + 2.2);
+  {
+    // tomb walls: you can stand inside or outside, and pass only through the four doorways
+    const dx = x, dz = z - TOMB.z, ax = Math.abs(dx), az = Math.abs(dz), m = Math.max(ax, az);
+    const I = TOMB.half - TOMB.wall - 0.6, E = TOMB.half + 1.8;
+    if (m > I && m < E) {
+      const along = ax > az ? az : ax;
+      const to = (m - I < E - m) ? I : E;
+      if (along > 1.1) { if (ax > az) x = Math.sign(dx) * to; else z = TOMB.z + Math.sign(dz) * to; }
+    }
+  }
   out(0, 0, 7.2, 7.2);
   for (const [qx, qz] of QF) out(qx, qz, 2.6, 2.6);
   // step out of the narrow water channels onto the path beside them
@@ -472,7 +494,7 @@ export function createGarden(canvas, opts = {}) {
 
   // ---- tomb ----
   const ty = tr.h, half = TOMB.half, tz = TOMB.z, bodyH = 13, panelH = 15.5;
-  B.add('recess', boxFrom(-half, half, ty, ty + bodyH, tz - half, tz + half));
+  const WT = TOMB.wall;
   for (let k = 0; k < 4; k++) {
     const ry = k * Math.PI / 2;
     const face = M4().makeRotationY(ry).multiply(M4().makeTranslation(0, 0, half));
@@ -480,9 +502,16 @@ export function createGarden(canvas, opts = {}) {
     B.add('sand', archedPanel(2 * half + 2, panelH, 1.2, 7.2, 11.5), base.clone());
     // marble outline of the main iwan
     B.add('marble', archBandGeo(8.2, 12.3, 7.2, 11.5), base.clone().multiply(M4().makeTranslation(0, 0, 1.22)));
-    // door inside the iwan
-    B.add('dark', archShapeGeo(3.4, 6), base.clone().multiply(M4().makeTranslation(0, 0, 0.02)));
-    B.add('marble', archShapeGeo(4.6, 8.6).translate(0, 0, 0.01), base.clone());
+    // the wall of the hall behind, with a real doorway you can walk through
+    B.add('marble', archedPanel(2 * half, bodyH, WT, 3.4, 6), base.clone().multiply(M4().makeTranslation(0, 0, -WT)));
+    B.add('marble', archBandGeo(4.6, 8.6, 3.4, 6).translate(0, 0, 0.01), base.clone());
+    // inside: sandstone blind arches either side of the door, and dark latticed windows above
+    for (const sx of [-1, 1]) {
+      const m = base.clone().multiply(M4().makeTranslation(sx * 5.2, 0.15, -WT - 0.02)).multiply(M4().makeRotationY(Math.PI));
+      B.add('sand', archShapeGeo(3.0, 6.2), m.clone());
+      B.add('recess', archShapeGeo(1.8, 3.2).translate(0, 7.6, 0), m.clone());
+    }
+    B.add('recess', archShapeGeo(2.4, 3.6).translate(0, 7.8, 0), base.clone().multiply(M4().makeTranslation(0, 0, -WT - 0.02)).multiply(M4().makeRotationY(Math.PI)));
     // two storeys of side arches
     for (const sx of [-1, 1]) for (const [yy, hh] of [[0.6, 5.4], [7.6, 5.4]]) {
       const m = base.clone().multiply(M4().makeTranslation(sx * 7.6, yy, 1.23));
@@ -495,6 +524,18 @@ export function createGarden(canvas, opts = {}) {
     // parapet merlons
     for (let x = -half - 0.5; x <= half + 0.5; x += 1.5) B.add('sand', boxFrom(x - 0.35, x + 0.35, panelH, panelH + 0.7, 0.4, 1.2), base.clone());
   }
+  // inside the hall: ceiling, the cenotaph and a hanging lamp
+  const il = half - WT;
+  B.add('marble', boxFrom(-il, il, ty + bodyH - 0.3, ty + bodyH, tz - il, tz + il, 3));
+  B.add('sand', boxFrom(-il, il, ty + bodyH - 0.9, ty + bodyH - 0.3, tz - il, tz - il + 0.3)); B.add('sand', boxFrom(-il, il, ty + bodyH - 0.9, ty + bodyH - 0.3, tz + il - 0.3, tz + il));
+  B.add('sand', boxFrom(-il, -il + 0.3, ty + bodyH - 0.9, ty + bodyH - 0.3, tz - il, tz + il)); B.add('sand', boxFrom(il - 0.3, il, ty + bodyH - 0.9, ty + bodyH - 0.3, tz - il, tz + il));
+  B.add('sand', boxFrom(-2.6, 2.6, ty + 0.15, ty + 0.3, tz - 3.6, tz + 3.6));
+  B.add('marble', boxFrom(-1.7, 1.7, ty + 0.3, ty + 0.6, tz - 2.8, tz + 2.8, 2));
+  B.add('marble', boxFrom(-1.05, 1.05, ty + 0.6, ty + 1.35, tz - 2.2, tz + 2.2, 2));
+  B.add('marble', boxFrom(-0.7, 0.7, ty + 1.35, ty + 1.6, tz - 1.9, tz + 1.9, 2));
+  B.add('marble', new THREE.CylinderGeometry(0.42, 0.42, 3.6, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(0, ty + 1.6, tz));
+  B.add('gold', new THREE.CylinderGeometry(0.025, 0.025, 4.2, 4).translate(0, ty + bodyH - 0.3 - 2.1, tz));
+  B.add('gold', lathe([[0.001, 0], [0.35, 0.15], [0.55, 0.5], [0.4, 0.8], [0.15, 0.95], [0.001, 1.0]], 12).translate(0, ty + bodyH - 0.3 - 5.2, tz));
   // roof, drum, dome, finial
   B.add('sand', boxFrom(-half - 1, half + 1, ty + bodyH, ty + bodyH + 0.5, tz - half - 1, tz + half + 1));
   const dy = ty + bodyH + 0.5;
@@ -945,6 +986,10 @@ export function createGarden(canvas, opts = {}) {
     const { x, y, z } = p, ax = Math.abs(x);
     const tz = TOMB.z, roofY = TERRACE.h + 13.5;
     if (ax < 12 && Math.abs(z - tz) < 12 && y > roofY - 0.2) return Math.hypot(x, z - tz) < 7.9 ? 'dome' : 'chhatri';
+    if (inTomb(x, z, -0.3) && y < TERRACE.h + 12.5 && y > TERRACE.h - 0.1) {
+      if (ax < 2.7 && Math.abs(z - tz) < 3.7 && y < TERRACE.h + 2) return 'cenotaph';
+      return y < TERRACE.h + 0.4 ? 'tomb-floor' : 'tomb-inside';
+    }
     if (ax < 11.5 && Math.abs(z - tz) < 11.5 && y > TERRACE.h - 0.1) return 'tomb';
     if (ax < 5.2 && z > TERRACE.z1 - 0.5 && z < -51.5) return 'steps';
     if (x > TERRACE.x0 - 0.3 && x < TERRACE.x1 + 0.3 && z > TERRACE.z0 && z < TERRACE.z1 + 0.3) return y > TERRACE.h - 0.2 ? 'terrace-top' : 'terrace';

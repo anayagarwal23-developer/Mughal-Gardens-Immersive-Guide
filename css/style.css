@@ -43,7 +43,7 @@ svg { flex: none; }
 
 /* ---------- hint & toast ---------- */
 .hint, .toast { position: fixed; left: 50%; transform: translateX(-50%); padding: 9px 16px; border-radius: 999px; font-size: 13.5px; white-space: nowrap; z-index: 15; pointer-events: none; }
-.hint { top: calc(62px + var(--safe-t)); transition: opacity .5s, transform .5s; }
+.hint { top: calc(62px + var(--safe-t)); transition: opacity .5s, transform .5s; white-space: normal; text-align: center; width: max-content; max-width: calc(100% - 32px); }
 .hint b { color: var(--gold-l); font-weight: 600; }
 .hint.hidden { display: block !important; opacity: 0; transform: translate(-50%, -8px); }
 .toast { top: calc(62px + var(--safe-t)); opacity: 0; transition: opacity .3s; }

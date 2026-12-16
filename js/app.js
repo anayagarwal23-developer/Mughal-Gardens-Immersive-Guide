@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createGarden, heightAt, clampWalk, WALL_IN } from './garden.js';
+import { createGarden, heightAt, clampWalk, WALL_IN, TOMB, tombRoute } from './garden.js';
 import { TOUR, PLACES, FLORA, describe } from './content.js';
 import { planSVG, floraSVG } from './drawings.js';
 
@@ -118,9 +118,11 @@ const picked = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 40).rotateX(-Math
 picked.renderOrder = 5;
 scene.add(marker, picked);
 
-const WALKABLE = new Set(['path', 'lawn']);
+const WALKABLE = new Set(['path', 'lawn', 'tomb-floor']);
+let hintShown = true, walkHinted = false, walkTaps = 0;
+const WALK_HINT = '<b>Tap anywhere</b> to walk there&ensp;·&ensp;<b>Drag</b> to look around';
 // how far back to stand to look at each kind of thing
-const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, fountain: 6, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30 };
+const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, fountain: 6, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4 };
 
 function onTap(cx, cy) {
   if (mode === 'tour' || mode === 'fly') return;
@@ -129,8 +131,13 @@ function onTap(cx, cy) {
   const hit = ray.intersectObjects(G.pickables, false)[0];
   if (!hit) { closeCard(); return; } // the sky
   const id = G.identify(hit);
-  hideHint();
-  if (WALKABLE.has(id)) { closeCard(); goTo(hit.point.x, hit.point.z); return; }
+  // in walk mode the terrace top is somewhere to walk to as well
+  if (WALKABLE.has(id) || (mode === 'walk' && (id === 'terrace-top' || id === 'steps') && hit.face && hit.face.normal.y > 0.5)) {
+    closeCard(); goTo(hit.point.x, hit.point.z);
+    if (mode === 'walk' && ++walkTaps >= 2) setTimeout(hideHint, 1500);
+    return;
+  }
+  if (mode !== 'walk') hideHint();
   const info = describe(id);
   if (!info) { closeCard(); return; }
   // ring at the foot of what was tapped
@@ -153,13 +160,18 @@ function goTo(x, z, face) {
     setMode('fly'); flyTo(p, look, 2.6, () => enterWalk(p, look));
     return;
   }
-  walk.tx = x; walk.tz = z; walk.face = face || null; walk.autoTurn = true;
+  // into or out of the tomb: go by way of a doorway
+  const route = tombRoute(walk.x, walk.z, x, z);
+  [walk.tx, walk.tz] = route.shift(); walk.route = route;
+  walk.face = face || null; walk.autoTurn = true;
   marker.position.set(x, heightAt(x, z) + 0.06, z); marker.material.opacity = 0.95; marker.scale.setScalar(1);
   Sound.click();
 }
 // a good spot to stand to look at something that was tapped
 function standFor(id, point) {
   const info = describe(id);
+  // close to the tomb already: "Walk closer" takes you inside, in front of the cenotaph
+  if (id === 'tomb' && Math.hypot(camera.position.x, camera.position.z - TOMB.z) < 40) return { x: 0, z: TOMB.z + 5.5 };
   if (info?.place && ['tomb', 'gate', 'terrace'].includes(id)) return { x: info.place.walk[0], z: info.place.walk[1] };
   const d = STAND[id] ?? 4;
   const from = new THREE.Vector2(camera.position.x - point.x, camera.position.z - point.z);
@@ -205,6 +217,8 @@ function setMode(m) {
   const v = $('#btnView'), over = m === 'overview';
   v.querySelector('span').textContent = over ? 'Walk in' : 'Above';
   v.querySelector('use').setAttribute('href', over ? '#i-walk' : '#i-above');
+  if (m === 'walk' && !walkHinted) { walkHinted = true; walkTaps = 0; showHint(WALK_HINT); }
+  if (m === 'overview' && walkHinted) { walkHinted = false; hideHint(); }
 }
 
 // ---------------- name tags ----------------
@@ -442,7 +456,7 @@ $('#btnTour').onclick = () => startTour(0);
 // first screen
 function leaveWelcome() { $('#welcome').classList.add('gone'); document.body.classList.remove('welcoming'); Sound.start(); }
 $('#welcomeTour').onclick = () => { leaveWelcome(); startTour(0); };
-$('#welcomeExplore').onclick = () => { leaveWelcome(); Sound.click(); setTimeout(hideHint, 8000); };
+$('#welcomeExplore').onclick = () => { leaveWelcome(); Sound.click(); setTimeout(() => { if (mode === 'overview') hideHint(); }, 8000); };
 $('#tourNext').onclick = () => { Sound.click(); nextStop(); };
 $('#tourPrev').onclick = () => { Sound.click(); if (tour.i > 0) showStop(tour.i - 1); };
 $('#tourPause').onclick = () => {
@@ -455,8 +469,8 @@ $('#againBtn').onclick = () => startTour(0);
 $('#exploreBtn').onclick = () => { $('#tourEnd').classList.remove('open'); };
 
 // ---------------- hints & toasts ----------------
-let hintShown = true;
 function hideHint() { if (hintShown) { hintShown = false; $('#hint').classList.add('hidden'); } }
+function showHint(html) { const h = $('#hint'); h.innerHTML = html; h.classList.remove('hidden'); hintShown = true; }
 let toastT = 0;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
 
@@ -522,7 +536,7 @@ function loop(now) {
     if (walk.tx !== null) {
       const dx = walk.tx - walk.x, dz = walk.tz - walk.z, d = Math.hypot(dx, dz);
       const sp = Math.max(4.2, Math.min(14, d * 0.9));
-      if (d < 0.15) { walk.tx = walk.tz = null; }
+      if (d < 0.15) { if (walk.route?.length) [walk.tx, walk.tz] = walk.route.shift(); else walk.tx = walk.tz = null; }
       if (walk.tx === null && walk.face) walk.facing = walk.face;
       else {
         const s = Math.min(d, sp * dt * Math.min(1, d / 1.2 + 0.35)); walk.x += dx / d * s; walk.z += dz / d * s;
