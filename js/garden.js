@@ -448,8 +448,23 @@ export function createGarden(canvas, opts = {}) {
   const E = (x0, x1, z0, z1) => B.add('marble', boxFrom(x0, x1, -0.36, 0.06, z0, z1, 2));
   E(-1.5, -1.18, -52, -10); E(1.18, 1.5, -52, -10); E(-1.5, -1.18, 10, W.z1 - 2); E(1.18, 1.5, 10, W.z1 - 2);
   E(W.x0 + 2, -10, -1.5, -1.18); E(W.x0 + 2, -10, 1.18, 1.5); E(10, W.x1 - 2, -1.5, -1.18); E(10, W.x1 - 2, 1.18, 1.5);
+  // bed borders stop where the paving round the pools begins, so none run through the water or the octagons
+  const bedEdge = (x0, x1, z0, z1) => {
+    const alongZ = (z1 - z0) > (x1 - x0);
+    const c = alongZ ? (x0 + x1) / 2 : (z0 + z1) / 2; // the fixed coordinate of the strip
+    let lo = alongZ ? z0 : x0, hi = alongZ ? z1 : x1;
+    const cuts = [];
+    if (Math.abs(c) < 10.3) cuts.push([-10.25, 10.25]);
+    for (const [qx, qz] of QF) {
+      const [cc, ca] = alongZ ? [qx, qz] : [qz, qx];
+      const d = Math.abs(c - cc); if (d < 3.95) { const h = Math.sqrt(3.95 * 3.95 - d * d); cuts.push([ca - h, ca + h]); }
+    }
+    let segs = [[lo, hi]];
+    for (const [a, b] of cuts) segs = segs.flatMap(([s0, s1]) => (b <= s0 || a >= s1) ? [[s0, s1]] : [[s0, a], [b, s1]].filter(([u, v]) => v - u > 0.05));
+    for (const [s0, s1] of segs) alongZ ? E(x0, x1, s0, s1) : E(s0, s1, z0, z1);
+  };
   for (const [x0, x1, z0, z1] of BEDS) {
-    E(x0 - 0.02, x0 + 0.25, z0, z1); E(x1 - 0.25, x1 + 0.02, z0, z1); E(x0, x1, z0 - 0.02, z0 + 0.25); E(x0, x1, z1 - 0.25, z1 + 0.02);
+    bedEdge(x0 - 0.02, x0 + 0.25, z0, z1); bedEdge(x1 - 0.25, x1 + 0.02, z0, z1); bedEdge(x0, x1, z0 - 0.02, z0 + 0.25); bedEdge(x0, x1, z1 - 0.25, z1 + 0.02);
   }
   // marble kerb where the pool paving cuts into the inner bed corners
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {

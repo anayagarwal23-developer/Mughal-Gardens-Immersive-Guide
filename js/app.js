@@ -370,17 +370,15 @@ const Narrator = (() => {
     if (!ss) return;
     const vs = ss.getVoices(); if (!vs.length) return;
     const by = (f) => vs.find(f);
-    voice = by(v => /en[-_]IN/i.test(v.lang)) || by(v => /en[-_]GB/i.test(v.lang) && /female|Serena|Kate|Martha|Google UK/i.test(v.name)) || by(v => /en[-_]GB/i.test(v.lang)) || by(v => /^en/i.test(v.lang)) || null;
+    const good = /natural|neural|enhanced|premium|siri|google/i;
+    voice = by(v => /^en/i.test(v.lang) && good.test(v.name)) || by(v => /en[-_]IN/i.test(v.lang)) || by(v => /en[-_]GB/i.test(v.lang) && /female|Serena|Kate|Martha|Google UK/i.test(v.name)) || by(v => /en[-_]GB/i.test(v.lang)) || by(v => /^en/i.test(v.lang)) || null;
   }
   if (ss) { pickVoice(); ss.onvoiceschanged = pickVoice; }
-  return {
-    available: !!ss,
-    say(text, done) {
-      const my = ++token; clearTimeout(fallback);
-      const words = text.split(/\s+/).length;
-      const finish = () => { if (my === token) { token++; clearTimeout(fallback); done && done(); } };
-      if (!ss || Sound.muted) { fallback = setTimeout(finish, Math.max(9, words / 2.6) * 1000); return; }
-      ss.cancel();
+  // the tour is narrated by recorded voice clips (audio/tour-NN.mp3); the browser's own voice is only a fallback
+  const clip = new Audio(); clip.preload = 'auto';
+  const clipFor = (text) => { const i = TOUR.findIndex(s => s.text === text); return i < 0 ? null : `audio/tour-${String(i).padStart(2, '0')}.mp3`; };
+  function speakWithBrowser(text, my, finish, words) {
+    if (!ss) { fallback = setTimeout(finish, Math.max(9, words / 2.6) * 1000); return; }
       // speak one sentence at a time: long utterances get cut off in some browsers
       const parts = text.match(/[^.!?]+[.!?]+/g) || [text];
       let k = 0;
@@ -394,8 +392,27 @@ const Narrator = (() => {
       };
       next();
       fallback = setTimeout(finish, (words / 1.6 + 6) * 1000); // safety net if the browser never reports the end
+  }
+  return {
+    available: true,
+    say(text, done) {
+      const my = ++token; clearTimeout(fallback);
+      const words = text.split(/\s+/).length;
+      const finish = () => { if (my === token) { token++; clearTimeout(fallback); done && done(); } };
+      clip.pause(); if (ss) ss.cancel();
+      if (Sound.muted) { fallback = setTimeout(finish, Math.max(9, words / 2.6) * 1000); return; }
+      const src = clipFor(text);
+      if (!src) return speakWithBrowser(text, my, finish, words);
+      let failed = false;
+      const fail = () => { if (failed || my !== token) return; failed = true; speakWithBrowser(text, my, finish, words); };
+      clip.onended = () => { if (my === token) finish(); };
+      clip.onerror = fail;
+      clip.src = src; clip.currentTime = 0;
+      const p = clip.play(); if (p) p.catch(fail);
+      fallback = setTimeout(finish, (words / 1.6 + 12) * 1000);
     },
-    stop() { token++; clearTimeout(fallback); if (ss) ss.cancel(); },
+    preload(i) { if (TOUR[i]) { const a = new Audio(); a.preload = 'auto'; a.src = `audio/tour-${String(i).padStart(2, '0')}.mp3`; } },
+    stop() { token++; clearTimeout(fallback); clip.pause(); if (ss) ss.cancel(); },
   };
 })();
 
@@ -421,6 +438,7 @@ function showStop(i) {
   fly = null;
   flyTo(s.pos, s.look, i === 0 ? 3.2 : undefined, () => { tour.arrived = true; maybeNext(); });
   if (!tour.paused) Narrator.say(s.text, tourSpoken);
+  Narrator.preload(i + 1);
 }
 function tourSpoken() { tour.spoken = true; maybeNext(); }
 function maybeNext() {
