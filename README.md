@@ -2,7 +2,7 @@
 
 An interactive 3D Mughal garden that visitors open on their own phones by scanning a QR code at the exhibition.
 
-**Live site:** https://anayagarwal23-developer.github.io/Mughal-Gardens-Immersive-Guide/
+**Live site:** https://mughal-gardens-immersive-guide.vercel.app/
 
 - **Guided tour:** 12 narrated stops, with captions on screen for visitors without earphones.
 - **Walk anywhere:** drag to look around, tap the ground to walk there, tap a name tag to read about a place.
