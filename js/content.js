@@ -9,7 +9,7 @@ export const TOUR = [
   {
     title: 'A picture of paradise',
     text: 'From above, you can see the plan. Two water channels cross in the middle and divide the garden into four equal parts. This is called a char bagh, which means four gardens. The four channels stand for the four rivers of paradise described in the Quran: rivers of water, milk, wine and honey.',
-    pos: [75, 90, 80], look: [0, 0, -12],
+    pos: [75, 90, 80], look: [0, 0, -12], phone: { pos: [0, 250, 125], look: [0, 0, -5] },
   },
   {
     title: 'The walls',
@@ -44,12 +44,12 @@ export const TOUR = [
   {
     title: 'Flowers',
     text: 'The beds were planted with roses, tulips, narcissus, irises, carnations and sweet-smelling jasmine. The emperor Babur, who founded the Mughal dynasty, loved flowers. He wrote that in the hills near Kabul he once had thirty-two or thirty-three different kinds of tulip counted.',
-    pos: [4.6, 1.0, 5.4], look: [22, -0.4, 8.5],
+    pos: [16, 1.45, -2.6], look: [17.5, -0.35, -6.8],
   },
   {
     title: 'The tomb',
     text: 'At the end of the main axis, on a high terrace, stands a tomb of red sandstone and white marble. Great Mughal tombs, such as Humayun\'s Tomb in Delhi and the Taj Mahal in Agra, were built inside gardens like this one, so that the person buried there would rest in a garden of paradise.',
-    pos: [0, 3.6, -18], look: [0, 13, -75],
+    pos: [0, 3.6, -18], look: [0, 13, -75], phone: { pos: [0, 3.2, -4], look: [0, 15, -75] },
   },
   {
     title: 'Babur, the first gardener',

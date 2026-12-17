@@ -458,7 +458,9 @@ function showStop(i) {
   paintPause(false);
   $('#tourText').scrollTop = 0; captionHeld = false;
   fly = null;
-  flyTo(s.pos, s.look, i === 0 ? 3.2 : undefined, () => { tour.arrived = true; maybeNext(); });
+  // a tall phone screen sees less from side to side, so some stops have their own framing
+  const v = (innerWidth < innerHeight && s.phone) || s;
+  flyTo(v.pos, v.look, i === 0 ? 3.2 : undefined, () => { tour.arrived = true; maybeNext(); });
   if (!tour.paused) Narrator.say(s.text, tourSpoken);
   Narrator.preload(i + 1);
 }
