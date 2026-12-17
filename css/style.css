@@ -293,3 +293,6 @@ button, .tag { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+/* while a panel is open, nothing in the 3D view competes with it */
+body:has(.sheet.open) #tags, body:has(.sheet.open) .hint { opacity: 0 !important; pointer-events: none !important; }
+body:has(.sheet.open) #tags .tag { pointer-events: none !important; }

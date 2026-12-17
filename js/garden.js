@@ -441,12 +441,12 @@ export function createGarden(canvas, opts = {}) {
 
   const skyMat = skyMaterial(sunDir);
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), skyMat));
-  const hemi = new THREE.HemisphereLight('#c3d8f2', '#8a6a48', 1.15); scene.add(hemi);
+  const hemi = new THREE.HemisphereLight('#c3d8f2', '#8f7450', 1.25); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffd7a6', 2.7);
   sun.position.copy(sunDir).multiplyScalar(200); sun.target.position.set(0, 0, -15);
   sun.castShadow = true; sun.shadow.mapSize.set(lowPower ? 1024 : 2048, lowPower ? 1024 : 2048);
   const sc = sun.shadow.camera; sc.left = -110; sc.right = 110; sc.top = 110; sc.bottom = -110; sc.near = 20; sc.far = 450;
-  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4;
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4; sun.shadow.intensity = 0.88; // shade under the trees stays readable, not black
   scene.add(sun, sun.target);
 
   const T = makeTextures(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
@@ -887,26 +887,48 @@ export function createGarden(canvas, opts = {}) {
       flowers.push({ x: cx + Math.cos(a) * rr, z: cz + Math.sin(a) * rr, c: pal[1], s: 0.9 });
     }
   });
-  // a five-petal blossom, cupped slightly, on a short stem
-  const flowerGeo = (() => {
-    const sh = new THREE.Shape(); const R = 0.17;
-    for (let i = 0; i < 5; i++) {
-      const a0 = i / 5 * Math.PI * 2, a1 = (i + 1) / 5 * Math.PI * 2, am = (a0 + a1) / 2;
-      if (i === 0) sh.moveTo(Math.cos(a0) * R * 0.25, Math.sin(a0) * R * 0.25);
-      sh.quadraticCurveTo(Math.cos(am - 0.5) * R * 1.35, Math.sin(am - 0.5) * R * 1.35, Math.cos(am) * R, Math.sin(am) * R);
-      sh.quadraticCurveTo(Math.cos(am + 0.5) * R * 1.35, Math.sin(am + 0.5) * R * 1.35, Math.cos(a1) * R * 0.25, Math.sin(a1) * R * 0.25);
-    }
-    const g = new THREE.ShapeGeometry(sh, 6).rotateX(-Math.PI / 2);
-    const p = g.attributes.position, cl = [];
-    for (let i = 0; i < p.count; i++) {
-      const d = Math.hypot(p.getX(i), p.getZ(i)); p.setY(i, d * d * 3.2);
-      // deeper colour at the heart of the flower, paler at the petal tips
-      const k = Math.min(1, d / 0.17); cl.push(0.45 + 0.6 * k, 0.4 + 0.62 * k, 0.3 + 0.7 * k);
-    }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
-    g.deleteAttribute('uv'); g.translate(0, 0.36, 0); g.computeVertexNormals();
-    return g;
-  })();
+  // each kind of flower gets its own bloom, so the beds read as roses, tulips, irises, narcissus and jasmine
+  const bloomPart = (g, col) => { // give a part vertex colours: col(x, y, z) -> [r, g, b]
+    g.deleteAttribute('uv'); const p = g.attributes.position, cl = [];
+    for (let i = 0; i < p.count; i++) cl.push(...col(p.getX(i), p.getY(i), p.getZ(i)));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); return g;
+  };
+  // one petal lying along +x: cupped upward by `curl`, its tip raised (tilt > 0) or drooping (tilt < 0), turned to angle `a`
+  const petal = (len, wid, curl, tilt, a, y = 0, base = 0.5) => {
+    const sh = new THREE.Shape(); sh.moveTo(0, 0);
+    sh.quadraticCurveTo(len * 0.45, wid * 0.75, len, 0); sh.quadraticCurveTo(len * 0.45, -wid * 0.75, 0, 0);
+    const g = new THREE.ShapeGeometry(sh, 5).rotateX(-Math.PI / 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const u = p.getX(i) / len, v = p.getZ(i) / wid; p.setY(i, curl * (u * u + v * v * 0.8)); }
+    g.rotateZ(tilt).rotateY(a).translate(0, y, 0);
+    return bloomPart(g, (x, yy, z) => { const k = Math.min(1, Math.hypot(x, z) / len); return [base + (1.05 - base) * k, base + (1.05 - base) * k, base + (1.05 - base) * k]; });
+  };
+  const finish = (parts) => { const g = mergeGeometries(parts); g.translate(0, 0.36, 0); g.computeVertexNormals(); return g; };
+  const BLOOMS = {
+    rose: finish([
+      ...[0, 1, 2, 3, 4].map(i => petal(0.15, 0.14, 0.05, 0.3, i * 1.2566, 0, 0.55)),
+      ...[0, 1, 2, 3, 4].map(i => petal(0.1, 0.1, 0.05, 0.85, i * 1.2566 + 0.63, 0.015, 0.5)),
+      bloomPart(new THREE.SphereGeometry(0.04, 8, 6).scale(1, 0.8, 1).translate(0, 0.04, 0), () => [0.55, 0.5, 0.5]),
+    ]),
+    tulip: finish([bloomPart((() => {
+      const g = lathe([[0.001, -0.01], [0.05, 0.0], [0.085, 0.045], [0.092, 0.1], [0.08, 0.16], [0.066, 0.19]], 12);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.15) { const t = Math.atan2(p.getZ(i), p.getX(i)); p.setY(i, p.getY(i) + 0.035 * Math.abs(Math.cos(t * 1.5))); }
+      return g;
+    })(), (x, y) => { const k = Math.min(1, (y + 0.01) / 0.2); return [0.62 + 0.42 * k, 0.6 + 0.44 * k, 0.55 + 0.5 * k]; })]),
+    iris: finish([
+      ...[0, 1, 2].map(i => petal(0.17, 0.15, 0.03, -0.45, i * 2.094, 0, 0.6)),       // falls, drooping
+      ...[0, 1, 2].map(i => petal(0.14, 0.12, 0.05, 1.0, i * 2.094 + 1.047, 0.01, 0.75)), // standards, upright
+    ]),
+    narcissus: finish([
+      ...[0, 1, 2, 3, 4, 5].map(i => petal(0.13, 0.075, 0.012, 0.12, i * 1.047, 0, 0.95)),
+      bloomPart(new THREE.CylinderGeometry(0.045, 0.028, 0.055, 12, 1, true).translate(0, 0.03, 0), () => [1.0, 0.62, 0.2]),
+    ]),
+    jasmine: finish([
+      ...[0, 1, 2, 3, 4].map(i => petal(0.1, 0.075, 0.01, 0.08, i * 1.2566, 0.005, 0.92)),
+      bloomPart(new THREE.CylinderGeometry(0.012, 0.008, 0.05, 6, 1, true).translate(0, -0.02, 0), () => [0.85, 0.9, 0.75]),
+    ]),
+  };
   // green stems and a pair of leaves, drawn as their own mesh so white and coloured flowers all get green stems
   const stemGeo = (() => {
     const st = new THREE.CylinderGeometry(0.01, 0.014, 0.37, 4, 1, true).translate(0, 0.185, 0).toNonIndexed();
@@ -920,7 +942,11 @@ export function createGarden(canvas, opts = {}) {
   })();
   const flowerMats = [];
   const flowerMat = swayMaterial({ side: THREE.DoubleSide, vertexColors: true }, 0.06);
-  im(flowerGeo, flowerMat, flowers.length, (i, d, m) => { const f = flowers[i]; d.position.set(f.x, -0.35, f.z); d.scale.setScalar(f.s * (0.85 + r() * 0.25)); d.rotation.set((r() - 0.5) * 0.35, r() * 6.3, (r() - 0.5) * 0.35); d.updateMatrix(); flowerMats.push(d.matrix.clone()); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(f.c)); }, false);
+  for (const f of flowers) { dummy.position.set(f.x, -0.35, f.z); dummy.scale.setScalar(f.s * (0.85 + r() * 0.25)); dummy.rotation.set((r() - 0.5) * 0.35, r() * 6.3, (r() - 0.5) * 0.35); dummy.updateMatrix(); flowerMats.push(dummy.matrix.clone()); }
+  for (const kind of Object.keys(BLOOMS)) {
+    const idx = []; flowers.forEach((f, i) => { if ((SPECIES[f.c] || 'rose') === kind) idx.push(i); });
+    if (idx.length) im(BLOOMS[kind], flowerMat, idx.length, (j, d, m) => { d.matrix.copy(flowerMats[idx[j]]); m.setColorAt(j, col.set(flowers[idx[j]].c)); }, false);
+  }
   im(stemGeo, swayMaterial({ color: '#4d7a2c', side: THREE.DoubleSide }, 0.06), flowers.length, (i, d) => { d.matrix.copy(flowerMats[i]); }, false);
   const bushGeo = new THREE.IcosahedronGeometry(0.4, 1).scale(1, 0.72, 1).translate(0, 0.14, 0);
   im(bushGeo, swayMaterial({ color: '#46702b' }, 0.03, true), bushes.length, (i, d) => { const [x, z] = bushes[i]; d.position.set(x, -0.35, z); d.scale.setScalar(0.8 + r() * 0.5); d.rotation.y = r() * 6; d.updateMatrix(); }, false);
