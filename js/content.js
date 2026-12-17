@@ -77,17 +77,17 @@ export const PLACES = [
   },
   {
     id: 'channel', name: 'Water Channel', at: [0, 2.2, 32], plan: [0, 40],
-    walk: [2.6, 34],
+    walk: [2.6, 50],
     text: 'Narrow channels lined with stone carry water through the garden. The water moves slowly by gravity. Small fountains along the way add sound and keep the air cool.',
   },
   {
     id: 'tomb', name: 'The Tomb', at: [0, 34, -75], plan: [0, -75],
-    walk: [0, -40],
+    walk: [0, -24],
     text: 'The tomb stands on a high terrace at the end of the main axis. It is built of red sandstone with white marble outlines, and topped by a white marble dome and four small domed pavilions called chhatris.',
   },
   {
     id: 'terrace', name: 'Terrace Steps', at: [0, 6.5, -56], plan: [0, -55],
-    walk: [0, -50],
+    walk: [0, -36],
     text: 'A wide flight of steps leads up to the terrace. The terrace is decorated with rows of arched niches, outlined in white marble.',
   },
   {
@@ -102,12 +102,12 @@ export const PLACES = [
   },
   {
     id: 'cypress', name: 'Cypress Avenue', at: [-6.8, 10.5, 24], plan: [-6.8, 18],
-    walk: [-3, 30],
+    walk: [-3.2, 50],
     text: 'Cypress trees line the main walkway. Evergreen and tall, the cypress stood for eternity, while the fruit trees beside them stood for life and renewal.',
   },
   {
     id: 'wall', name: 'Garden Walls', at: [-59, 9.5, -20], plan: [-59, -20],
-    walk: [-55, -20],
+    walk: [-54, 4],
     text: 'Sandstone walls with a row of blind arches on the inside enclose the whole garden. Towers with domed pavilions stand at the four corners.',
   },
 ];

@@ -146,6 +146,20 @@ function onTap(cx, cy) {
     if (mode === 'walk' && ++walkTaps >= 2) setTimeout(hideHint, 1500);
     return;
   }
+  // standing on the terrace and tapping through a doorway (the hall, the cenotaph, or the doorway itself): walk in
+  if (mode === 'walk' && camera.position.y > 4.5) {
+    const lx = hit.point.x, lz = hit.point.z - TOMB.z, inside = Math.max(Math.abs(lx), Math.abs(lz)) < TOMB.half - TOMB.wall;
+    const camIn = Math.max(Math.abs(camera.position.x), Math.abs(camera.position.z - TOMB.z)) < TOMB.half - TOMB.wall;
+    const atDoor = id === 'tomb' && hit.point.y < camera.position.y + 4 && Math.min(Math.abs(lx), Math.abs(lz)) < 1.8 && Math.max(Math.abs(lx), Math.abs(lz)) < TOMB.half + 1.5;
+    if (!camIn && ((inside && (id === 'cenotaph' || id === 'tomb-inside' || id === 'tomb-floor')) || atDoor)) {
+      closeCard();
+      // stop in front of the cenotaph, on the side we came in from, and turn to it
+      const dx = camera.position.x, dz = camera.position.z - TOMB.z;
+      const [sx, sz] = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx) * 4.2, 0] : [0, Math.sign(dz) * 5.5];
+      goTo(sx, TOMB.z + sz, new THREE.Vector3(0, heightAt(0, TOMB.z) + 1, TOMB.z));
+      return;
+    }
+  }
   if (mode !== 'walk') hideHint();
   const info = describe(id);
   if (!info) { closeCard(); return; }
@@ -234,7 +248,7 @@ function setMode(m) {
 const tagLayer = $('#tags');
 const tags = PLACES.map((pl) => {
   const b = document.createElement('button'); b.className = 'tag'; b.textContent = pl.name;
-  b.addEventListener('click', (e) => { e.stopPropagation(); openCard(describe(pl.id) || pl); });
+  b.addEventListener('click', (e) => { e.stopPropagation(); openCard({ ...(describe(pl.id) || pl), name: pl.name, text: pl.text || describe(pl.id)?.text, place: pl }); });
   tagLayer.appendChild(b); return { pl, el: b, v: new THREE.Vector3(...pl.at) };
 });
 const tmpV = new THREE.Vector3();
@@ -278,13 +292,16 @@ function openCard(info, opts = {}) {
   const pic = $('#cardPic');
   if (info.plant) { pic.innerHTML = floraSVG(info.id); pic.hidden = false; } else { pic.innerHTML = ''; pic.hidden = true; }
   const go = $('#cardGo');
-  if (opts.point) {
+  go.hidden = false;
+  if (opts.point && mode === 'walk' && camera.position.distanceTo(opts.point) < (STAND[opts.id] ?? 4) + 3) {
+    go.hidden = true; // already standing in front of it
+  } else if (opts.point) {
     go.querySelector('span').textContent = mode === 'overview' ? 'Go and see it' : 'Walk closer';
     go.onclick = () => { closeCard(); const s = standFor(opts.id, opts.point); goTo(s.x, s.z, opts.point); };
   } else if (info.place) {
     go.querySelector('span').textContent = 'Go there';
     go.onclick = () => goToPlace(info.place);
-  } else go.onclick = closeCard;
+  } else go.hidden = true; // nowhere to take you: no button
   card.classList.add('open'); Sound.click();
   if (hintShown) { hideHint(); if (mode === 'walk') walkTaps = 2; } // the card has the reader's attention; don't stack the hint over it
   clearTimeout(cardTimer); cardTimer = setTimeout(closeCard, 30000);
