@@ -116,7 +116,7 @@ function makeTextures(maxAniso) {
     g.fillStyle = '#b4583a'; g.fillRect(0, 0, s, s);
     // each block slightly different in tone
     for (let y = 0; y < s; y += 128) for (let x = ((y / 128) % 2) * -128; x < s; x += 256) {
-      g.fillStyle = `rgba(${r() < 0.5 ? '90,35,20' : '215,140,100'},${0.05 + r() * 0.12})`; g.fillRect(x, y, 256, 128);
+      g.fillStyle = `rgba(${r() < 0.5 ? '90,35,20' : '215,140,100'},${0.03 + r() * 0.06})`; g.fillRect(x, y, 256, 128);
     }
     noise(g, s, 7000, ['#a54d31', '#c2694a', '#9a452c', '#c97a5a', '#d08a68'], 0.8, 3.2, 0.32, r);
     // weathering streaks
@@ -340,7 +340,7 @@ function waterMaterial(sunDir) {
       void main(){
         vec2 p = vW.xz; float t = uTime;
         vec2 d = vec2(0.0);
-        d += vec2(cos(p.x*1.7+t*1.9), sin(p.y*1.5+t*1.6))*0.06;
+        d += vec2(cos(p.x*1.7+t*1.9), sin(p.y*1.5+t*1.6))*0.035;
         d += vec2(sin(p.y*3.1-t*2.4+p.x), cos(p.x*2.9+t*2.1))*0.035;
         d += vec2(sin((p.x+p.y)*6.3+t*3.7), cos((p.x-p.y)*5.7-t*3.3))*0.018;
         // fine ripples that only show up close, so near water has texture and far water stays calm
@@ -353,7 +353,7 @@ function waterMaterial(sunDir) {
         float spec = pow(max(dot(r, normalize(uSun)), 0.0), 220.0) * 3.0;
         // reflected sky: blue overhead, warm haze low down, and the dark line of trees and walls along the edge
         vec3 sky = mix(vec3(0.98,0.86,0.66), uSky, smoothstep(0.05, 0.45, r.y));
-        sky = mix(vec3(0.12,0.19,0.12), sky, smoothstep(0.0, 0.16, r.y + (d.x + d.y) * 0.1));
+        sky = mix(vec3(0.14,0.21,0.13), sky, smoothstep(0.0, 0.14, r.y + (d.x + d.y) * 0.03));
         // deep water: darker where it is calm, a little brighter on ripple crests
         float crest = clamp(0.5 + (d.x - d.y) * 4.0, 0.0, 1.0);
         vec3 deep = mix(uDeep * 0.7, uDeep * 1.25, crest);

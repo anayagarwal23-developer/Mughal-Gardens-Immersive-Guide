@@ -173,7 +173,7 @@ function goTo(x, z, face) {
   const route = tombRoute(walk.x, walk.z, x, z);
   [walk.tx, walk.tz] = route.shift(); walk.route = route;
   walk.face = face || null; walk.autoTurn = true;
-  marker.position.set(x, heightAt(x, z) + 0.06, z); marker.material.opacity = 0.95; marker.scale.setScalar(1);
+  hoverMark = false; marker.position.set(x, heightAt(x, z) + 0.06, z); marker.material.opacity = 0.95; marker.scale.setScalar(1);
   Sound.click();
 }
 // a good spot to stand to look at something that was tapped
@@ -242,6 +242,8 @@ const placed = [];
 function updateTags() {
   const show = mode === 'overview' || mode === 'walk';
   placed.length = 0;
+  // keep tags clear of the hint pill when it is showing
+  const tagTop = hintShown && mode !== 'tour' ? $('#hint').getBoundingClientRect().bottom + 6 : 64;
   for (const t of tags) t.d = camera.position.distanceTo(t.v);
   for (const t of [...tags].sort((a, b) => a.d - b.d)) {
     tmpV.copy(t.v).project(camera);
@@ -252,7 +254,7 @@ function updateTags() {
     t.w ||= t.el.offsetWidth || 120;
     // skip a tag that would cover a nearer one
     const box = [sx - t.w / 2 - 4, sy - 40, sx + t.w / 2 + 4, sy];
-    const inside = box[0] > 6 && box[2] < innerWidth - 6 && box[1] > 64 && box[3] < innerHeight - 100;
+    const inside = box[0] > 6 && box[2] < innerWidth - 6 && box[1] > tagTop && box[3] < innerHeight - 100;
     if (!inside || placed.length >= (mode === 'walk' ? 3 : 5) || placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) { if (t.on) { t.el.style.opacity = 0; t.el.style.pointerEvents = 'none'; t.on = false; } continue; }
     placed.push(box);
     t.on = true; t.el.style.opacity = 1; t.el.style.pointerEvents = 'auto';
@@ -527,17 +529,22 @@ addEventListener('keydown', (e) => {
   if (/^Arrow/.test(e.code)) e.preventDefault(); // walk, don't scroll the page
 });
 // what's under the mouse: a hand for things you can open, grab for the view
-let hoverT = 0;
+let hoverT = 0, hoverMark = false;
+canvas.addEventListener('pointerleave', () => { hoverMark = false; });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse') return;
   if (down && down.moved >= 10) { canvas.style.cursor = 'grabbing'; return; }
-  const now = performance.now(); if (now - hoverT < 90 || e.buttons) return; hoverT = now;
+  if (e.buttons) { hoverMark = false; return; }
+  const now = performance.now(); if (now - hoverT < 90) return; hoverT = now;
   if (mode === 'tour' || mode === 'fly') { canvas.style.cursor = ''; return; }
   ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObjects(G.pickables, false)[0];
   const id = hit && G.identify(hit);
   canvas.style.cursor = !id ? 'grab' : (mode === 'walk' || !WALKABLE.has(id)) ? 'pointer' : 'grab';
+  // in walk mode, show where a click would take you
+  hoverMark = mode === 'walk' && walk.tx === null && (WALKABLE.has(id) || id === 'terrace-top') && id !== 'steps';
+  if (hoverMark) { marker.position.set(hit.point.x, hit.point.y + 0.04, hit.point.z); marker.material.opacity = 0.45; }
 });
 canvas.addEventListener('pointerup', () => { if (canvas.style.cursor === 'grabbing') canvas.style.cursor = 'grab'; });
 
@@ -658,7 +665,7 @@ function loop(now) {
     picked.rotation.y += dt;
   }
   if (marker.material.opacity > 0) {
-    marker.material.opacity = walk.tx === null ? Math.max(0, marker.material.opacity - dt * 2) : 0.9;
+    marker.material.opacity = walk.tx !== null ? 0.9 : hoverMark ? 0.45 : Math.max(0, marker.material.opacity - dt * 2);
     marker.scale.setScalar(1 + Math.sin(t * 6) * 0.06);
   }
 
