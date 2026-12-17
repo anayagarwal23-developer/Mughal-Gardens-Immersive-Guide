@@ -468,7 +468,7 @@ export function createGarden(canvas, opts = {}) {
 
   // blind arches on the walls and terrace: a shallow sandstone niche with soft shade round its edge and an inset marble line,
   // instead of a flat dark patch (the UVs of archShapeGeo are in metres, so each texture is fitted to one niche size)
-  const nicheMat = (NW, NH) => {
+  const nicheMat = (NW, NH, deep = false) => {
     const tex = canvasTex(256, (g, S) => {
       const X = (x) => (x / NW + 0.5) * S, Y = (y) => (1 - y / NH) * S;
       const path = (pts) => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p.x), Y(p.y)) : g.moveTo(X(p.x), Y(p.y))); };
@@ -480,14 +480,29 @@ export function createGarden(canvas, opts = {}) {
       g.save(); path(archPoints(0, 0, NW, NH, 16)); g.closePath(); g.clip();
       for (const [w, a] of [[34, 0.1], [22, 0.12], [12, 0.14], [5, 0.16]]) { g.lineWidth = w; g.strokeStyle = `rgba(30,10,3,${a})`; path(archPoints(0, -0.5, NW, NH + 0.5, 16)); g.stroke(); }
       g.restore();
-      // inset marble line and a sill
-      g.lineWidth = 3; g.strokeStyle = 'rgba(236,224,206,0.75)'; path(archPoints(0, 0.55, NW - 0.75, NH - 0.95, 16)); g.closePath(); g.stroke();
-      g.fillStyle = 'rgba(236,224,206,0.6)'; g.fillRect(X(-NW / 2), Y(0.5), S, 4);
+      if (deep) {
+        // a deep bay on the tomb: shaded back wall with a pierced stone screen (jali) letting light through
+        g.fillStyle = 'rgba(40,14,4,0.38)'; g.fillRect(0, 0, S, S);
+        const jw = NW * 0.62, jy = NH * 0.36, jh = NH * 0.5;
+        g.save(); path(archPoints(0, jy, jw, jh, 16)); g.closePath(); g.clip();
+        g.fillStyle = '#4a2a1a'; g.fillRect(0, 0, S, S);
+        const step = S / 15; g.fillStyle = '#f4ddb0';
+        for (let yy = Y(jy + jh); yy < Y(jy); yy += step) for (let xx = X(-jw / 2) + ((Math.round((yy - Y(jy + jh)) / step) & 1) ? step / 2 : 0); xx < X(jw / 2); xx += step) {
+          g.beginPath(); g.moveTo(xx, yy - step * 0.36); g.lineTo(xx + step * 0.3, yy); g.lineTo(xx, yy + step * 0.36); g.lineTo(xx - step * 0.3, yy); g.closePath(); g.fill();
+        }
+        g.restore();
+        g.lineWidth = 4; g.strokeStyle = 'rgba(236,224,206,0.85)'; path(archPoints(0, jy, jw, jh, 16)); g.closePath(); g.stroke();
+        g.fillStyle = 'rgba(236,224,206,0.7)'; g.fillRect(X(-jw / 2 - 0.15), Y(jy) - 1, X(jw / 2 + 0.15) - X(-jw / 2 - 0.15), 5);
+      } else {
+        // inset marble line and a sill
+        g.lineWidth = 3; g.strokeStyle = 'rgba(236,224,206,0.75)'; path(archPoints(0, 0.55, NW - 0.75, NH - 0.95, 16)); g.closePath(); g.stroke();
+        g.fillStyle = 'rgba(236,224,206,0.6)'; g.fillRect(X(-NW / 2), Y(0.5), S, 4);
+      }
     });
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.repeat.set(1 / NW, 1 / NH); tex.offset.set(0.5, 0); tex.anisotropy = T.floor.anisotropy;
     return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
   };
-  mats.niche = nicheMat(2.6, 4.2); mats.niche2 = nicheMat(2.8, 3.3);
+  mats.niche = nicheMat(2.6, 4.2); mats.niche2 = nicheMat(2.8, 3.3); mats.bay = nicheMat(3.0, 5.4, true); mats.gateBay = nicheMat(2.7, 4.5, true); mats.gateBay2 = nicheMat(2.7, 4.0, true);
 
   const B = new Builder();
   const W = WALL_IN;
@@ -627,7 +642,7 @@ export function createGarden(canvas, opts = {}) {
     for (const sx of [-1, 1]) for (const [yy, hh] of [[0.6, 5.4], [7.6, 5.4]]) {
       const m = base.clone().multiply(M4().makeTranslation(sx * 7.6, yy, 1.23));
       B.add('marble', archShapeGeo(3.6, hh + 0.4).translate(0, -0.2, -0.005), m.clone());
-      B.add('dark', archShapeGeo(3.0, hh), m.clone());
+      B.add(hh === 5.4 ? 'bay' : 'dark', archShapeGeo(3.0, hh), m.clone());
     }
     // marble bands framing the panel
     B.add('marble', boxFrom(-half - 1, half + 1, panelH - 0.6, panelH - 0.25, 1.2, 1.32, 2), base.clone());
@@ -719,16 +734,14 @@ export function createGarden(canvas, opts = {}) {
     B.add('marble', archBandGeo(8.2, 12.4, 7, 11.5), m.clone());
     for (const sx of [-1, 1]) {
       B.add('marble', archShapeGeo(3.3, 5).translate(sx * 7.5, 1, -0.005), m.clone());
-      B.add('dark', archShapeGeo(2.7, 4.5).translate(sx * 7.5, 1.2, 0), m.clone());
+      B.add('gateBay', archShapeGeo(2.7, 4.5).translate(sx * 7.5, 1.2, 0), m.clone());
       B.add('marble', archShapeGeo(3.3, 4.5).translate(sx * 7.5, 7.5, -0.005), m.clone());
-      B.add('dark', archShapeGeo(2.7, 4.0).translate(sx * 7.5, 7.7, 0), m.clone());
+      B.add('gateBay2', archShapeGeo(2.7, 4.0).translate(sx * 7.5, 7.7, 0), m.clone());
     }
     B.add('marble', boxFrom(-gw / 2, gw / 2, gh - 1.4, gh - 1.0, -0.06, 0.06, 2), m.clone());
   }
   for (let x = -gw / 2 + 0.6; x <= gw / 2; x += 1.6) B.add('sand', box(0.8, 0.9, gd * 0.8, x, gh + 0.05, gz));
   for (const sx of [-1, 1]) chhatri(sx * (gw / 2 - 1.8), gh - 0.36, gz, 1.5);
-  // inner ceiling of the passage
-  B.add('recess', boxFrom(-3.5, 3.5, 11.2, 11.3, gz - gd / 2, gz + gd / 2));
 
   const solids = B.build(mats, scene);
 
