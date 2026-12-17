@@ -325,3 +325,13 @@ body:has(.card.open) .mini, body:has(.sheet.open) .mini, body.touring .mini { op
 .youhere i { width: 11px; height: 11px; border-radius: 50%; background: #2b7de9; box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(43, 125, 233, .25); }
 body.walking .youhere { display: flex; }
 @media (min-width: 760px) and (min-height: 600px) { .mini { width: 92px; height: 122px; border-radius: 20px; padding: 6px; } .mini svg { border-radius: 14px; } }
+/* phone held sideways: a compact card that uses the full height on the right, so its text has room */
+@media (orientation: landscape) and (max-height: 520px) {
+  body:has(.card.open) .topbtns { opacity: 0; pointer-events: none; }
+  .topbtns { transition: opacity .3s; }
+  .card { top: calc(10px + var(--safe-t)); }
+  .card .cardpic { width: 44px; height: 44px; border-radius: 11px; padding: 3px; }
+  .card .cardbody { gap: 10px; margin: 2px 0 6px; }
+  .card .cardlocal { font-size: 15px; }
+  .card #cardGo { min-height: 44px; }
+}

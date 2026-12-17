@@ -305,6 +305,7 @@ function openCard(info, opts = {}) {
     go.onclick = () => goToPlace(info.place);
   } else go.hidden = true; // nowhere to take you: no button
   card.classList.add('open'); Sound.click();
+  liftFor(opts.point);
   hideHint(); // the card has the reader's attention; don't stack the hint over it
   clearTimeout(cardTimer); cardTimer = setTimeout(closeCard, 30000);
 }
@@ -615,15 +616,44 @@ let toastT = 0;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
 
 // ---------------- resize & loop ----------------
+let viewOff = 0, viewSide = false; // how far the picture is shifted to clear a panel (see applyOff)
 function resize() {
   const w = innerWidth, h = innerHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h;
+  renderer.setSize(w, h, false); camera.aspect = w / h; viewSide = null; // the view offset is worked out again for the new size
   baseFov = w < h ? 68 : 58; camera.fov = mode === 'walk' && walk.fov ? walk.fov : baseFov; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 
 setMode('overview'); placeOrbit();
-const tourPanel = $('#tourPanel'); let viewOff = 0, viewSide = false;
+const tourPanel = $('#tourPanel');
+const panelsAtSide = () => innerWidth >= 760 || (innerWidth > innerHeight && innerHeight <= 520);
+// Shift the picture without stretching it: off > 0 moves it up (or right, when side is set), off < 0 moves it left.
+// The camera's frame is made bigger than the screen and only part of it shown; aspect and zoom keep the scale true.
+function applyOff(off, side) {
+  const w = innerWidth, h = innerHeight, a = Math.abs(off);
+  if (a < 1) { camera.aspect = w / h; camera.zoom = 1; camera.clearViewOffset(); }
+  else if (side) { camera.aspect = (w + a) / h; camera.zoom = 1; camera.setViewOffset(w + a, h, off > 0 ? 0 : a, 0, w, h); }
+  else { camera.aspect = w / (h + a); camera.zoom = (h + a) / h; camera.setViewOffset(w, h + a, 0, a, w, h); }
+}
+// how far to move the picture so the thing an info card describes stays in view beside or above the card
+let cardLift = { off: 0, side: false };
+function liftFor(point) {
+  cardLift = { off: 0, side: panelsAtSide() };
+  if (!point) return;
+  applyOff(0, false); const v = point.clone().project(camera); applyOff(viewOff, viewSide);
+  if (v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) return;
+  const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, m = 28;
+  if (!cardLift.side) {
+    const top = card.offsetTop - m;
+    if (y > top) cardLift.off = Math.min(2 * (y - top), innerHeight * 0.9);
+  } else if (card.offsetLeft > innerWidth / 2) { // card on the right: move the picture left
+    const left = card.offsetLeft - m;
+    if (x > left) cardLift.off = -Math.min(2 * (x - left), innerWidth * 0.9);
+  } else { // card on the left: move the picture right
+    const right = card.offsetLeft + card.offsetWidth + m;
+    if (x < right) cardLift.off = Math.min(2 * (right - x), innerWidth * 0.9);
+  }
+}
 let last = performance.now(), frames = 0, fpsT = 0, stepAcc = 0, running = true, goodWindows = 0, qualityLast = performance.now();
 const maxPR = renderer.getPixelRatio();
 let prCeil = maxPR;
@@ -675,7 +705,7 @@ function loop(now) {
       }
     }
     const wantFov = walk.fov || baseFov;
-    if (Math.abs(camera.fov - wantFov) > 0.05 && !viewOff) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
+    if (Math.abs(camera.fov - wantFov) > 0.05 && Math.abs(viewOff) < 1) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
     if (walk.tx !== null) {
       const dx = walk.tx - walk.x, dz = walk.tz - walk.z, d = Math.hypot(dx, dz);
       const sp = Math.max(4.2, Math.min(14, d * 0.9));
@@ -722,17 +752,18 @@ function loop(now) {
 
   // during the tour on a tall screen, lift the picture so it sits above the caption panel
   // (on a phone held sideways, or a big screen, the panel is at the side, so shift the picture sideways instead)
-  const sidePanel = innerWidth >= 760 || (innerWidth > innerHeight && innerHeight <= 520);
-  // the welcome screen does the same, so the garden shows above (or beside) the title instead of under it
+  const sidePanel = panelsAtSide();
+  // the welcome screen does the same, so the garden shows above (or beside) the title instead of under it;
+  // and an open info card lifts the view if it would cover the thing it is about
   const welcomeCard = document.body.classList.contains('welcoming') && $('.wcard');
   const wantOff = mode === 'tour' ? (sidePanel ? (tourPanel.offsetWidth + 20) * 0.9 : tourPanel.offsetHeight * 0.85)
-    : welcomeCard ? (sidePanel ? welcomeCard.offsetWidth * 0.9 : welcomeCard.offsetHeight * 0.75) : 0;
+    : welcomeCard ? (sidePanel ? welcomeCard.offsetWidth * 0.9 : welcomeCard.offsetHeight * 0.75)
+    : card.classList.contains('open') && cardLift.side === sidePanel ? cardLift.off : 0;
   if (Math.abs(wantOff - viewOff) > 0.5 || sidePanel !== viewSide) {
     if (sidePanel !== viewSide) { viewSide = sidePanel; viewOff = 0; }
     viewOff += (wantOff - viewOff) * Math.min(1, dt * 5);
-    if (viewOff < 1) camera.clearViewOffset();
-    else if (sidePanel) camera.setViewOffset(innerWidth + viewOff, innerHeight, 0, 0, innerWidth, innerHeight);
-    else camera.setViewOffset(innerWidth, innerHeight + viewOff, 0, viewOff, innerWidth, innerHeight);
+    if (Math.abs(wantOff - viewOff) <= 0.5) viewOff = wantOff; // settle exactly, so 'no offset' really is zero
+    applyOff(viewOff, sidePanel);
   }
   // high above the garden nothing is near the camera, so push the near plane out: far more depth precision,
   // which stops close-together surfaces (paving and its marble edging, the terrace top) flickering from above
