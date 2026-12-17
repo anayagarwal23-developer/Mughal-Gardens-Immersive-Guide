@@ -119,7 +119,8 @@ picked.renderOrder = 5;
 scene.add(marker, picked);
 
 const WALKABLE = new Set(['path', 'lawn', 'tomb-floor', 'steps']);
-let hintShown = true, walkHinted = false, walkTaps = 0;
+// the walk hint comes back each time you start walking (and after an info card closes) until you have walked twice by tapping
+let hintShown = true, walkLearned = false, walkTaps = 0;
 const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const WALK_HINT = finePointer
   ? '<b>Click anywhere</b> to walk there&ensp;·&ensp;<b>Drag</b> to look&ensp;·&ensp;<b>Arrow keys</b> move'
@@ -143,7 +144,7 @@ function onTap(cx, cy) {
       const sx = THREE.MathUtils.clamp(hit.point.x, -3.5, 3.5), up = camera.position.z > -56;
       goTo(sx, up ? -61 : -49.5);
     } else goTo(hit.point.x, hit.point.z);
-    if (mode === 'walk' && ++walkTaps >= 2) setTimeout(hideHint, 1500);
+    if (mode === 'walk' && ++walkTaps >= 2 && !walkLearned) { walkLearned = true; setTimeout(hideHint, 1500); }
     return;
   }
   // standing on the terrace and tapping through a doorway (the hall, the cenotaph, or the doorway itself): walk in
@@ -236,13 +237,13 @@ function goToPlace(pl) {
 
 function setMode(m) {
   if (m !== 'walk' && camera.fov !== baseFov) { camera.fov = baseFov; camera.updateProjectionMatrix(); }
-  mode = m;
+  const prev = mode; mode = m;
   document.body.dataset.mode = m;
   const v = $('#btnView'), over = m === 'overview';
   v.querySelector('span').textContent = over ? 'Walk in' : 'Above';
   v.querySelector('use').setAttribute('href', over ? '#i-walk' : '#i-above');
-  if (m === 'walk' && !walkHinted) { walkHinted = true; walkTaps = 0; showHint(WALK_HINT); }
-  if (m === 'overview' && walkHinted) { walkHinted = false; hideHint(); }
+  if (m === 'walk' && prev !== 'walk' && !walkLearned) showHint(WALK_HINT);
+  if (m === 'overview' && prev !== 'overview') hideHint();
 }
 
 // ---------------- name tags ----------------
@@ -304,10 +305,13 @@ function openCard(info, opts = {}) {
     go.onclick = () => goToPlace(info.place);
   } else go.hidden = true; // nowhere to take you: no button
   card.classList.add('open'); Sound.click();
-  if (hintShown) { hideHint(); if (mode === 'walk') walkTaps = 2; } // the card has the reader's attention; don't stack the hint over it
+  hideHint(); // the card has the reader's attention; don't stack the hint over it
   clearTimeout(cardTimer); cardTimer = setTimeout(closeCard, 30000);
 }
-function closeCard() { card.classList.remove('open'); }
+function closeCard() {
+  const wasOpen = card.classList.contains('open'); card.classList.remove('open');
+  if (wasOpen && mode === 'walk' && !walkLearned) showHint(WALK_HINT);
+}
 $('#cardClose').onclick = closeCard;
 
 // ---------------- sheets (plan, flora, about) ----------------
@@ -318,7 +322,24 @@ function closeAll(keepCard) {
 }
 for (const b of document.querySelectorAll('.sheet .close')) b.onclick = () => closeAll();
 
-$('#planWrap').innerHTML = planSVG(PLACES);
+$('#planWrap').innerHTML = planSVG(PLACES) + '<p class="youhere"><i></i>You are here</p>';
+// the little live plan in the corner while walking; tap it for the full plan
+$('#mini').innerHTML = planSVG(PLACES, true);
+$('#mini').onclick = () => openSheet('#plan');
+const meMarks = [...document.querySelectorAll('#mini .me, #planWrap .me')];
+const meDir = new THREE.Vector3();
+let meKey = '';
+function updateMe() {
+  const on = mode === 'walk' || (mode === 'fly' && camera.position.y < 12);
+  camera.getWorldDirection(meDir);
+  const key = on ? `${camera.position.x.toFixed(1)} ${camera.position.z.toFixed(1)} ${Math.round(Math.atan2(meDir.x, -meDir.z) * 180 / Math.PI)}` : 'off';
+  if (key === meKey) return; meKey = key;
+  document.body.classList.toggle('walking', on);
+  for (const g of meMarks) {
+    g.style.display = on ? '' : 'none';
+    if (on) { const [x, z, a] = key.split(' '); g.setAttribute('transform', `translate(${x} ${z}) rotate(${a})`); }
+  }
+}
 for (const el of document.querySelectorAll('#planWrap [data-place]')) {
   el.addEventListener('click', () => { const pl = PLACES.find(p => p.id === el.dataset.place); showPlanInfo(pl); });
 }
@@ -473,7 +494,7 @@ function showStop(i) {
   const s = TOUR[i];
   $('#tourStep').textContent = `${i + 1} / ${TOUR.length}`;
   $('#tourTitle').textContent = s.title; $('#tourText').textContent = s.text;
-  $('#tourBar').style.width = `${(i + 1) / TOUR.length * 100}%`;
+  segs.forEach((b, j) => { b.classList.toggle('done', j < i); b.classList.toggle('on', j === i); b.setAttribute('aria-current', j === i ? 'step' : 'false'); });
   $('#tourPrev').disabled = i === 0;
   paintPause(false);
   $('#tourText').scrollTop = 0; captionHeld = false;
@@ -519,6 +540,12 @@ $('#btnTour').onclick = () => startTour(0);
 function leaveWelcome() { $('#welcome').classList.add('gone'); document.body.classList.remove('welcoming'); Sound.start(); }
 $('#welcomeTour').onclick = () => { leaveWelcome(); startTour(0); };
 $('#welcomeExplore').onclick = () => { leaveWelcome(); Sound.click(); setTimeout(() => { if (mode === 'overview') hideHint(); }, 8000); };
+// one segment per stop: shows how far along you are, and tapping one jumps straight to that stop
+const segs = TOUR.map((st, j) => {
+  const b = document.createElement('button'); b.className = 'seg'; b.setAttribute('aria-label', `Stop ${j + 1}: ${st.title}`); b.title = st.title;
+  b.onclick = () => { if (j !== tour.i) { Sound.click(); showStop(j); } };
+  $('#tourBar').appendChild(b); return b;
+});
 $('#tourNext').onclick = () => { Sound.click(); nextStop(); };
 $('#tourPrev').onclick = () => { Sound.click(); if (tour.i > 0) showStop(tour.i - 1); };
 $('#tourPause').onclick = () => {
@@ -610,6 +637,7 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const t = (now - clock0) / 1000;
   if (mode === 'tour') followCaption();
+  updateMe();
 
   // glide a little after a swipe
   if (!fly && !pointers.size && (Math.abs(lookVel.x) + Math.abs(lookVel.y)) > 0.01) {

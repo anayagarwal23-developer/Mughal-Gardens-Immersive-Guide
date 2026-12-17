@@ -46,6 +46,7 @@
 
 <div id="hint" class="hint glass"><b>Drag</b> to look&ensp;·&ensp;<b>Tap</b> anything to learn about it</div>
 <div id="toast" class="toast glass" role="status"></div>
+<button id="mini" class="mini glass" aria-label="Garden plan, showing where you are"></button>
 
 <nav class="tabbar glass" aria-label="Main">
   <button id="btnTour" class="tab gold"><svg><use href="#i-tour"/></svg><span>Tour</span></button>
@@ -85,7 +86,7 @@
 <section id="tourPanel" class="tour" aria-live="polite">
   <div class="tourtop">
     <span id="tourStep" class="step"></span>
-    <div class="bar"><div id="tourBar"></div></div>
+    <div id="tourBar" class="segs" role="group" aria-label="Tour stops"></div>
     <button id="tourClose" class="endbtn" aria-label="End the tour">End</button>
   </div>
   <h2 id="tourTitle" class="display"></h2>

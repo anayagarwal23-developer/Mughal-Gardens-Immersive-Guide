@@ -1,14 +1,17 @@
 import { WALL_IN, bedRects, QF } from './garden.js';
 
 // Top-down plan of the garden. North (the tomb) is at the top; the SVG's y is the garden's z.
-export function planSVG(places) {
+// With mini set it is the small live map shown while walking: no numbers or labels, just the garden and the visitor.
+export function planSVG(places, mini = false) {
   const W = WALL_IN;
   const r = (x0, x1, z0, z1, cls) => `<rect class="${cls}" x="${x0}" y="${z0}" width="${x1 - x0}" height="${z1 - z0}"/>`;
-  let s = `<svg viewBox="${W.x0 - 6} ${W.z0 - 6} ${W.x1 - W.x0 + 12} ${W.z1 - W.z0 + 22}" role="img" aria-label="Plan of the garden">`;
-  s += `<defs><pattern id="bedpat" width="3" height="3" patternUnits="userSpaceOnUse"><rect width="3" height="3" fill="#7d9a4f"/><circle cx="1.5" cy="1.5" r="0.9" fill="#6b8a40"/></pattern></defs>`;
+  let s = mini
+    ? `<svg viewBox="${W.x0 - 4} ${W.z0 - 4} ${W.x1 - W.x0 + 8} ${W.z1 - W.z0 + 12}" aria-hidden="true">`
+    : `<svg viewBox="${W.x0 - 6} ${W.z0 - 6} ${W.x1 - W.x0 + 12} ${W.z1 - W.z0 + 22}" role="img" aria-label="Plan of the garden">`;
+  s += `<defs><pattern id="bedpat${mini ? 'm' : ''}" width="3" height="3" patternUnits="userSpaceOnUse"><rect width="3" height="3" fill="#7d9a4f"/><circle cx="1.5" cy="1.5" r="0.9" fill="#6b8a40"/></pattern></defs>`;
   s += r(W.x0 - 1.6, W.x1 + 1.6, W.z0 - 1.6, W.z1 + 1.6, 'wall');
   s += r(W.x0, W.x1, W.z0, W.z1, 'pave');
-  for (const [x0, x1, z0, z1] of bedRects()) s += `<rect x="${x0}" y="${z0}" width="${x1 - x0}" height="${z1 - z0}" fill="url(#bedpat)" stroke="#f3ecdf" stroke-width="0.4"/>`;
+  for (const [x0, x1, z0, z1] of bedRects()) s += `<rect x="${x0}" y="${z0}" width="${x1 - x0}" height="${z1 - z0}" fill="url(#bedpat${mini ? 'm' : ''})" stroke="#f3ecdf" stroke-width="0.4"/>`;
   s += r(-1.2, 1.2, -52, W.z1 - 2, 'water') + r(W.x0 + 2, W.x1 - 2, -1.2, 1.2, 'water');
   s += r(-7.6, 7.6, -7.6, 7.6, 'rim') + r(-7, 7, -7, 7, 'water');
   for (const [qx, qz] of QF) s += `<circle class="water" cx="${qx}" cy="${qz}" r="2.4" stroke="#f3ecdf" stroke-width="0.4"/>`;
@@ -20,6 +23,11 @@ export function planSVG(places) {
   // cypress rows
   for (let z = -48; z <= 52; z += 6) if (Math.abs(z) > 8) for (const x of [-6.8, 6.8]) s += `<circle cx="${x}" cy="${z}" r="1" class="tree"/>`;
   for (let x = -50; x <= 50; x += 6) if (Math.abs(x) > 11) for (const z of [-6.8, 6.8]) s += `<circle cx="${x}" cy="${z}" r="1" class="tree"/>`;
+  // you are here: a dot with a cone showing which way you face (moved by app.js)
+  const k = mini ? 1.9 : 1;
+  const me = `<g class="me" style="display:none"><path class="cone" d="M0 0 L${-7 * k} ${-14 * k} A${15.6 * k} ${15.6 * k} 0 0 1 ${7 * k} ${-14 * k} Z"/><circle r="${3.4 * k}"/></g>`;
+  if (mini) return s + me + '</svg>';
+  s += me; // under the numbered pins, so it never covers one
   s += `<g class="compass" transform="translate(${W.x1 - 6} ${W.z0 + 8})"><path d="M0 -5 L2 1 L0 0 L-2 1 Z"/><text y="5">N</text></g>`;
   s += `<text class="lbl" x="0" y="${W.z1 + 13}">Entrance</text>`;
   places.forEach((p, i) => {
