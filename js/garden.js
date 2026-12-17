@@ -498,8 +498,10 @@ export function createGarden(canvas, opts = {}) {
   P(-10, 10, -10, -7.6); P(-10, 10, 7.6, 10); P(-10, -7.6, -7.6, 7.6); P(7.6, 10, -7.6, 7.6);
   P(-7, 7, -7, 7, -0.9, -0.55);
   // perimeter walks
-  P(W.x0, -52, -50, 52); P(52, W.x1, -50, 52); P(-52, 52, 52, W.z1);
-  P(W.x0, W.x1, W.z0, -50); // north forecourt
+  // (each leaves a gap where a water channel runs through it to the wall)
+  P(W.x0, -52, -50, -1.2); P(W.x0, -52, 1.2, 52); P(52, W.x1, -50, -1.2); P(52, W.x1, 1.2, 52);
+  P(-52, -1.2, 52, W.z1); P(1.2, 52, 52, W.z1);
+  P(W.x0, W.x1, W.z0, -52); P(W.x0, -1.2, -52, -50); P(1.2, W.x1, -52, -50); // north forecourt
   // secondary paths in quadrants
   for (const sx of [-1, 1]) {
     const xa = sx > 0 ? 27 : -30, xb = sx > 0 ? 30 : -27;
