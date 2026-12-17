@@ -466,6 +466,29 @@ export function createGarden(canvas, opts = {}) {
     jali: new THREE.MeshStandardMaterial({ map: T.jaliMap, emissiveMap: T.jaliMap, emissive: '#ffe2a8', emissiveIntensity: 0.55, roughness: 0.6 }),
   };
 
+  // blind arches on the walls and terrace: a shallow sandstone niche with soft shade round its edge and an inset marble line,
+  // instead of a flat dark patch (the UVs of archShapeGeo are in metres, so each texture is fitted to one niche size)
+  const nicheMat = (NW, NH) => {
+    const tex = canvasTex(256, (g, S) => {
+      const X = (x) => (x / NW + 0.5) * S, Y = (y) => (1 - y / NH) * S;
+      const path = (pts) => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p.x), Y(p.y)) : g.moveTo(X(p.x), Y(p.y))); };
+      g.fillStyle = '#a4573a'; g.fillRect(0, 0, S, S);
+      noise(g, S, 1400, ['#8e4930', '#b8674a', '#9a5236'], 1, 2.5, 0.35, rng(7));
+      const v = g.createLinearGradient(0, 0, 0, S); v.addColorStop(0, 'rgba(35,12,4,0.5)'); v.addColorStop(0.45, 'rgba(35,12,4,0.12)'); v.addColorStop(1, 'rgba(35,12,4,0.05)');
+      g.fillStyle = v; g.fillRect(0, 0, S, S);
+      // soft shade just inside the opening, as if the niche had depth
+      g.save(); path(archPoints(0, 0, NW, NH, 16)); g.closePath(); g.clip();
+      for (const [w, a] of [[34, 0.1], [22, 0.12], [12, 0.14], [5, 0.16]]) { g.lineWidth = w; g.strokeStyle = `rgba(30,10,3,${a})`; path(archPoints(0, -0.5, NW, NH + 0.5, 16)); g.stroke(); }
+      g.restore();
+      // inset marble line and a sill
+      g.lineWidth = 3; g.strokeStyle = 'rgba(236,224,206,0.75)'; path(archPoints(0, 0.55, NW - 0.75, NH - 0.95, 16)); g.closePath(); g.stroke();
+      g.fillStyle = 'rgba(236,224,206,0.6)'; g.fillRect(X(-NW / 2), Y(0.5), S, 4);
+    });
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.repeat.set(1 / NW, 1 / NH); tex.offset.set(0.5, 0); tex.anisotropy = T.floor.anisotropy;
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
+  };
+  mats.niche = nicheMat(2.6, 4.2); mats.niche2 = nicheMat(2.8, 3.3);
+
   const B = new Builder();
   const W = WALL_IN;
 
@@ -500,7 +523,7 @@ export function createGarden(canvas, opts = {}) {
   // perimeter walks
   // (each leaves a gap where a water channel runs through it to the wall)
   P(W.x0, -52, -50, -1.2); P(W.x0, -52, 1.2, 52); P(52, W.x1, -50, -1.2); P(52, W.x1, 1.2, 52);
-  P(-52, -1.2, 52, W.z1); P(1.2, 52, 52, W.z1);
+  P(W.x0, -1.2, 52, W.z1); P(1.2, W.x1, 52, W.z1);
   P(W.x0, W.x1, W.z0, -52); P(W.x0, -1.2, -52, -50); P(1.2, W.x1, -52, -50); // north forecourt
   // secondary paths in quadrants
   for (const sx of [-1, 1]) {
@@ -572,10 +595,10 @@ export function createGarden(canvas, opts = {}) {
     B.add('marble', boxFrom(-5, 5, top - 0.06, top, zf - 6 / 9, zf + 0.03, 2));
   }
   // arched niches on terrace front (sides of stairs) and sides
-  const niche = (x, z, ry, w = 2.8, h = 3.3) => {
+  const niche = (x, z, ry, w = 2.8, h = 3.3) => { // niche2 is drawn for this size
     const m = M4().makeRotationY(ry).setPosition(x, 0.4, z);
     B.add('marble', archShapeGeo(w + 0.5, h + 0.35).translate(0, -0.15, 0), m.clone());
-    B.add('dark', archShapeGeo(w, h).translate(0, 0, 0.03), m.clone());
+    B.add('niche2', archShapeGeo(w, h).translate(0, 0, 0.03), m.clone());
   };
   for (let x = tr.x0 + 3; x < tr.x1 - 2; x += 4.2) if (Math.abs(x) > 7) niche(x, tr.z1 + 0.03, 0);
   for (let z = tr.z0 + 3.5; z < tr.z1 - 2; z += 4.2) { niche(tr.x1 + 0.03, z, Math.PI / 2); niche(tr.x0 - 0.03, z, -Math.PI / 2); }
@@ -667,7 +690,7 @@ export function createGarden(canvas, opts = {}) {
     for (const [x, ry] of [[W.x0 + 0.02, Math.PI / 2], [W.x1 - 0.02, -Math.PI / 2]]) {
       const m = M4().makeRotationY(ry).setPosition(x, 0.3, z);
       B.add('marble', archShapeGeo(3.1, 4.6).translate(0, -0.2, 0), m.clone());
-      B.add('recess', archShapeGeo(2.6, 4.2).translate(0, 0, 0.02), m.clone());
+      B.add('niche', archShapeGeo(2.6, 4.2).translate(0, 0, 0.02), m.clone());
     }
   }
   for (let x = W.x0 + 4; x < W.x1 - 3; x += 5.2) {
@@ -676,7 +699,7 @@ export function createGarden(canvas, opts = {}) {
       if (z < -80 && Math.abs(x) < tr.x1 + 1) continue;
       const m = M4().makeRotationY(ry).setPosition(x, 0.3, z);
       B.add('marble', archShapeGeo(3.1, 4.6).translate(0, -0.2, 0), m.clone());
-      B.add('recess', archShapeGeo(2.6, 4.2).translate(0, 0, 0.02), m.clone());
+      B.add('niche', archShapeGeo(2.6, 4.2).translate(0, 0, 0.02), m.clone());
     }
   }
   // corner towers
