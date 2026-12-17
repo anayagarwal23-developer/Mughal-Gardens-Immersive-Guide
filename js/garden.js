@@ -897,7 +897,7 @@ export function createGarden(canvas, opts = {}) {
   const petal = (len, wid, curl, tilt, a, y = 0, base = 0.5) => {
     const sh = new THREE.Shape(); sh.moveTo(0, 0);
     sh.quadraticCurveTo(len * 0.45, wid * 0.75, len, 0); sh.quadraticCurveTo(len * 0.45, -wid * 0.75, 0, 0);
-    const g = new THREE.ShapeGeometry(sh, 5).rotateX(-Math.PI / 2);
+    const g = new THREE.ShapeGeometry(sh, 3).rotateX(-Math.PI / 2);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const u = p.getX(i) / len, v = p.getZ(i) / wid; p.setY(i, curl * (u * u + v * v * 0.8)); }
     g.rotateZ(tilt).rotateY(a).translate(0, y, 0);
@@ -908,10 +908,10 @@ export function createGarden(canvas, opts = {}) {
     rose: finish([
       ...[0, 1, 2, 3, 4].map(i => petal(0.15, 0.14, 0.05, 0.3, i * 1.2566, 0, 0.55)),
       ...[0, 1, 2, 3, 4].map(i => petal(0.1, 0.1, 0.05, 0.85, i * 1.2566 + 0.63, 0.015, 0.5)),
-      bloomPart(new THREE.SphereGeometry(0.04, 8, 6).scale(1, 0.8, 1).translate(0, 0.04, 0), () => [0.55, 0.5, 0.5]),
+      bloomPart(new THREE.SphereGeometry(0.04, 6, 3).scale(1, 0.8, 1).translate(0, 0.04, 0), () => [0.55, 0.5, 0.5]),
     ]),
     tulip: finish([bloomPart((() => {
-      const g = lathe([[0.001, -0.01], [0.05, 0.0], [0.085, 0.045], [0.092, 0.1], [0.08, 0.16], [0.066, 0.19]], 12);
+      const g = lathe([[0.001, -0.01], [0.07, 0.015], [0.092, 0.09], [0.068, 0.19]], 9);
       const p = g.attributes.position;
       for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.15) { const t = Math.atan2(p.getZ(i), p.getX(i)); p.setY(i, p.getY(i) + 0.035 * Math.abs(Math.cos(t * 1.5))); }
       return g;
@@ -922,11 +922,11 @@ export function createGarden(canvas, opts = {}) {
     ]),
     narcissus: finish([
       ...[0, 1, 2, 3, 4, 5].map(i => petal(0.13, 0.075, 0.012, 0.12, i * 1.047, 0, 0.95)),
-      bloomPart(new THREE.CylinderGeometry(0.045, 0.028, 0.055, 12, 1, true).translate(0, 0.03, 0), () => [1.0, 0.62, 0.2]),
+      bloomPart(new THREE.CylinderGeometry(0.045, 0.028, 0.055, 7, 1, true).translate(0, 0.03, 0), () => [1.0, 0.62, 0.2]),
     ]),
     jasmine: finish([
       ...[0, 1, 2, 3, 4].map(i => petal(0.1, 0.075, 0.01, 0.08, i * 1.2566, 0.005, 0.92)),
-      bloomPart(new THREE.CylinderGeometry(0.012, 0.008, 0.05, 6, 1, true).translate(0, -0.02, 0), () => [0.85, 0.9, 0.75]),
+      bloomPart(new THREE.CylinderGeometry(0.012, 0.008, 0.05, 4, 1, true).translate(0, -0.02, 0), () => [0.85, 0.9, 0.75]),
     ]),
   };
   // green stems and a pair of leaves, drawn as their own mesh so white and coloured flowers all get green stems
