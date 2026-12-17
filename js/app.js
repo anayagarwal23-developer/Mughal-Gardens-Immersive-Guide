@@ -242,13 +242,14 @@ function updateTags() {
   for (const t of [...tags].sort((a, b) => a.d - b.d)) {
     tmpV.copy(t.v).project(camera);
     const d = t.d;
-    const vis = show && tmpV.z < 1 && Math.abs(tmpV.x) < 1.05 && Math.abs(tmpV.y) < 1.05 && d < (mode === 'walk' ? 95 : 400) && d > 3;
+    const vis = show && tmpV.z < 1 && Math.abs(tmpV.x) < 1.05 && Math.abs(tmpV.y) < 1.05 && d < (mode === 'walk' ? 70 : 400) && d > 3;
     if (!vis) { if (t.on) { t.el.style.opacity = 0; t.el.style.pointerEvents = 'none'; t.on = false; } continue; }
     const sx = (tmpV.x + 1) / 2 * innerWidth, sy = (1 - tmpV.y) / 2 * innerHeight;
     t.w ||= t.el.offsetWidth || 120;
     // skip a tag that would cover a nearer one
     const box = [sx - t.w / 2 - 4, sy - 40, sx + t.w / 2 + 4, sy];
-    if (placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) { if (t.on) { t.el.style.opacity = 0; t.el.style.pointerEvents = 'none'; t.on = false; } continue; }
+    const inside = box[0] > 6 && box[2] < innerWidth - 6 && box[1] > 64 && box[3] < innerHeight - 100;
+    if (!inside || placed.length >= (mode === 'walk' ? 3 : 5) || placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) { if (t.on) { t.el.style.opacity = 0; t.el.style.pointerEvents = 'none'; t.on = false; } continue; }
     placed.push(box);
     t.on = true; t.el.style.opacity = 1; t.el.style.pointerEvents = 'auto';
     t.el.style.transform = `translate(-50%,-100%) translate(${sx}px, ${sy}px)`;
@@ -416,12 +417,21 @@ const Narrator = (() => {
       const p = clip.play(); if (p) p.catch(fail);
       fallback = setTimeout(finish, (words / 1.6 + 12) * 1000);
     },
+    progress() { return clip.duration && !clip.paused ? clip.currentTime / clip.duration : null; },
     preload(i) { if (TOUR[i]) { const a = new Audio(); a.preload = 'auto'; a.src = `audio/tour-${String(i).padStart(2, '0')}.mp3`; } },
     stop() { token++; clearTimeout(fallback); clip.pause(); if (ss) ss.cancel(); },
   };
 })();
 
 // ---------------- guided tour ----------------
+let captionHeld = false;
+for (const ev of ['touchstart', 'wheel', 'mousedown']) $('#tourText').addEventListener(ev, () => { captionHeld = true; }, { passive: true });
+function followCaption() {
+  const pr = Narrator.progress(); if (pr === null || captionHeld) return;
+  const el = $('#tourText'), max = el.scrollHeight - el.clientHeight; if (max <= 0) return;
+  const want = max * Math.min(1, Math.max(0, (pr - 0.12) / 0.78));
+  el.scrollTop += (want - el.scrollTop) * 0.08;
+}
 const tour = { i: 0, paused: false, arrived: false, spoken: false, timer: 0 };
 function startTour(i = 0) {
   closeAll(); Sound.start(); hideHint();
@@ -439,7 +449,7 @@ function showStop(i) {
   $('#tourBar').style.width = `${(i + 1) / TOUR.length * 100}%`;
   $('#tourPrev').disabled = i === 0;
   paintPause(false);
-  $('#tourText').scrollTop = 0;
+  $('#tourText').scrollTop = 0; captionHeld = false;
   fly = null;
   flyTo(s.pos, s.look, i === 0 ? 3.2 : undefined, () => { tour.arrived = true; maybeNext(); });
   if (!tour.paused) Narrator.say(s.text, tourSpoken);
@@ -519,6 +529,7 @@ function loop(now) {
   if (!running) return;
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const t = (now - clock0) / 1000;
+  if (mode === 'tour') followCaption();
 
   // glide a little after a swipe
   if (!fly && !pointers.size && (Math.abs(lookVel.x) + Math.abs(lookVel.y)) > 0.01) {
