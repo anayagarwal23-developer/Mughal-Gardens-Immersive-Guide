@@ -227,9 +227,10 @@ function goToPlace(pl) {
   const [wx, wz] = clampWalk(pl.walk[0], pl.walk[1]);
   const p = [wx, heightAt(wx, wz) + EYE, wz];
   // look at the place, but never tilt more than ~20 degrees up or down
-  const dx = pl.at[0] - p[0], dz = pl.at[2] - p[2], hd = Math.max(Math.hypot(dx, dz), 0.1);
-  const dy = THREE.MathUtils.clamp(pl.at[1] - 3 - p[1], -hd * 0.35, hd * 0.35);
-  const look = [pl.at[0], p[1] + dy, pl.at[2]];
+  const at = pl.look || pl.at;
+  const dx = at[0] - p[0], dz = at[2] - p[2], hd = Math.max(Math.hypot(dx, dz), 0.1);
+  const dy = THREE.MathUtils.clamp(at[1] - 3 - p[1], -hd * 0.35, hd * 0.35);
+  const look = [at[0], p[1] + dy, at[2]];
   setMode('fly'); flyTo(p, look, undefined, () => enterWalk(p, look));
 }
 

@@ -92,7 +92,7 @@ export const PLACES = [
   },
   {
     id: 'beds', name: 'Sunken Flower Beds', at: [16, 2.2, 16], plan: [16, 16],
-    walk: [3.5, 16],
+    walk: [28.5, 43], look: [28.5, 4.4, 26],
     text: 'Each of the four quadrants is split into four sunken beds. Flowers grow along the edges, close to the eye of anyone walking past on the raised paths, and fruit trees fill the middle.',
   },
   {
