@@ -273,3 +273,23 @@ body.touring .tour { transform: none; }
 .vignette::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(110px + var(--safe-t)); background: linear-gradient(to bottom, rgba(25, 14, 8, .42), rgba(25, 14, 8, 0)); }
 body.welcoming .vignette::before { opacity: 0; }
 @media (max-width: 400px) { .wcard .btn small { display: none; } .wcard .btn { padding: 0 12px; } }
+
+/* ---------- polish: mouse, keyboard, motion ---------- */
+canvas#scene { cursor: grab; }
+button, .tag { -webkit-tap-highlight-color: transparent; }
+.btn, .round, .tab, .tag { transition: transform .18s var(--ease), background .2s, filter .2s, box-shadow .2s, opacity .3s; }
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover { background: rgba(255, 255, 255, .09); color: #fff; }
+  .round:hover { filter: brightness(1.12); }
+  .round.soft:hover { background: rgba(35, 22, 15, .12); filter: none; }
+  .btn.primary:hover { filter: brightness(1.07); box-shadow: 0 8px 22px rgba(146, 63, 33, .42), inset 0 1px 0 rgba(255, 255, 255, .22); }
+  .btn.ghost:hover { background: rgba(255, 255, 255, .16); }
+  .tag:hover { background: rgba(30, 19, 13, .85); }
+  .planlist button:hover { background: var(--cream); }
+}
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--gold-l); outline-offset: 3px; }
+.sheet :focus-visible, .card :focus-visible, .tour :focus-visible { outline-color: var(--sand); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}

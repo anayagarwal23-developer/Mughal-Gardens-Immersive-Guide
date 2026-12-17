@@ -289,6 +289,9 @@ function waterMaterial(sunDir) {
         d += vec2(cos(p.x*1.7+t*1.9), sin(p.y*1.5+t*1.6))*0.06;
         d += vec2(sin(p.y*3.1-t*2.4+p.x), cos(p.x*2.9+t*2.1))*0.035;
         d += vec2(sin((p.x+p.y)*6.3+t*3.7), cos((p.x-p.y)*5.7-t*3.3))*0.018;
+        // fine ripples that only show up close, so near water has texture and far water stays calm
+        float near = 1.0 - smoothstep(6.0, 30.0, distance(cameraPosition, vW));
+        d += vec2(sin(p.x*13.0 + p.y*4.0 - t*4.6), cos(p.y*12.0 - p.x*5.0 + t*4.1)) * 0.012 * near;
         vec3 n = normalize(vec3(d.x, 1.0, d.y));
         vec3 v = normalize(cameraPosition - vW);
         float fr = 0.06 + 0.7 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
@@ -296,7 +299,7 @@ function waterMaterial(sunDir) {
         float spec = pow(max(dot(r, normalize(uSun)), 0.0), 220.0) * 3.0;
         // reflected sky: blue overhead, warm haze low down, and the dark line of trees and walls along the edge
         vec3 sky = mix(vec3(0.98,0.86,0.66), uSky, smoothstep(0.05, 0.45, r.y));
-        sky = mix(vec3(0.10,0.16,0.10), sky, smoothstep(0.015, 0.11, r.y + (d.x + d.y) * 0.25));
+        sky = mix(vec3(0.12,0.19,0.12), sky, smoothstep(0.0, 0.16, r.y + (d.x + d.y) * 0.1));
         // deep water: darker where it is calm, a little brighter on ripple crests
         float crest = clamp(0.5 + (d.x - d.y) * 4.0, 0.0, 1.0);
         vec3 deep = mix(uDeep * 0.7, uDeep * 1.25, crest);
@@ -356,10 +359,12 @@ function fountainMaterial() {
         vA = smoothstep(0.0, 0.08, tt) * (1.0 - smoothstep(life*0.75, life, tt));
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp(uScale * position.y / -mv.z, 1.0, 14.0);
+        gl_PointSize = clamp(uScale * position.y / -mv.z, 1.5, 22.0);
       }`,
+    // soft round droplets: bright core fading to nothing, so close up it reads as spray, not dots
     fragmentShader: `varying float vA; void main(){ vec2 c = gl_PointCoord - 0.5; float d = dot(c,c); if (d > 0.25) discard;
-        gl_FragColor = vec4(0.93, 0.97, 1.0, vA * 0.85 * (1.0 - d*3.0)); }`,
+        float a = exp(-d * 14.0) - 0.03;
+        gl_FragColor = vec4(mix(vec3(0.80, 0.90, 0.97), vec3(1.0), a), vA * 0.8 * a); }`,
   });
 }
 
@@ -649,6 +654,7 @@ export function createGarden(canvas, opts = {}) {
   // ---- fountains (GPU particles) ----
   const jets = [];
   jets.push({ o: [0, 0.75, 0], up: 7.5, spread: 0.55, n: 520, life: 1.6, size: 0.11 });
+  jets.push({ o: [0, 0.75, 0], up: 7.9, spread: 0.08, n: 260, life: 1.6, size: 0.07 }); // the solid core of the jet
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) jets.push({ o: [sx * 4.2, -0.1, sz * 4.2], up: 4.2, spread: 0.35, n: 180, life: 0.95, size: 0.09 });
   for (let z = 14; z < 56; z += 8) jets.push({ o: [0, -0.12, z], up: 2.6, spread: 0.22, n: 60, life: 0.62, size: 0.07 });
   for (let z = -14; z > -52; z -= 8) jets.push({ o: [0, -0.12, z], up: 2.6, spread: 0.22, n: 60, life: 0.62, size: 0.07 });

@@ -120,7 +120,11 @@ scene.add(marker, picked);
 
 const WALKABLE = new Set(['path', 'lawn', 'tomb-floor', 'steps']);
 let hintShown = true, walkHinted = false, walkTaps = 0;
-const WALK_HINT = '<b>Tap anywhere</b> to walk there&ensp;·&ensp;<b>Drag</b> to look around';
+const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
+const WALK_HINT = finePointer
+  ? '<b>Click anywhere</b> to walk there&ensp;·&ensp;<b>Drag</b> to look&ensp;·&ensp;<b>Arrow keys</b> move'
+  : '<b>Tap anywhere</b> to walk there&ensp;·&ensp;<b>Drag</b> to look around';
+if (finePointer) $('#hint').innerHTML = '<b>Drag</b> to look&ensp;·&ensp;<b>Scroll</b> to zoom&ensp;·&ensp;<b>Click</b> anything to learn about it';
 // how far back to stand to look at each kind of thing
 const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, fountain: 6, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4 };
 
@@ -310,7 +314,7 @@ $('#floraGrid').innerHTML = FLORA.map(f => `<article class="flora"><div class="p
 $('#btnPlan').onclick = () => openSheet('#plan');
 $('#btnFlora').onclick = () => openSheet('#flora');
 $('#btnAbout').onclick = () => openSheet('#about');
-$('#btnView').onclick = () => { closeAll(); Sound.start(); if (mode === 'overview') goToPlace({ walk: [0, 55], at: [0, 9, -75] }); else if (mode === 'walk') enterOverview(); };
+$('#btnView').onclick = () => { closeAll(); Sound.start(); if (mode === 'overview') goToPlace({ walk: [0, 55], at: [0, 9, -75] }); else if (mode === 'walk' || mode === 'fly') { fly = null; enterOverview(); } };
 
 // ---------------- sound ----------------
 const Sound = (() => {
@@ -500,6 +504,52 @@ $('#tourPause').onclick = () => {
 $('#tourClose').onclick = () => { Sound.click(); endTour(true); };
 $('#againBtn').onclick = () => startTour(0);
 $('#exploreBtn').onclick = () => { $('#tourEnd').classList.remove('open'); };
+
+// ---------------- computers: keyboard & mouse ----------------
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input,textarea')) return;
+  const welcoming = document.body.classList.contains('welcoming');
+  if (e.key === 'Escape') {
+    const open = document.querySelector('.sheet.open');
+    if (open) { open.classList.remove('open'); return; }
+    if (card.classList.contains('open')) { closeCard(); return; }
+    if (mode === 'tour') { Sound.click(); endTour(true); }
+    return;
+  }
+  if (welcoming || document.querySelector('.sheet.open')) return;
+  if (mode === 'tour') {
+    if (e.code === 'Space' && !e.target.closest('button')) { e.preventDefault(); $('#tourPause').click(); }
+    else if (e.code === 'ArrowRight') { e.preventDefault(); $('#tourNext').click(); }
+    else if (e.code === 'ArrowLeft') { e.preventDefault(); $('#tourPrev').click(); }
+    return;
+  }
+  if (/^Arrow/.test(e.code)) e.preventDefault(); // walk, don't scroll the page
+});
+// what's under the mouse: a hand for things you can open, grab for the view
+let hoverT = 0;
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  if (down && down.moved >= 10) { canvas.style.cursor = 'grabbing'; return; }
+  const now = performance.now(); if (now - hoverT < 90 || e.buttons) return; hoverT = now;
+  if (mode === 'tour' || mode === 'fly') { canvas.style.cursor = ''; return; }
+  ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(G.pickables, false)[0];
+  const id = hit && G.identify(hit);
+  canvas.style.cursor = !id ? 'grab' : (mode === 'walk' || !WALKABLE.has(id)) ? 'pointer' : 'grab';
+});
+canvas.addEventListener('pointerup', () => { if (canvas.style.cursor === 'grabbing') canvas.style.cursor = 'grab'; });
+
+// phones: pull the card or a sheet's header down to close it
+function swipeToClose(el, handle, close) {
+  let y0 = null, dy = 0;
+  handle.addEventListener('touchstart', (e) => { if (el.scrollTop > 0 && el === handle) return; y0 = e.touches[0].clientY; dy = 0; el.style.transition = 'none'; }, { passive: true });
+  handle.addEventListener('touchmove', (e) => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); el.style.transform = dy ? `translateY(${dy}px)` : ''; }, { passive: true });
+  const end = () => { if (y0 == null) return; y0 = null; el.style.transition = ''; el.style.transform = ''; if (dy > 70) close(); };
+  handle.addEventListener('touchend', end); handle.addEventListener('touchcancel', end);
+}
+swipeToClose(card, card, closeCard);
+for (const s of document.querySelectorAll('.sheet')) swipeToClose(s, s.querySelector('.sheethead') || s, () => s.classList.remove('open'));
 
 // ---------------- hints & toasts ----------------
 function hideHint() { if (hintShown) { hintShown = false; $('#hint').classList.add('hidden'); } }
