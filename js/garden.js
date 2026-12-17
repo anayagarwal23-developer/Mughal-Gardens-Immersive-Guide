@@ -51,6 +51,8 @@ export function heightAt(x, z) {
 }
 
 // keeps a walking target out of solid things
+// trees in the garden, as [x, z, radius]: you walk round them, not into their crowns
+const TREES = [];
 export function clampWalk(x, z) {
   x = Math.max(WALL_IN.x0 + 1.2, Math.min(WALL_IN.x1 - 1.2, x));
   z = Math.max(WALL_IN.z0 + 1.2, Math.min(WALL_IN.z1 - 1.5, z));
@@ -77,6 +79,14 @@ export function clampWalk(x, z) {
   if (Math.abs(z) < 1.7 && Math.abs(x) > 7.5 && Math.abs(x) < WALL_IN.x1 - 2) z = z < 0 ? -2.6 : 2.6;
   // terrace sides: only reach the top by the stairs
   if (z < TERRACE.z1 + 0.6 && z > TERRACE.z1 - 1.5 && Math.abs(x) > 5 && Math.abs(x) < TERRACE.x1) z = TERRACE.z1 + 0.6;
+  return avoidTrees(x, z);
+}
+// slide round any tree in the way (used every frame while walking, so you curve past trunks)
+export function avoidTrees(x, z) {
+  for (const [tx, tz, tr] of TREES) {
+    const dx = x - tx, dz = z - tz, d2 = dx * dx + dz * dz;
+    if (d2 < tr * tr) { const d = Math.sqrt(d2) || 1e-3; x = tx + dx / d * tr; z = tz + (d2 ? dz / d : 1) * tr; }
+  }
   return [x, z];
 }
 
@@ -160,8 +170,52 @@ function makeTextures(maxAniso) {
     split(0, 0, s, s, 0);
     noise(g, s, 5000, ['#55652c', '#9a9058', '#6d7a3c'], 1, 4, 0.18, r);
   });
-  for (const t of [sandstone, paving, marble, grass, field]) t.anisotropy = maxAniso;
-  return { sandstone, paving, marble, grass, field };
+  // terrace pavement: red sandstone panels framed by white marble bands, as on Mughal tomb plinths
+  const plinth = canvasTex(512, (g, s) => {
+    g.fillStyle = '#b8603f'; g.fillRect(0, 0, s, s);
+    noise(g, s, 3500, ['#a9543a', '#c46e4c', '#9f4a31', '#cf8060'], 1, 3.5, 0.3, r);
+    g.strokeStyle = 'rgba(80,32,18,0.35)'; g.lineWidth = 2;
+    for (let i = 64; i < s; i += 128) { g.beginPath(); g.moveTo(32, i); g.lineTo(s - 32, i); g.stroke(); g.beginPath(); g.moveTo(i, 32); g.lineTo(i, s - 32); g.stroke(); }
+    g.fillStyle = '#efe8dc';
+    g.fillRect(0, 0, s, 26); g.fillRect(0, 0, 26, s);
+    // a small marble star where the bands cross
+    g.save(); g.translate(13, 13); for (let k = 0; k < 2; k++) { g.rotate(Math.PI / 4); g.fillRect(-30, -30, 60, 60); } g.restore();
+    g.save(); g.translate(s / 2, s / 2); g.fillStyle = '#efe8dc'; for (let k = 0; k < 2; k++) { g.rotate(Math.PI / 4); g.fillRect(-22, -22, 44, 44); } g.fillStyle = '#b8603f'; g.beginPath(); g.arc(0, 0, 12, 0, 7); g.fill(); g.restore();
+    g.strokeStyle = 'rgba(120,100,80,0.35)'; g.lineWidth = 1.5; g.strokeRect(26, 26, s - 26, s - 26);
+  });
+  // hall floor: white marble with interlocking eight-point stars in sandstone and black stone
+  const star = (g, cx, cy, R, fill) => { g.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, rr = i % 2 ? R * 0.72 : R; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.closePath(); g.fillStyle = fill; g.fill(); g.stroke(); };
+  const floor = canvasTex(512, (g, s) => {
+    g.fillStyle = '#f1ebe1'; g.fillRect(0, 0, s, s);
+    noise(g, s, 700, ['#e6dfd3', '#faf7f1'], 2, 6, 0.4, r);
+    g.strokeStyle = '#6a5446'; g.lineWidth = 3;
+    for (const [cx, cy] of [[0, 0], [s, 0], [0, s], [s, s], [s / 2, s / 2]]) star(g, cx, cy, s * 0.3, '#c27a58');
+    for (const [cx, cy] of [[s / 2, 0], [0, s / 2], [s, s / 2], [s / 2, s]]) star(g, cx, cy, s * 0.14, '#5a4a40');
+    g.strokeStyle = 'rgba(140,120,100,0.4)'; g.lineWidth = 2; g.strokeRect(1, 1, s - 2, s - 2);
+  });
+  // cenotaph: marble inlaid with small flowers in coloured stone (pietra dura), inside a border
+  const inlay = canvasTex(256, (g, s) => {
+    g.fillStyle = '#f5f1ea'; g.fillRect(0, 0, s, s);
+    noise(g, s, 300, ['#ebe5db', '#fbf9f5'], 2, 5, 0.4, r);
+    g.fillStyle = '#7a5a3c'; g.fillRect(0, 12, s, 4); g.fillRect(0, s - 16, s, 4); // border lines along the top and bottom only, so the frieze runs on without seams
+    const flower = (x, y, k) => {
+      g.strokeStyle = '#3f6b3a'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y + 30 * k); g.lineTo(x, y); g.stroke();
+      g.fillStyle = '#3f6b3a'; for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(x + sx * 9 * k, y + 18 * k, 8 * k, 3.5 * k, sx * 0.6, 0, 7); g.fill(); }
+      g.fillStyle = '#a8342c'; for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i - 2) * 0.5; g.beginPath(); g.ellipse(x + Math.cos(a) * 7 * k, y + Math.sin(a) * 7 * k, 6 * k, 3 * k, a, 0, 7); g.fill(); }
+      g.fillStyle = '#d6a640'; g.beginPath(); g.arc(x, y, 3 * k, 0, 7); g.fill();
+    };
+    flower(s / 2, s / 2 - 20, 2.2); flower(0, s * 0.62, 1.1); flower(s, s * 0.62, 1.1);
+  });
+  // jali: a carved stone lattice with daylight glowing through the holes
+  const jaliMap = canvasTex(256, (g, s) => {
+    g.fillStyle = '#fff4dc'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#b3a58e'; g.strokeStyle = '#8f826d'; g.lineWidth = 3;
+    const n = 4, c = s / n;
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { star(g, i * c, j * c, c * 0.42, '#b3a58e'); g.beginPath(); g.arc(i * c + c / 2, j * c + c / 2, c * 0.13, 0, 7); g.fill(); g.stroke(); }
+    g.strokeStyle = '#b3a58e'; g.lineWidth = c * 0.12; for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * c, 0); g.lineTo(i * c, s); g.stroke(); g.beginPath(); g.moveTo(0, i * c); g.lineTo(s, i * c); g.stroke(); }
+  });
+  for (const t of [sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap]) t.anisotropy = maxAniso;
+  return { sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap };
 }
 
 // ---------- geometry helpers ----------
@@ -406,6 +460,10 @@ export function createGarden(canvas, opts = {}) {
     gold: new THREE.MeshStandardMaterial({ color: '#d4a640', metalness: 0.85, roughness: 0.3 }),
     lawn: new THREE.MeshLambertMaterial({ map: T.grass }),
     field: new THREE.MeshLambertMaterial({ map: T.field }),
+    plinth: new THREE.MeshStandardMaterial({ map: T.plinth, roughness: 0.85 }),
+    floor: new THREE.MeshStandardMaterial({ map: T.floor, roughness: 0.3 }),
+    inlay: new THREE.MeshStandardMaterial({ map: T.inlay, roughness: 0.35 }),
+    jali: new THREE.MeshStandardMaterial({ map: T.jaliMap, emissiveMap: T.jaliMap, emissive: '#ffe2a8', emissiveIntensity: 0.55, roughness: 0.6 }),
   };
 
   const B = new Builder();
@@ -495,6 +553,14 @@ export function createGarden(canvas, opts = {}) {
   const tr = TERRACE;
   B.add('sand', boxFrom(tr.x0, tr.x1, -0.36, tr.h, tr.z0, tr.z1));
   B.add('marble', boxFrom(tr.x0 - 0.2, tr.x1 + 0.2, tr.h - 0.05, tr.h + 0.15, tr.z0, tr.z1 + 0.2, 2));
+  {
+    // paved top inside a marble border, around (not under) the tomb
+    const y0 = tr.h + 0.15, y1 = tr.h + 0.17, e = 1.1, tz0 = TOMB.z - TOMB.half - 0.05, tz1 = TOMB.z + TOMB.half + 0.05, hx = TOMB.half + 0.05;
+    B.add('plinth', boxFrom(tr.x0 + e, tr.x1 - e, y0, y1, tz1, tr.z1 - e + 0.2, 5));
+    B.add('plinth', boxFrom(tr.x0 + e, tr.x1 - e, y0, y1, tr.z0 + e, tz0, 5));
+    B.add('plinth', boxFrom(tr.x0 + e, -hx, y0, y1, tz0, tz1, 5));
+    B.add('plinth', boxFrom(hx, tr.x1 - e, y0, y1, tz0, tz1, 5));
+  }
   // stairs
   for (let i = 0; i < 9; i++) {
     const zf = tr.z1 + 6 - i * (6 / 9);
@@ -529,9 +595,9 @@ export function createGarden(canvas, opts = {}) {
     for (const sx of [-1, 1]) {
       const m = base.clone().multiply(M4().makeTranslation(sx * 5.2, 0.15, -WT - 0.02)).multiply(M4().makeRotationY(Math.PI));
       B.add('sand', archShapeGeo(3.0, 6.2), m.clone());
-      B.add('recess', archShapeGeo(1.8, 3.2).translate(0, 7.6, 0), m.clone());
+      B.add('jali', archShapeGeo(1.8, 3.2).translate(0, 7.6, 0), m.clone());
     }
-    B.add('recess', archShapeGeo(2.4, 3.6).translate(0, 7.8, 0), base.clone().multiply(M4().makeTranslation(0, 0, -WT - 0.02)).multiply(M4().makeRotationY(Math.PI)));
+    B.add('jali', archShapeGeo(2.4, 3.6).translate(0, 7.8, 0), base.clone().multiply(M4().makeTranslation(0, 0, -WT - 0.02)).multiply(M4().makeRotationY(Math.PI)));
     // two storeys of side arches
     for (const sx of [-1, 1]) for (const [yy, hh] of [[0.6, 5.4], [7.6, 5.4]]) {
       const m = base.clone().multiply(M4().makeTranslation(sx * 7.6, yy, 1.23));
@@ -551,7 +617,8 @@ export function createGarden(canvas, opts = {}) {
   B.add('sand', boxFrom(-il, -il + 0.3, ty + bodyH - 0.9, ty + bodyH - 0.3, tz - il, tz + il)); B.add('sand', boxFrom(il - 0.3, il, ty + bodyH - 0.9, ty + bodyH - 0.3, tz - il, tz + il));
   B.add('sand', boxFrom(-2.6, 2.6, ty + 0.15, ty + 0.3, tz - 3.6, tz + 3.6));
   B.add('marble', boxFrom(-1.7, 1.7, ty + 0.3, ty + 0.6, tz - 2.8, tz + 2.8, 2));
-  B.add('marble', boxFrom(-1.05, 1.05, ty + 0.6, ty + 1.35, tz - 2.2, tz + 2.2, 2));
+  B.add('inlay', boxFrom(-1.05, 1.05, ty + 0.6, ty + 1.35, tz - 2.2, tz + 2.2, 0.75));
+  B.add('floor', boxFrom(-half + 0.05, half - 0.05, ty + 0.15, ty + 0.17, tz - half + 0.05, tz + half - 0.05, 1.7));
   B.add('marble', boxFrom(-0.7, 0.7, ty + 1.35, ty + 1.6, tz - 1.9, tz + 1.9, 2));
   B.add('marble', new THREE.CylinderGeometry(0.42, 0.42, 3.6, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(0, ty + 1.6, tz));
   B.add('gold', new THREE.CylinderGeometry(0.025, 0.025, 4.2, 4).translate(0, ty + bodyH - 0.3 - 2.1, tz));
@@ -736,6 +803,9 @@ export function createGarden(canvas, opts = {}) {
   });
   // chinar trees in the forecourt corners
   for (const [x, z] of [[-46, -80], [46, -80], [-46, -64], [46, -64], [-44, 56.5], [44, 56.5]]) fruitTrees.push({ x, z, kind: 3, s: 4.6 + r() * 0.6 });
+  TREES.length = 0;
+  for (const [x, z] of cyp) TREES.push([x, z, 0.9]);
+  for (const t of fruitTrees) TREES.push([t.x, t.z, t.kind === 3 ? 1.6 : t.s * 0.62]);
   // outside the walls
   for (let i = 0; i < (lowPower ? 150 : 380); i++) {
     const a = r() * Math.PI * 2, d = 80 + Math.pow(r(), 1.4) * 330;

@@ -76,7 +76,7 @@ export const PLACES = [
     text: 'The square pool, or hauz, sits where the two main channels cross. Fountains splash in the middle and at the corners. It is the centre point of the whole garden plan.',
   },
   {
-    id: 'channel', name: 'Water Channel', at: [0, 2.2, 32], plan: [0, 32],
+    id: 'channel', name: 'Water Channel', at: [0, 2.2, 32], plan: [0, 40],
     walk: [2.6, 34],
     text: 'Narrow channels lined with stone carry water through the garden. The water moves slowly by gravity. Small fountains along the way add sound and keep the air cool.',
   },
@@ -101,7 +101,7 @@ export const PLACES = [
     text: 'Where the smaller paths cross in each quadrant, a little pool with a fountain repeats the pattern of the big central pool, on a smaller scale.',
   },
   {
-    id: 'cypress', name: 'Cypress Avenue', at: [-6.8, 10.5, 24], plan: [-6.8, 24],
+    id: 'cypress', name: 'Cypress Avenue', at: [-6.8, 10.5, 24], plan: [-6.8, 18],
     walk: [-3, 30],
     text: 'Cypress trees line the main walkway. Evergreen and tall, the cypress stood for eternity, while the fruit trees beside them stood for life and renewal.',
   },
@@ -158,7 +158,7 @@ export const FLORA = [
 // What a tap on anything in the garden says. Plants reuse the FLORA texts;
 // places reuse PLACES; the rest are here.
 const EXTRA = {
-  cenotaph: { name: 'The Cenotaph', kind: 'Inside the tomb', text: 'This plain marble block marks the grave, but the body is not here. In Mughal tombs the real grave lies in a quiet chamber underneath, and the cenotaph in the hall above is the one visitors see. It is kept simple, as Islamic tradition asks.' },
+  cenotaph: { name: 'The Cenotaph', kind: 'Inside the tomb', text: 'This marble block, called a cenotaph, marks the grave, but the body is not here. In great Mughal tombs such as Humayun\'s Tomb and the Taj Mahal, the real grave lies in a quiet chamber underneath, and the cenotaph in the hall above is the one visitors see.' },
   'tomb-inside': { name: 'The Tomb Hall', kind: 'Inside the tomb', text: 'The central hall is lined with white marble and rises high under the dome. Light comes in through the four great doorways and through stone screens called jali, carved with patterns of tiny holes, so the room stays cool and softly lit.' },
   dome: { name: 'The Marble Dome', kind: 'Building', text: 'A great onion-shaped dome of white marble crowns the tomb. It sits on a round base called a drum, and is topped by a gilded finial. Domes like this can be seen on Humayun\'s Tomb and the Taj Mahal.' },
   chhatri: { name: 'Chhatri', kind: 'Building', text: 'A chhatri is a small domed pavilion held up on slender pillars. The word means umbrella. Chhatris stand on the corners of the roof and make the outline of the building more graceful against the sky.' },

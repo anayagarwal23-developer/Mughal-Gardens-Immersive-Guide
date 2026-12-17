@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createGarden, heightAt, clampWalk, WALL_IN, TOMB, tombRoute } from './garden.js';
+import { createGarden, heightAt, clampWalk, avoidTrees, WALL_IN, TOMB, tombRoute } from './garden.js';
 import { TOUR, PLACES, FLORA, describe } from './content.js';
 import { planSVG, floraSVG } from './drawings.js';
 
@@ -282,6 +282,7 @@ function openCard(info, opts = {}) {
     go.onclick = () => goToPlace(info.place);
   } else go.onclick = closeCard;
   card.classList.add('open'); Sound.click();
+  if (hintShown) { hideHint(); if (mode === 'walk') walkTaps = 2; } // the card has the reader's attention; don't stack the hint over it
   clearTimeout(cardTimer); cardTimer = setTimeout(closeCard, 30000);
 }
 function closeCard() { card.classList.remove('open'); }
@@ -623,7 +624,12 @@ function loop(now) {
       if (d < 0.15) { if (walk.route?.length) [walk.tx, walk.tz] = walk.route.shift(); else walk.tx = walk.tz = null; }
       if (walk.tx === null && walk.face) walk.facing = walk.face;
       else {
-        const s = Math.min(d, sp * dt * Math.min(1, d / 1.2 + 0.35)); walk.x += dx / d * s; walk.z += dz / d * s;
+        const s = Math.min(d, sp * dt * Math.min(1, d / 1.2 + 0.35));
+        let nx = walk.x + dx / d * s, nz = walk.z + dz / d * s;
+        const [ax, az] = avoidTrees(nx, nz);
+        // pushed by a tree: step sideways round it rather than stopping dead
+        if (ax !== nx || az !== nz) { const px = -dz / d, pz = dx / d, sgn = Math.sign((ax - nx) * px + (az - nz) * pz) || 1; nx = ax + px * sgn * s * 0.6; nz = az + pz * sgn * s * 0.6; [nx, nz] = avoidTrees(nx, nz); }
+        walk.x = nx; walk.z = nz;
         // turn gently to face the way we are walking, like Street View
         if (walk.autoTurn && d > 2) turnToward(Math.atan2(-dx, -dz), dt * 2.2);
         // gently turn toward where we are going if it's off to the side
@@ -659,7 +665,10 @@ function loop(now) {
   // during the tour on a tall screen, lift the picture so it sits above the caption panel
   // (on a phone held sideways, or a big screen, the panel is at the side, so shift the picture sideways instead)
   const sidePanel = innerWidth >= 760 || (innerWidth > innerHeight && innerHeight <= 520);
-  const wantOff = mode === 'tour' ? (sidePanel ? (tourPanel.offsetWidth + 20) * 0.9 : tourPanel.offsetHeight * 0.85) : 0;
+  // the welcome screen does the same, so the garden shows above (or beside) the title instead of under it
+  const welcomeCard = document.body.classList.contains('welcoming') && $('.wcard');
+  const wantOff = mode === 'tour' ? (sidePanel ? (tourPanel.offsetWidth + 20) * 0.9 : tourPanel.offsetHeight * 0.85)
+    : welcomeCard ? (sidePanel ? welcomeCard.offsetWidth * 0.9 : welcomeCard.offsetHeight * 0.75) : 0;
   if (Math.abs(wantOff - viewOff) > 0.5 || sidePanel !== viewSide) {
     if (sidePanel !== viewSide) { viewSide = sidePanel; viewOff = 0; }
     viewOff += (wantOff - viewOff) * Math.min(1, dt * 5);
