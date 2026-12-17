@@ -842,7 +842,8 @@ export function createGarden(canvas, opts = {}) {
   for (const [x, z] of [[-46, -80], [46, -80], [-46, -64], [46, -64], [-44, 56.5], [44, 56.5]]) fruitTrees.push({ x, z, kind: 3, s: 4.6 + r() * 0.6 });
   TREES.length = 0;
   for (const [x, z] of cyp) TREES.push([x, z, 0.9]);
-  for (const t of fruitTrees) TREES.push([t.x, t.z, t.kind === 3 ? 1.6 : t.s * 0.62]);
+  // pomegranates are small, so their crowns hang at eye height: keep visitors outside the leaves, not just off the trunk
+  for (const t of fruitTrees) TREES.push([t.x, t.z, t.kind === 3 ? 1.6 : t.kind === 2 ? t.s * 1.02 : t.s * 0.62]);
   // outside the walls
   for (let i = 0; i < (lowPower ? 150 : 380); i++) {
     const a = r() * Math.PI * 2, d = 80 + Math.pow(r(), 1.4) * 330;

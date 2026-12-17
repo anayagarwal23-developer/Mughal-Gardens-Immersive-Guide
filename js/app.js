@@ -633,7 +633,7 @@ function applyOff(off, side) {
   const w = innerWidth, h = innerHeight, a = Math.abs(off);
   if (a < 1) { camera.aspect = w / h; camera.zoom = 1; camera.clearViewOffset(); }
   else if (side) { camera.aspect = (w + a) / h; camera.zoom = 1; camera.setViewOffset(w + a, h, off > 0 ? 0 : a, 0, w, h); }
-  else { camera.aspect = w / (h + a); camera.zoom = (h + a) / h; camera.setViewOffset(w, h + a, 0, a, w, h); }
+  else { camera.aspect = w / (h + a); camera.zoom = h / (h + a); camera.setViewOffset(w, h + a, 0, a, w, h); }
 }
 // how far to move the picture so the thing an info card describes stays in view beside or above the card
 let cardLift = { off: 0, side: false };
