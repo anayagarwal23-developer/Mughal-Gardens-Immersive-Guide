@@ -626,6 +626,7 @@ setMode('overview'); placeOrbit();
 const tourPanel = $('#tourPanel'); let viewOff = 0, viewSide = false;
 let last = performance.now(), frames = 0, fpsT = 0, stepAcc = 0, running = true, goodWindows = 0, qualityLast = performance.now();
 const maxPR = renderer.getPixelRatio();
+let prCeil = maxPR;
 const clock0 = performance.now();
 document.addEventListener('visibilitychange', () => {
   running = !document.hidden;
@@ -733,6 +734,10 @@ function loop(now) {
     else if (sidePanel) camera.setViewOffset(innerWidth + viewOff, innerHeight, 0, 0, innerWidth, innerHeight);
     else camera.setViewOffset(innerWidth, innerHeight + viewOff, 0, viewOff, innerWidth, innerHeight);
   }
+  // high above the garden nothing is near the camera, so push the near plane out: far more depth precision,
+  // which stops close-together surfaces (paving and its marble edging, the terrace top) flickering from above
+  const wantNear = camera.position.y > 42 ? Math.min(10, 0.3 + (camera.position.y - 42) * 0.2) : 0.3; // the dome top is about 42 m up
+  if (Math.abs(camera.near - wantNear) > 0.1) { camera.near = wantNear; camera.updateProjectionMatrix(); }
   G.update(dt, t);
   renderer.render(scene, camera);
   updateTags();
@@ -742,8 +747,9 @@ function loop(now) {
   frames++; fpsT += (now - qualityLast) / 1000; qualityLast = now;
   if (fpsT > 2.5) {
     const fps = frames / fpsT, pr = renderer.getPixelRatio();
-    if (t > 3 && fps < 42 && pr > 0.9) { renderer.setPixelRatio(Math.max(0.85, pr * 0.82)); resize(); goodWindows = 0; }
-    else if (fps > 57 && pr < maxPR - 0.05 && ++goodWindows >= 3) { renderer.setPixelRatio(Math.min(maxPR, pr * 1.12)); resize(); goodWindows = 0; }
+    // a level that proved too slow is never tried again, so the picture doesn't keep stepping sharp and soft
+    if (t > 3 && fps < 42 && pr > 0.9) { prCeil = pr * 0.97; renderer.setPixelRatio(Math.max(0.85, pr * 0.82)); resize(); goodWindows = 0; }
+    else if (fps > 57 && pr < prCeil - 0.05 && ++goodWindows >= 3) { renderer.setPixelRatio(Math.min(prCeil, pr * 1.12)); resize(); goodWindows = 0; }
     frames = 0; fpsT = 0;
   }
   requestAnimationFrame(loop);

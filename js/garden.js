@@ -595,7 +595,7 @@ export function createGarden(canvas, opts = {}) {
   B.add('marble', boxFrom(tr.x0 - 0.2, tr.x1 + 0.2, tr.h - 0.05, tr.h + 0.15, tr.z0, tr.z1 + 0.2, 2));
   {
     // paved top inside a marble border, around (not under) the tomb
-    const y0 = tr.h + 0.15, y1 = tr.h + 0.17, e = 1.1, tz0 = TOMB.z - TOMB.half - 0.05, tz1 = TOMB.z + TOMB.half + 0.05, hx = TOMB.half + 0.05;
+    const y0 = tr.h + 0.15, y1 = tr.h + 0.21, e = 1.1, tz0 = TOMB.z - TOMB.half - 0.05, tz1 = TOMB.z + TOMB.half + 0.05, hx = TOMB.half + 0.05;
     B.add('plinth', boxFrom(tr.x0 + e, tr.x1 - e, y0, y1, tz1, tr.z1 - e + 0.2, 5));
     B.add('plinth', boxFrom(tr.x0 + e, tr.x1 - e, y0, y1, tr.z0 + e, tz0, 5));
     B.add('plinth', boxFrom(tr.x0 + e, -hx, y0, y1, tz0, tz1, 5));
