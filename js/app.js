@@ -242,6 +242,8 @@ const placed = [];
 function updateTags() {
   const show = mode === 'overview' || mode === 'walk';
   placed.length = 0;
+  // an open info card counts as taken space, so no tag is cut in half by it
+  if (card.classList.contains('open')) { const c = card.getBoundingClientRect(); placed.push([c.left - 6, c.top - 6, c.right + 6, c.bottom + 6]); }
   // keep tags clear of the hint pill when it is showing
   const tagTop = hintShown && mode !== 'tour' ? $('#hint').getBoundingClientRect().bottom + 6 : 64;
   for (const t of tags) t.d = camera.position.distanceTo(t.v);
@@ -255,7 +257,7 @@ function updateTags() {
     // skip a tag that would cover a nearer one
     const box = [sx - t.w / 2 - 4, sy - 40, sx + t.w / 2 + 4, sy];
     const inside = box[0] > 6 && box[2] < innerWidth - 6 && box[1] > tagTop && box[3] < innerHeight - 100;
-    if (!inside || placed.length >= (mode === 'walk' ? 3 : 5) || placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) { if (t.on) { t.el.style.opacity = 0; t.el.style.pointerEvents = 'none'; t.on = false; } continue; }
+    if (!inside || placed.length >= (mode === 'walk' ? 3 : 5) + (card.classList.contains('open') ? 1 : 0) || placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) { if (t.on) { t.el.style.opacity = 0; t.el.style.pointerEvents = 'none'; t.on = false; } continue; }
     placed.push(box);
     t.on = true; t.el.style.opacity = 1; t.el.style.pointerEvents = 'auto';
     t.el.style.transform = `translate(-50%,-100%) translate(${sx}px, ${sy}px)`;
