@@ -455,7 +455,6 @@ export function createGarden(canvas, opts = {}) {
     pave: new THREE.MeshStandardMaterial({ map: T.paving, roughness: 0.95 }),
     marble: new THREE.MeshStandardMaterial({ map: T.marble, roughness: 0.45, color: '#ffffff' }),
     dome: new THREE.MeshStandardMaterial({ map: T.marble, roughness: 0.35, color: '#fffdf8' }),
-    recess: new THREE.MeshLambertMaterial({ color: '#5e2e1e' }),
     dark: new THREE.MeshLambertMaterial({ color: '#2e1810' }),
     gold: new THREE.MeshStandardMaterial({ color: '#d4a640', metalness: 0.85, roughness: 0.3 }),
     lawn: new THREE.MeshLambertMaterial({ map: T.grass }),
@@ -502,7 +501,7 @@ export function createGarden(canvas, opts = {}) {
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.repeat.set(1 / NW, 1 / NH); tex.offset.set(0.5, 0); tex.anisotropy = T.floor.anisotropy;
     return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
   };
-  mats.niche = nicheMat(2.6, 4.2); mats.niche2 = nicheMat(2.8, 3.3); mats.bay = nicheMat(3.0, 5.4, true); mats.gateBay = nicheMat(2.7, 4.5, true); mats.gateBay2 = nicheMat(2.7, 4.0, true);
+  mats.niche = nicheMat(2.6, 4.2); mats.niche2 = nicheMat(2.8, 3.3); mats.bay = nicheMat(3.0, 5.4, true); mats.gateBay = nicheMat(2.7, 4.5, true); mats.gateBay2 = nicheMat(2.7, 4.0, true); mats.drumBay = nicheMat(1.3, 2.6, true);
 
   const B = new Builder();
   const W = WALL_IN;
@@ -671,7 +670,7 @@ export function createGarden(canvas, opts = {}) {
   for (let i = 0; i < 16; i++) {
     const a = i / 16 * Math.PI * 2;
     const m = M4().makeRotationY(-a + Math.PI / 2).setPosition(Math.cos(a) * 6.75, dy + 1.9, tz + Math.sin(a) * 6.75);
-    B.add('recess', archShapeGeo(1.3, 2.6), m);
+    B.add('drumBay', archShapeGeo(1.3, 2.6), m);
   }
   B.add('dome', domeGeo(7.3, 11.5, 40).translate(0, dy + 5.4, tz));
   B.add('gold', lathe([[0.5, 0], [0.55, 0.4], [0.2, 0.6], [0.45, 1.0], [0.2, 1.5], [0.35, 1.8], [0.12, 2.2], [0.04, 3.4], [0.001, 3.5]], 12).translate(0, dy + 16.6, tz));
@@ -891,10 +890,25 @@ export function createGarden(canvas, opts = {}) {
   // fruit dots
   const fruitGeo = new THREE.IcosahedronGeometry(0.13, 1);
   const fruits = [];
-  for (const t of fruitTrees) if (t.kind < 3) for (let k = 0; k < 9; k++) {
-    const a = r() * Math.PI * 2, el = (r() - 0.3) * 1.2, rr = t.s * 0.92;
-    fruits.push({ x: t.x + Math.cos(a) * Math.cos(el) * rr, y: heightAt(t.x, t.z) + t.s * 1.5 + Math.sin(el) * rr * 0.8, z: t.z + Math.sin(a) * Math.cos(el) * rr, c: kinds[t.kind].fruit, id: treeId(t) });
+  // the crowns are lumpy, so find how far the leaves reach in each direction and hang the fruit right on that surface
+  const AZ = 24, EL = 10, reach = new Float32Array(AZ * EL), cp = crownNear.attributes.position, C0 = 1.1;
+  const bin = (az, el) => (Math.min(AZ - 1, Math.floor((az / (Math.PI * 2) + 0.5) * AZ)) * EL + Math.min(EL - 1, Math.max(0, Math.floor((el / Math.PI + 0.5) * EL))));
+  for (let i = 0; i < cp.count; i++) {
+    const dx = cp.getX(i), dy = cp.getY(i) - C0, dz = cp.getZ(i), d = Math.hypot(dx, dy, dz);
+    const b = bin(Math.atan2(dz, dx), Math.asin(dy / d)); if (d > reach[b]) reach[b] = d;
   }
+  fruitTrees.forEach((t, ti) => {
+    if (t.kind === 3) return;
+    const rot = ti * 1.7, cr = Math.cos(rot), sr = Math.sin(rot), y0 = heightAt(t.x, t.z) + t.s * 0.55;
+    for (let k = 0; k < 9; k++) {
+      const az = (r() - 0.5) * Math.PI * 2, el = -0.35 + r() * 1.25;
+      const d = reach[bin(az, el)] * 0.97; if (!d) continue;
+      const lx = Math.cos(az) * Math.cos(el) * d, ly = C0 + Math.sin(el) * d, lz = Math.sin(az) * Math.cos(el) * d;
+      // same turn, stretch and position as the crown instance
+      const wx = (lx * cr + lz * sr) * t.s, wz = (-lx * sr + lz * cr) * t.s;
+      fruits.push({ x: t.x + wx, y: y0 + ly * t.s * 0.95, z: t.z + wz, c: kinds[t.kind].fruit, id: treeId(t) });
+    }
+  });
   const fruitMesh = im(fruitGeo, fruitMat, fruits.length, (i, d, m) => { const f = fruits[i]; d.position.set(f.x, f.y, f.z); d.scale.setScalar(1); d.rotation.set(0, 0, 0); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(f.c)); }, false);
 
   fruitMesh.userData.what = (i) => fruits[i].id;
