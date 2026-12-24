@@ -438,6 +438,58 @@ const Sound = (() => {
     },
   };
 })();
+// ---------------- postcard ----------------
+// draw the view again at postcard shape and size, without any buttons, and set it in a printed border
+let postcard = null, postcardURL = '';
+function placeInView() {
+  if (mode === 'overview') return 'The garden from above';
+  let best = null, bd = 70;
+  for (const pl of PLACES) {
+    const v = tmpV.set(...pl.at), d = v.distanceTo(camera.position); v.project(camera);
+    if (v.z < 1 && Math.abs(v.x) < 0.75 && Math.abs(v.y) < 0.95 && d < bd) { bd = d; best = pl; }
+  }
+  return best ? best.name : 'In the garden';
+}
+async function takePostcard() {
+  const W = 1200, H = 1500, m = 54, pw = W - m * 2, ph = 1140, place = placeInView(), pr = renderer.getPixelRatio();
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.fillStyle = '#fbf5ea'; g.fillRect(0, 0, W, H);
+  // everything up to drawImage has to happen in one go, before the browser clears the 3D picture
+  const hid = [marker, picked].map((o) => [o, o.visible]); for (const [o] of hid) o.visible = false;
+  renderer.setPixelRatio(1); renderer.setSize(pw, ph, false);
+  camera.clearViewOffset(); camera.aspect = pw / ph; camera.zoom = 1; camera.fov = 58; camera.updateProjectionMatrix();
+  G.update(0, clockT); renderer.render(scene, camera);
+  g.drawImage(renderer.domElement, m, m, pw, ph);
+  for (const [o, v] of hid) o.visible = v;
+  viewOff = 0; renderer.setPixelRatio(pr); resize(); renderer.render(scene, camera);
+  // sandstone band with gold ticks, as on the panels
+  const by = m + ph;
+  g.fillStyle = '#b5552f'; g.fillRect(m, by, pw, 14); g.fillStyle = '#d9b25a'; for (let x = m + 10; x < m + pw; x += 24) g.fillRect(x, by, 5, 14);
+  g.strokeStyle = 'rgba(146,63,33,.45)'; g.lineWidth = 2; g.strokeRect(m - 16, m - 16, pw + 32, H - m * 2 + 32);
+  await Promise.all([document.fonts.load('600 92px Cormorant'), document.fonts.load('500 46px Cormorant')]).catch(() => {});
+  g.textAlign = 'center'; g.fillStyle = '#23160f'; g.font = '600 92px Cormorant, Georgia, serif'; g.fillText('A Mughal Garden', W / 2, by + 118);
+  g.fillStyle = '#923f21'; g.font = '500 46px Cormorant, Georgia, serif'; g.fillText(place + (night ? ', by moonlight' : ''), W / 2, by + 180);
+  g.fillStyle = 'rgba(35,22,15,.55)'; g.font = '500 24px system-ui, sans-serif'; g.fillText(location.host, W / 2, by + 228);
+  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
+}
+$('#snap').onclick = async () => {
+  Sound.start(); Sound.click();
+  const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+  const blob = await takePostcard().catch(() => null);
+  if (!blob) { toast('Sorry, the postcard could not be made'); return; }
+  URL.revokeObjectURL(postcardURL); postcardURL = URL.createObjectURL(blob);
+  postcard = new File([blob], 'mughal-garden.jpg', { type: 'image/jpeg' });
+  $('#photoImg').src = postcardURL;
+  $('#photoSave').textContent = navigator.canShare?.({ files: [postcard] }) ? 'Save or share' : 'Save postcard';
+  openSheet('#photo');
+};
+$('#photoSave').onclick = async () => {
+  if (navigator.canShare?.({ files: [postcard] })) {
+    try { await navigator.share({ files: [postcard] }); return; } catch (e) { if (e.name === 'AbortError') return; } // closed the share panel: nothing to do
+  }
+  const a = document.createElement('a'); a.href = postcardURL; a.download = 'mughal-garden.jpg'; a.click(); toast('Postcard saved');
+};
+
 // ---------------- moonlight ----------------
 let night = false, nightTold = false;
 $('#btnNight').onclick = () => {
@@ -648,6 +700,7 @@ let toastT = 0;
 function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
 
 // ---------------- resize & loop ----------------
+let clockT = 0;
 let viewOff = 0, viewSide = false; // how far the picture is shifted to clear a panel (see applyOff)
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -801,7 +854,7 @@ function loop(now) {
   // which stops close-together surfaces (paving and its marble edging, the terrace top) flickering from above
   const wantNear = camera.position.y > 42 ? Math.min(10, 0.3 + (camera.position.y - 42) * 0.2) : 0.3; // the dome top is about 42 m up
   if (Math.abs(camera.near - wantNear) > 0.1) { camera.near = wantNear; camera.updateProjectionMatrix(); }
-  G.update(dt, t);
+  clockT = t; G.update(dt, t);
   renderer.render(scene, camera);
   updateTags();
 

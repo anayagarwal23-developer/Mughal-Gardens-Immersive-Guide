@@ -324,6 +324,21 @@ body:has(.card.open) .mini, body:has(.sheet.open) .mini, body.touring .mini { op
 .me circle { fill: #2b7de9; stroke: #fff; stroke-width: 1.4; }
 .mini .me circle { stroke-width: 2.2; }
 .me .cone { fill: rgba(43, 125, 233, .32); }
+/* the postcard button, across from the little plan */
+.snap { position: fixed; z-index: 19; left: calc(50% - min(200px, (100% - 28px) / 2)); bottom: calc(92px + var(--safe-b)); width: 48px; height: 48px; cursor: pointer; opacity: 0; pointer-events: none; }
+.snap svg { width: 24px; height: 24px; }
+body:is([data-mode="walk"], [data-mode="overview"]):not(.welcoming, .touring):not(:has(.card.open)):not(:has(.sheet.open)) .snap { opacity: 1; pointer-events: auto; }
+@media (orientation: landscape) and (max-height: 520px) { .snap { left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(12px + var(--safe-b)); } }
+.flash { position: fixed; inset: 0; z-index: 39; background: #fffaf0; opacity: 0; pointer-events: none; }
+.flash.go { animation: flash .5s ease-out; }
+@keyframes flash { from { opacity: .85; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .flash.go { animation: none; } }
+#photoImg { display: block; margin: 0 auto 16px; max-width: 100%; max-height: min(56vh, 520px); border-radius: 6px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); -webkit-touch-callout: default; }
+@media (orientation: landscape) and (max-height: 520px) {
+  #photo { width: min(560px, calc(100vw - 24px)); max-width: none; }
+  #photo .sheetbody { display: grid; grid-template-columns: auto 1fr; gap: 20px; align-items: center; }
+  #photoImg { margin: 0; max-height: calc(100vh - 72px); }
+}
 @media (hover: hover) and (pointer: fine) { .mini:hover { border-color: rgba(255, 230, 180, .5); } }
 @media (orientation: landscape) and (max-height: 520px) { .mini { bottom: auto; top: calc(56px + var(--safe-t)); right: calc(12px + var(--safe-r, 0px)); width: 54px; height: 72px; } }
 .youhere { display: none; align-items: center; justify-content: center; gap: 8px; margin: 2px 0 4px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }

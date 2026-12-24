@@ -970,23 +970,23 @@ export function createGarden(canvas, opts = {}) {
   leafCardMat.emissiveMap = leafCardMat.map; cypCardMat.emissiveMap = cypCardMat.map;
   // Leaves go only on the trees near you and in view, and sink into the crown with distance, so phones aren't
   // drawing leaves too small to see (and none at all from above).
-  const dressed = [], NEAR = lowPower ? 34 : 46, FAR = NEAR + 14;
-  const dress = (from, geo, mat, mid) => {
+  const dressed = [], NEAR = lowPower ? 34 : 46;
+  const dress = (from, geo, mat, mid, near = NEAR) => {
     const n = from.count, m = new THREE.InstancedMesh(geo, mat, n); m.receiveShadow = true; m.frustumCulled = false; m.count = 0;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3);
-    scene.add(m); dressed.push({ from, m, mid });
+    scene.add(m); dressed.push({ from, m, mid, near, far: near * 1.35 });
   };
   const dm = new THREE.Matrix4(), dc = new THREE.Color(), camDir = new THREE.Vector3(), seen = new THREE.Vector4(1e9, 0, 0, 0);
   const dressNear = () => {
     const c = camera.position; camera.getWorldDirection(camDir);
     if (Math.hypot(c.x - seen.x, c.y - seen.y, c.z - seen.z) < 0.4 && Math.abs(Math.atan2(camDir.x, camDir.z) - seen.w) < 0.04) return;
     seen.set(c.x, c.y, c.z, Math.atan2(camDir.x, camDir.z));
-    for (const { from, m, mid } of dressed) {
+    for (const { from, m, mid, near, far } of dressed) {
       let k = 0; const a = from.instanceMatrix.array;
       for (let i = 0; i < from.count; i++) {
         const dx = a[i * 16 + 12] - c.x, dz = a[i * 16 + 14] - c.z, d = Math.hypot(dx, c.y - 4, dz);
-        if (d > FAR || (dx * camDir.x + dz * camDir.z < -9 && camDir.y > -0.7)) continue;
-        const f = 1 - 0.22 * THREE.MathUtils.smoothstep(d, NEAR, FAR);
+        if (d > far || (dx * camDir.x + dz * camDir.z < -9 && camDir.y > -0.7)) continue;
+        const f = 1 - 0.22 * THREE.MathUtils.smoothstep(d, near, far);
         from.getMatrixAt(i, dm);
         if (f < 1) { const e = dm.elements, g = mid * (1 - f); e[12] += e[4] * g; e[13] += e[5] * g; e[14] += e[6] * g; for (let q = 0; q < 12; q++) e[q] *= f; }
         m.setMatrixAt(k, dm); if (from.instanceColor) { from.getColorAt(i, dc); m.setColorAt(k, dc); } k++;
@@ -1131,7 +1131,19 @@ export function createGarden(canvas, opts = {}) {
   }
   im(stemGeo, swayMaterial({ color: '#4d7a2c', side: THREE.DoubleSide }, 0.06), flowers.length, (i, d) => { d.matrix.copy(flowerMats[i]); }, false);
   const bushGeo = new THREE.IcosahedronGeometry(0.4, 1).scale(1, 0.72, 1).translate(0, 0.14, 0);
-  im(bushGeo, swayMaterial({ color: '#46702b' }, 0.03, true), bushes.length, (i, d) => { const [x, z] = bushes[i]; d.position.set(x, -0.35, z); d.scale.setScalar(0.8 + r() * 0.5); d.rotation.y = r() * 6; d.updateMatrix(); }, false);
+  const bushMat = swayMaterial({ color: '#46702b' }, 0.03, true), bushCardMat = swayMaterial({ ...broadSpray, color: '#5a8a36' }, 0.03, true, true);
+  bushMat.emissive.set('#14220a'); bushCardMat.emissive.set('#22380f'); bushCardMat.emissiveMap = bushCardMat.map;
+  const bushLeafGeo = (() => {
+    const q = rng(23), cards = [], N = lowPower ? 16 : 26;
+    for (let i = 0; i < N; i++) {
+      const y = 1 - 1.25 * (i + 0.5) / N, a = i * 2.39996, w = Math.sqrt(1 - y * y), d = new THREE.Vector3(Math.cos(a) * w, y, Math.sin(a) * w);
+      const jit = () => new THREE.Vector3(q() - 0.5, q() - 0.5, q() - 0.5);
+      cards.push([new THREE.Vector3(d.x * 0.4, d.y * 0.29 + 0.14, d.z * 0.4), d.clone().addScaledVector(jit(), 1.1).normalize(), jit().normalize(), 0.15 + q() * 0.05, d.clone().addScaledVector(jit(), 0.4).normalize(), 0.95 + y * 0.2 + q() * 0.25]);
+    }
+    return cardGeo(cards);
+  })();
+  const bushMesh = im(bushGeo, bushMat, bushes.length, (i, d) => { const [x, z] = bushes[i]; d.position.set(x, -0.35, z); d.scale.setScalar(0.8 + r() * 0.5); d.rotation.y = r() * 6; d.updateMatrix(); }, false);
+  dress(bushMesh, bushLeafGeo, bushCardMat, 0.14, lowPower ? 12 : 18);
 
   // ---- grass tufts in the beds ----
   const tuftGeo = (() => {
