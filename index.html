@@ -164,7 +164,20 @@
 </section>
 
 <div id="loading" class="loading">
-  <div class="ornament spin" aria-hidden="true">✦</div>
+  <div class="gatebox"><i class="halo" aria-hidden="true"></i><svg class="gate" viewBox="0 0 200 222" aria-hidden="true">
+    <defs>
+      <clipPath id="gateArch"><path d="M50 210V112C50 86 74 74 100 48C126 74 150 86 150 112V210Z"/></clipPath>
+      <linearGradient id="gateGlow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9b8"/><stop offset=".62" stop-color="#f6c06a"/><stop offset=".63" stop-color="#7f9a45"/><stop offset="1" stop-color="#4f7a2c"/></linearGradient>
+    </defs>
+    <g clip-path="url(#gateArch)">
+      <rect x="50" y="40" width="100" height="172" fill="url(#gateGlow)"/>
+      <path d="M88 212L98 148h4l10 64z" fill="#3f8fa3"/><path d="M84 148v-12h32v12zM90 136c-3-12 4-18 10-22 6 4 13 10 10 22z" fill="#fff6e4"/>
+      <g class="leaf l"><rect x="50" y="44" width="50" height="168" fill="#4d2c19"/><path d="M62.5 44v168M75 44v168M87.500 44v168M99.500 44v168" stroke="#2c170b" stroke-width="1"/><g fill="#d9a94e"><circle cx="56.0" cy="106" r="1.5"/><circle cx="64.5" cy="106" r="1.5"/><circle cx="73.0" cy="106" r="1.5"/><circle cx="81.5" cy="106" r="1.5"/><circle cx="90.0" cy="106" r="1.5"/><circle cx="56.0" cy="130" r="1.5"/><circle cx="64.5" cy="130" r="1.5"/><circle cx="73.0" cy="130" r="1.5"/><circle cx="81.5" cy="130" r="1.5"/><circle cx="90.0" cy="130" r="1.5"/><circle cx="56.0" cy="154" r="1.5"/><circle cx="64.5" cy="154" r="1.5"/><circle cx="73.0" cy="154" r="1.5"/><circle cx="81.5" cy="154" r="1.5"/><circle cx="90.0" cy="154" r="1.5"/><circle cx="56.0" cy="178" r="1.5"/><circle cx="64.5" cy="178" r="1.5"/><circle cx="73.0" cy="178" r="1.5"/><circle cx="81.5" cy="178" r="1.5"/><circle cx="90.0" cy="178" r="1.5"/><circle cx="56.0" cy="200" r="1.5"/><circle cx="64.5" cy="200" r="1.5"/><circle cx="73.0" cy="200" r="1.5"/><circle cx="81.5" cy="200" r="1.5"/><circle cx="90.0" cy="200" r="1.5"/></g></g>
+      <g class="leaf r"><rect x="100" y="44" width="50" height="168" fill="#4d2c19"/><path d="M100.500 44v168M112.500 44v168M125 44v168M137.500 44v168" stroke="#2c170b" stroke-width="1"/><g fill="#d9a94e"><circle cx="108.0" cy="106" r="1.5"/><circle cx="116.5" cy="106" r="1.5"/><circle cx="125.0" cy="106" r="1.5"/><circle cx="133.5" cy="106" r="1.5"/><circle cx="142.0" cy="106" r="1.5"/><circle cx="108.0" cy="130" r="1.5"/><circle cx="116.5" cy="130" r="1.5"/><circle cx="125.0" cy="130" r="1.5"/><circle cx="133.5" cy="130" r="1.5"/><circle cx="142.0" cy="130" r="1.5"/><circle cx="108.0" cy="154" r="1.5"/><circle cx="116.5" cy="154" r="1.5"/><circle cx="125.0" cy="154" r="1.5"/><circle cx="133.5" cy="154" r="1.5"/><circle cx="142.0" cy="154" r="1.5"/><circle cx="108.0" cy="178" r="1.5"/><circle cx="116.5" cy="178" r="1.5"/><circle cx="125.0" cy="178" r="1.5"/><circle cx="133.5" cy="178" r="1.5"/><circle cx="142.0" cy="178" r="1.5"/><circle cx="108.0" cy="200" r="1.5"/><circle cx="116.5" cy="200" r="1.5"/><circle cx="125.0" cy="200" r="1.5"/><circle cx="133.5" cy="200" r="1.5"/><circle cx="142.0" cy="200" r="1.5"/></g></g>
+    </g>
+    <g fill="none" stroke="#e0b45c" stroke-linejoin="round"><path d="M50 210V112C50 86 74 74 100 48C126 74 150 86 150 112V210" stroke-width="3"/><path d="M40 212V20H160V212" stroke-width="2"/><path d="M30 212V10H170V212" stroke-width="1" opacity=".6"/><path d="M22 212H178" stroke-width="3" stroke-linecap="round"/></g>
+    <g fill="#e0b45c"><polygon points="67.0,38.0 64.0,40.5 64.4,44.4 60.5,44.0 58.0,47.0 55.5,44.0 51.6,44.4 52.0,40.5 49.0,38.0 52.0,35.5 51.6,31.6 55.5,32.0 58.0,29.0 60.5,32.0 64.4,31.6 64.0,35.5"/><polygon points="151.0,38.0 148.0,40.5 148.4,44.4 144.5,44.0 142.0,47.0 139.5,44.0 135.6,44.4 136.0,40.5 133.0,38.0 136.0,35.5 135.6,31.6 139.5,32.0 142.0,29.0 144.5,32.0 148.4,31.6 148.0,35.5"/></g>
+  </svg></div>
   <p>Opening the garden gates…</p>
 </div>
 <div id="nogl" class="loading hidden">

@@ -968,7 +968,7 @@ function loop(now) {
 await G.prepare();
 renderer.render(scene, camera);
 requestAnimationFrame((n) => { last = qualityLast = n; loop(n); });
-setTimeout(() => { $('#loading').classList.add('hidden'); }, 150);
+setTimeout(() => { $('#loading').classList.add('open'); setTimeout(() => $('#loading').remove(), 1200); }, 150); // the gate doors swing open
 
 // help with debugging from the console
 window.__garden = { get present() { return present; }, tour, get tourView() { return tourView; }, Narrator, finishFly: () => { if (fly) fly.t = 1; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, PLACES };

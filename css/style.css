@@ -209,14 +209,25 @@ body.touring .tour { transform: none; }
 .loading { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; text-align: center; background: radial-gradient(circle at 50% 40%, #4a2c1e, #160d08); color: #fdf6ea; font-family: var(--display); font-size: 21px; transition: opacity .7s; padding: 24px; }
 .loading.hidden { opacity: 0; pointer-events: none; display: grid !important; }
 #nogl.hidden { display: none !important; }
-.loading .ornament { font-size: 40px; }
-.spin { animation: spin 3s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
+.loading p { margin: 20px 0 0; text-wrap: balance; }
+/* the garden gate: ajar while the garden is built, then the doors swing open onto it */
+.gatebox { position: relative; width: 176px; margin: 0 auto; transition: transform .9s cubic-bezier(.5, 0, .75, .4); transform-origin: 50% 66%; }
+.gate { display: block; width: 100%; height: auto; position: relative; }
+.halo { position: absolute; inset: -34% -40%; border-radius: 50%; background: radial-gradient(closest-side, rgba(246, 192, 106, .34), rgba(246, 192, 106, 0)); animation: halo-breathe 2.6s ease-in-out infinite alternate; }
+@keyframes halo-breathe { from { opacity: .35; } to { opacity: 1; } }
+.leaf { transform-box: fill-box; transform: scaleX(.86); transition: transform .8s cubic-bezier(.45, 0, .3, 1); }
+.leaf.l { transform-origin: 0 50%; }
+.leaf.r { transform-origin: 100% 50%; }
+.loading.open { pointer-events: none; transition: opacity .55s ease-in .5s; opacity: 0; }
+.loading.open .leaf { transform: scaleX(.1); }
+.loading.open .gatebox { transform: scale(1.9); }
+.loading.open p { opacity: 0; transition: opacity .25s; }
+@media (orientation: landscape) and (max-height: 520px) { .gatebox { width: 140px; } }
 
 @media (min-width: 760px) {
   .card { bottom: 104px; }
 }
-@media (prefers-reduced-motion: reduce) { .tag::before, .spin, .planwrap .hot .halo { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tag::before, .halo, .planwrap .hot .halo { animation: none; } }
 
 /* ======================= screen-size fixes ======================= */
 .btn { white-space: nowrap; }
@@ -352,6 +363,7 @@ body:is([data-mode="walk"], [data-mode="overview"]):not(.welcoming, .touring):no
 .youhere { display: none; align-items: center; justify-content: center; gap: 8px; margin: 2px 0 4px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
 .youhere i { width: 11px; height: 11px; border-radius: 50%; background: #2b7de9; box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(43, 125, 233, .25); }
 body.walking .youhere { display: flex; }
+#tourEnd p { text-wrap: balance; }
 @media (min-width: 760px) and (min-height: 600px) { .mini { width: 92px; height: 122px; border-radius: 20px; padding: 6px; } .mini svg { border-radius: 14px; } }
 /* phone held sideways: a compact card that uses the full height on the right, so its text has room */
 @media (orientation: landscape) and (max-height: 520px) {
