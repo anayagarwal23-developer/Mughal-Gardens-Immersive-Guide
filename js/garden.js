@@ -1653,7 +1653,13 @@ export function createGarden(canvas, opts = {}) {
     found.sort((p, q) => p.d - q.d);
     // the nearest one with no other flower standing in front of it
     const clear = (v) => { const [sx, sz] = v.stand, dx = v.x - sx, dz = v.z - sz, L = Math.hypot(dx, dz); return !flowers.some((f) => { const a = ((f.x - sx) * dx + (f.z - sz) * dz) / L; return a > 0 && a < L - 0.05 && Math.abs((f.x - sx) * dz - (f.z - sz) * dx) / L < 0.3; }); };
-    const best = found.slice(0, 60).find(clear) || found[0];
+    // and in the sun: look from the flower towards the sun and see whether a tree or the garden wall is in the way
+    const flat = Math.hypot(sunDir.x, sunDir.z), ux = sunDir.x / flat, uz = sunDir.z / flat, rise = sunDir.y / flat;
+    const lit = (v) => {
+      const wall = Math.min((WALL_IN.x0 - v.x) / ux, (WALL_IN.z1 - v.z) / uz);
+      return wall * rise > 6.8 && !treeSizes.some((t) => { const a = (t.x - v.x) * ux + (t.z - v.z) * uz, up = a * rise; return a > -t.r && Math.abs((t.x - v.x) * uz - (t.z - v.z) * ux) < t.r + 0.2 && up + t.r * rise > t.h * 0.15 && up - t.r * rise < t.h; });
+    };
+    const best = found.find((v) => v.d < found[0].d + 45 && clear(v) && lit(v)) || found.slice(0, 60).find(clear) || found[0];
     if (best) best.span = { low: -0.35, high: 0.35, r: 0.55 };
     return best;
   }
