@@ -250,17 +250,26 @@ function makeTextures(maxAniso) {
     noise(g, s, 5000, ['#55652c', '#9a9058', '#6d7a3c'], 1, 4, 0.18, r);
   });
   // terrace pavement: red sandstone panels framed by white marble bands, as on Mughal tomb plinths
-  const plinth = canvasTex(512, (g, s) => {
-    g.fillStyle = '#b8603f'; g.fillRect(0, 0, s, s);
-    noise(g, s, 3500, ['#a9543a', '#c46e4c', '#9f4a31', '#cf8060'], 1, 3.5, 0.3, r);
-    g.strokeStyle = 'rgba(80,32,18,0.35)'; g.lineWidth = 2;
-    for (let i = 64; i < s; i += 128) { g.beginPath(); g.moveTo(32, i); g.lineTo(s - 32, i); g.stroke(); g.beginPath(); g.moveTo(i, 32); g.lineTo(i, s - 32); g.stroke(); }
-    g.fillStyle = '#efe8dc';
-    g.fillRect(0, 0, s, 26); g.fillRect(0, 0, 26, s);
-    // a small marble star where the bands cross
-    g.save(); g.translate(13, 13); for (let k = 0; k < 2; k++) { g.rotate(Math.PI / 4); g.fillRect(-30, -30, 60, 60); } g.restore();
-    g.save(); g.translate(s / 2, s / 2); g.fillStyle = '#efe8dc'; for (let k = 0; k < 2; k++) { g.rotate(Math.PI / 4); g.fillRect(-22, -22, 44, 44); } g.fillStyle = '#b8603f'; g.beginPath(); g.arc(0, 0, 12, 0, 7); g.fill(); g.restore();
-    g.strokeStyle = 'rgba(120,100,80,0.35)'; g.lineWidth = 1.5; g.strokeRect(26, 26, s - 26, s - 26);
+  const plinth = canvasTex(1024, (g, s) => {
+    const RED = '#b8603f', DEEP = '#9c4a30', BUFF = '#cf9468', WHITE = '#efe8dc', C = s / 2 + 26, H = s / 2 - 26; // centre and half width of the panel between the bands
+    g.fillStyle = RED; g.fillRect(0, 0, s, s);
+    const poly = (pts, fill, line, w) => { g.beginPath(); pts.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = w; g.stroke(); } };
+    const star = (cx, cy, R, q, n = 8, t = 0) => Array.from({ length: n * 2 }, (_, k) => { const a = t + k * Math.PI / n, d = k % 2 ? R * q : R; return [cx + Math.cos(a) * d, cy + Math.sin(a) * d]; });
+    // slab joints under the pattern
+    g.strokeStyle = 'rgba(80,32,18,0.35)'; g.lineWidth = 3; for (let k = -1; k <= 1; k += 1) { g.beginPath(); g.moveTo(52, C + k * H * 0.5); g.lineTo(s, C + k * H * 0.5); g.stroke(); g.beginPath(); g.moveTo(C + k * H * 0.5, 52); g.lineTo(C + k * H * 0.5, s); g.stroke(); }
+    // corners of the panel: quarter stars, so four panels make a whole one round each crossing
+    g.save(); g.beginPath(); g.rect(52, 52, s - 52, s - 52); g.clip();
+    for (const [x, y] of [[C - H, C - H], [C + H, C - H], [C - H, C + H], [C + H, C + H]]) { poly(star(x, y, H * 0.52, 0.765), DEEP, WHITE, 7); poly(star(x, y, H * 0.36, 0.765, 8, Math.PI / 8), BUFF, 'rgba(80,32,18,0.4)', 3); }
+    g.restore();
+    // the great star in the middle: rays of buff and deep red inside a marble outline
+    const R = H * 0.8; poly(star(C, C, R, 0.765), DEEP, WHITE, 9);
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, at = (d, o) => [C + Math.cos(a + o) * d, C + Math.sin(a + o) * d]; poly([at(R * 0.93, 0), at(R * 0.62, 0.3), at(R * 0.4, 0), at(R * 0.62, -0.3)], BUFF, 'rgba(80,32,18,0.4)', 3); }
+    poly(star(C, C, R * 0.44, 0.765, 8, Math.PI / 8), RED, WHITE, 6); poly(star(C, C, R * 0.2, 0.62), WHITE);
+    // weathering over everything, then the marble bands
+    noise(g, s, 3500, ['#a9543a', '#c46e4c', '#9f4a31', '#cf8060'], 2, 7, 0.22, r);
+    g.fillStyle = WHITE; g.fillRect(0, 0, s, 52); g.fillRect(0, 0, 52, s);
+    g.save(); g.translate(26, 26); for (let k = 0; k < 2; k++) { g.rotate(Math.PI / 4); g.fillRect(-46, -46, 92, 92); } g.restore();
+    g.strokeStyle = 'rgba(120,100,80,0.35)'; g.lineWidth = 3; g.strokeRect(52, 52, s - 52, s - 52);
   });
   // hall floor: white marble with interlocking eight-point stars in sandstone and black stone
   const star = (g, cx, cy, R, fill) => { g.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, rr = i % 2 ? R * 0.72 : R; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.closePath(); g.fillStyle = fill; g.fill(); g.stroke(); };
