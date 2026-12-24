@@ -223,6 +223,18 @@ function makeTextures(maxAniso) {
     flower(s / 2, s / 2 - 20, 2.2); flower(0, s * 0.62, 1.1); flower(s, s * 0.62, 1.1);
   });
   // jali: a carved stone lattice with daylight glowing through the holes
+  // the hanging lamp in the hall: brass pierced with stars; `holes` is only the light that comes through them
+  const pierced = (holes) => canvasTex(512, (g, s) => {
+    g.fillStyle = holes ? '#000' : '#c8963a'; g.fillRect(0, 0, s, s);
+    const n = 8, c = s / n, light = holes ? '#ffcf86' : '#ffe2a6';
+    for (let j = 0; j < n; j++) for (let i = 0; i <= n; i++) {
+      const x = (i + (j % 2) / 2) * c, y = (j + 0.5) * c;
+      if (!holes) { star(g, x, y, c * 0.47, '#7d5519'); }
+      star(g, x, y, c * 0.36, light);
+      g.fillStyle = light; g.beginPath(); g.arc(x + c / 2, y, c * 0.07, 0, 7); g.fill();
+    }
+  });
+  const lampMap = pierced(false), lampGlow = pierced(true);
   const jaliMap = canvasTex(256, (g, s) => {
     g.fillStyle = '#fff4dc'; g.fillRect(0, 0, s, s);
     g.fillStyle = '#b3a58e'; g.strokeStyle = '#8f826d'; g.lineWidth = 3;
@@ -257,7 +269,7 @@ function makeTextures(maxAniso) {
   });
   ceiling.wrapS = ceiling.wrapT = THREE.MirroredRepeatWrapping;
   for (const t of [sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, frieze, ceiling]) t.anisotropy = maxAniso;
-  return { sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, frieze, ceiling };
+  return { sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, frieze, ceiling };
 }
 
 // ---------- geometry helpers ----------
@@ -349,18 +361,18 @@ function boxUV(g, k) {
 }
 // a carved lotus: rings of [petals, turn, r0, y0, r1, y1, half width]. Each petal is a thin curved leaf of stone,
 // pointed at the tip and a little hollow along the middle
-function lotusGeo(rings, core) {
-  const parts = [lathe(core, 20)];
+function lotusGeo(rings, core, R = 5, H = 2) { // R rows along each petal, H columns either side of its middle
+  const parts = [lathe(core, R * 4)];
   for (const [n, off, r0, y0, r1, y1, W] of rings) for (let i = 0; i < n; i++) {
     const a = (i + off) / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
     for (const top of [1, 0]) {
-      const pos = [], idx = [], R = 5;
-      for (let q = 0; q <= R; q++) for (let v = -2; v <= 2; v++) {
-        const t = q / R, u = v / 2, w = W * (q === R ? 0 : Math.pow(Math.sin(Math.PI * (0.22 + 0.78 * t)), 0.7)), r = r0 + (r1 - r0) * Math.sin(t * 1.45) / Math.sin(1.45);
+      const pos = [], idx = [], C = H * 2 + 1;
+      for (let q = 0; q <= R; q++) for (let v = -H; v <= H; v++) {
+        const t = q / R, u = v / H, w = W * (q === R ? 0 : Math.pow(Math.sin(Math.PI * (0.22 + 0.78 * t)), 0.7)), r = r0 + (r1 - r0) * Math.sin(t * 1.45) / Math.sin(1.45);
         const y = y0 + (y1 - y0) * Math.pow(t, 1.7) + w * 0.28 * u * u + (top ? 0.12 * W * (1 - u * u) * (1 - t * t) : 0);
         pos.push(ca * r - sa * w * u, y, sa * r + ca * w * u);
       }
-      for (let q = 0; q < R; q++) for (let v = 0; v < 4; v++) { const k = q * 5 + v; idx.push(...(top ? [k, k + 1, k + 5, k + 1, k + 6, k + 5] : [k, k + 5, k + 1, k + 1, k + 5, k + 6])); }
+      for (let q = 0; q < R; q++) for (let v = 0; v < H * 2; v++) { const k = q * C + v; idx.push(...(top ? [k, k + 1, k + C, k + 1, k + C + 1, k + C] : [k, k + C, k + 1, k + 1, k + C, k + C + 1])); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
       g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.flatMap((_, j) => j % 3 ? [] : [pos[j] * 0.5, pos[j + 2] * 0.5]), 2));
       parts.push(g);
@@ -597,7 +609,7 @@ export function createGarden(canvas, opts = {}) {
     plinth: new THREE.MeshStandardMaterial({ map: T.plinth, roughness: 0.85 }),
     floor: new THREE.MeshStandardMaterial({ map: T.floor, roughness: 0.3 }),
     inlay: new THREE.MeshStandardMaterial({ map: T.inlay, roughness: 0.35 }),
-    lamp: new THREE.MeshStandardMaterial({ userData: { nightGlow: 1.5 }, color: '#d4a640', metalness: 0.7, roughness: 0.35, emissive: '#ff9f40', emissiveIntensity: 0.12 }),
+    lamp: new THREE.MeshStandardMaterial({ userData: { nightGlow: 2.2 }, map: T.lampMap, emissiveMap: T.lampGlow, metalness: 0.45, roughness: 0.4, emissive: '#ffb45a', emissiveIntensity: 1.1 }),
     frieze: new THREE.MeshStandardMaterial({ map: T.frieze, roughness: 0.6 }),
     ceiling: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.3 }, map: T.ceiling, emissiveMap: T.ceiling, emissive: '#ffe6c4', emissiveIntensity: 0.42, roughness: 0.9 }),
     jali: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.75 }, map: T.jaliMap, emissiveMap: T.jaliMap, emissive: '#ffe2a8', emissiveIntensity: 0.55, roughness: 0.6 }),
@@ -731,7 +743,7 @@ export function createGarden(canvas, opts = {}) {
   B.add('marble', lotusGeo([[12, 0, 0.6, -0.14, 1.7, 0.2, 0.36], [12, 0.5, 0.5, 0, 1.22, 0.52, 0.29], [8, 0, 0.3, 0.2, 0.68, 0.74, 0.24]],
     [[1, -0.7], [1, -0.14], [0.6, 0.02], [0.36, 0.3], [0.3, 0.5], [0.34, 0.75], [0.001, 0.75]]));
   // and a small lotus bud under every jet in the pool and the channels
-  const bud = (x, z) => B.add('marble', lotusGeo([[6, 0, 0.05, -0.12, 0.24, 0.05, 0.1]], [[0.1, -0.5], [0.1, -0.1], [0.05, 0.04], [0.001, 0.04]]), M4().makeTranslation(x, 0, z));
+  const bud = (x, z) => B.add('marble', lotusGeo([[6, 0, 0.05, -0.12, 0.24, 0.05, 0.1]], [[0.1, -0.5], [0.1, -0.1], [0.05, 0.04], [0.001, 0.04]], 2, 1), M4().makeTranslation(x, 0, z));
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) bud(sx * 4.2, sz * 4.2);
   for (let q = 14; q < 56; q += 8) { bud(0, q); bud(q, 0); bud(-q, 0); if (q < 52) bud(0, -q); }
   // quadrant pools (octagonal)
@@ -837,7 +849,14 @@ export function createGarden(canvas, opts = {}) {
   B.add('marble', boxFrom(-0.7, 0.7, ty + 1.35, ty + 1.6, tz - 1.9, tz + 1.9, 2));
   B.add('marble', new THREE.CylinderGeometry(0.42, 0.42, 3.6, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(0, ty + 1.6, tz));
   B.add('gold', new THREE.CylinderGeometry(0.025, 0.025, 4.2, 4).translate(0, ty + bodyH - 0.3 - 2.1, tz));
-  B.add('lamp', lathe([[0.001, 0], [0.35, 0.15], [0.55, 0.5], [0.4, 0.8], [0.15, 0.95], [0.001, 1.0]], 12).translate(0, ty + bodyH - 0.3 - 5.2, tz));
+  {
+    const ly = ty + bodyH - 0.3 - 5.95, G = (prof, seg = 20) => B.add('gold', lathe(prof, seg).translate(0, ly, tz));
+    // pierced bowl and shade, held by plain brass bands, with a drop below and a crown above
+    B.add('lamp', lathe([[0.2, 0.3], [0.52, 0.42], [0.74, 0.66], [0.78, 0.88], [0.66, 1.1], [0.44, 1.24]], 24).translate(0, ly, tz));
+    G([[0.001, 0], [0.05, 0.05], [0.09, 0.12], [0.04, 0.18], [0.1, 0.24], [0.24, 0.3], [0.22, 0.34], [0.001, 0.34]], 12);
+    G([[0.76, 0.84], [0.82, 0.86], [0.82, 0.92], [0.75, 0.94]]);
+    G([[0.42, 1.22], [0.5, 1.24], [0.5, 1.3], [0.36, 1.34], [0.2, 1.44], [0.1, 1.58], [0.12, 1.66], [0.04, 1.76], [0.001, 1.78]], 16);
+  }
   // roof, drum, dome, finial
   B.add('sand', boxFrom(-half - 1, half + 1, ty + bodyH, ty + bodyH + 0.5, tz - half - 1, tz + half + 1));
   const dy = ty + bodyH + 0.5;
@@ -1606,7 +1625,8 @@ export function createGarden(canvas, opts = {}) {
   glowMesh.renderOrder = 2; lamps.renderOrder = 3; lamps.visible = glowMesh.visible = false; scene.add(glowMesh, lamps);
 
   // everything that changes between day and moonlight, blended by one number (0 = day, 1 = night)
-  let night = 0, nightTo = 0;
+  let night = 0, nightTo = 0, hall = 0; // hall: 0 outside, 1 standing in the tomb
+  const LAMPLIT = new THREE.Color('#ffd2a0'), LAMPFLOOR = new THREE.Color('#94623c');
   const glowing = new Set(), DAY = { fog: horizon.clone(), sun: sun.color.clone(), sunI: sun.intensity, sky: hemi.color.clone(), gnd: hemi.groundColor.clone(), hemi: hemi.intensity, env: scene.environmentIntensity, far: farHills.color.clone() };
   const NIGHT = { fog: new THREE.Color().setRGB(0.045, 0.062, 0.125), sun: new THREE.Color('#a4bcff'), sunI: 2.3, sky: new THREE.Color('#6f8fdc'), gnd: new THREE.Color('#263052'), hemi: 0.95, env: 0.045, far: new THREE.Color().setRGB(0.03, 0.042, 0.09) };
   scene.traverse((o) => { const m = o.material; if (m?.emissive && (m.emissive.r + m.emissive.g + m.emissive.b > 0)) { m.userData.day = m.emissiveIntensity; glowing.add(m); } });
@@ -1614,10 +1634,11 @@ export function createGarden(canvas, opts = {}) {
     const n = THREE.MathUtils.smoothstep(night, 0, 1), L = THREE.MathUtils.lerp;
     horizon.lerpColors(DAY.fog, NIGHT.fog, n); sun.color.lerpColors(DAY.sun, NIGHT.sun, n); sun.intensity = L(DAY.sunI, NIGHT.sunI, n);
     hemi.color.lerpColors(DAY.sky, NIGHT.sky, n); hemi.groundColor.lerpColors(DAY.gnd, NIGHT.gnd, n); hemi.intensity = L(DAY.hemi, NIGHT.hemi, n);
+    if (hall > 0) { hemi.color.lerp(LAMPLIT, hall * n); hemi.groundColor.lerp(LAMPFLOOR, hall * n); hemi.intensity = L(hemi.intensity, 1.15, hall * n); } // inside the tomb the lamp, not the moon, lights the room
     scene.environmentIntensity = L(DAY.env, NIGHT.env, n); farHills.color.lerpColors(DAY.far, NIGHT.far, n); scene.fog.color.copy(horizon);
     for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? m.userData.day * 0.32, n);
     for (const m of [skyMat, water, fmat, lampMat]) m.uniforms.uNight.value = n;
-    sun.shadow.intensity = L(0.88, 0.62, n); // moonlight filters softly under the trees
+    sun.shadow.intensity = L(L(0.88, 0.62, n), 1, hall * n); // moonlight filters softly under the trees
     glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02;
     // day creatures go to roost
     bfMesh.visible = n < 0.5; for (const b of [...birds, ...parrots]) b.g.visible = n < 0.5;
@@ -1779,6 +1800,8 @@ export function createGarden(canvas, opts = {}) {
   const setDetail = (n) => { detail = n; seen.x = 1e9; };
   function update(dt, t) {
     dressNear(); showBeds();
+    const c = camera.position, inHall = Math.abs(c.x) < TOMB.half + 0.6 && Math.abs(c.z - TOMB.z) < TOMB.half + 0.6 && c.y > TERRACE.h && c.y < TERRACE.h + 13 ? 1 : 0;
+    if (hall !== inHall) { hall = inHall > hall ? Math.min(1, hall + dt / 0.9) : Math.max(0, hall - dt / 0.9); if (night > 0) applyNight(); }
     if (night !== nightTo) { night = nightTo > night ? Math.min(1, night + dt / 2.6) : Math.max(0, night - dt / 2.6); applyNight(); }
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
