@@ -361,3 +361,6 @@ body.walking .youhere { display: flex; }
   .card .cardlocal { font-size: 15px; }
   .card #cardGo { min-height: 44px; }
 }
+
+/* a plant is being shown: no name tags across it */
+body.presenting .tag { opacity: 0 !important; pointer-events: none !important; }

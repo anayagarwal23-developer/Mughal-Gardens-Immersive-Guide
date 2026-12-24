@@ -71,7 +71,7 @@ canvas.addEventListener('pointerdown', (e) => {
 function turnView(dx, dy) {
   const k = 0.0042 * (isPhone ? 1.25 : 1) * (camera.fov / 64);
   if (mode === 'overview') { orbit.yaw -= dx * k; orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + dy * k, 0.12, 1.45); }
-  else if (mode === 'walk') { walk.yaw += dx * k * 0.9; walk.pitch = THREE.MathUtils.clamp(walk.pitch + dy * k * 0.9, -1.0, 0.9); walk.autoTurn = false; }
+  else if (mode === 'walk') { walk.yaw += dx * k * 0.9; walk.pitch = THREE.MathUtils.clamp(walk.pitch + dy * k * 0.9, -1.0, 0.9); walk.autoTurn = false; present = null; }
   else if (mode === 'tour' && tourView && !fly) { tourView.yaw = THREE.MathUtils.clamp(tourView.yaw + dx * k * 0.9, -1.3, 1.3); tourView.pitch = THREE.MathUtils.clamp(tourView.pitch + dy * k * 0.9, -0.5, 0.5); }
 }
 canvas.addEventListener('pointermove', (e) => {
@@ -82,7 +82,7 @@ canvas.addEventListener('pointermove', (e) => {
     const [a, b] = [...pointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
     if (pinch0) {
       if (mode === 'overview') orbit.dist = THREE.MathUtils.clamp(orbit.dist * pinch0 / d, 45, 300);
-      else if (mode === 'walk') { walk.fov = THREE.MathUtils.clamp(walk.fov * pinch0 / d, 30, 75); }
+      else if (mode === 'walk') { walk.fov = THREE.MathUtils.clamp(walk.fov * pinch0 / d, 30, 75); present = null; presentZoom = false; }
     }
     pinch0 = d; return;
   }
@@ -104,7 +104,7 @@ canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault(); lastInput = performance.now();
   if (mode === 'overview') orbit.dist = THREE.MathUtils.clamp(orbit.dist * Math.exp(e.deltaY * 0.001), 45, 300);
-  else if (mode === 'walk') walk.fov = THREE.MathUtils.clamp(walk.fov * Math.exp(e.deltaY * 0.001), 30, 75);
+  else if (mode === 'walk') { walk.fov = THREE.MathUtils.clamp(walk.fov * Math.exp(e.deltaY * 0.001), 30, 75); present = null; presentZoom = false; }
 }, { passive: false });
 
 // keyboard, for computers: arrows or WASD to walk and turn
@@ -287,6 +287,7 @@ const card = $('#card');
 let cardTimer = 0;
 // info: from describe(); opts.point: where it was tapped (to walk there)
 function openCard(info, opts = {}) {
+  if (!opts.arrived) endPresent();
   closeAll(true);
   $('#cardKind').textContent = info.kind || 'In the garden';
   $('#cardTitle').textContent = info.name;
@@ -300,18 +301,18 @@ function openCard(info, opts = {}) {
     go.hidden = true; // already standing in front of it
   } else if (opts.point) {
     go.querySelector('span').textContent = mode === 'overview' ? 'Go and see it' : 'Walk closer';
-    go.onclick = () => { closeCard(); const s = standFor(opts.id, opts.point); goTo(s.x, s.z, opts.point); };
+    go.onclick = () => { closeCard(); if (info.plant) { const pt = G.findPlant(opts.id, opts.point.x, opts.point.z); if (pt && Math.hypot(pt.x - opts.point.x, pt.z - opts.point.z) < 14) { seePlant(opts.id, opts.point); return; } } const s = standFor(opts.id, opts.point); goTo(s.x, s.z, opts.point); };
   } else if (info.place) {
     go.querySelector('span').textContent = 'Go there';
     go.onclick = () => goToPlace(info.place);
   } else go.hidden = true; // nowhere to take you: no button
   card.classList.add('open'); Sound.click();
-  liftFor(opts.point);
+  if (present && opts.arrived) cardLift = { off: 0, side: panelsAtSide() }; else liftFor(opts.point);
   hideHint(); // the card has the reader's attention; don't stack the hint over it
   clearTimeout(cardTimer); cardTimer = setTimeout(closeCard, 30000);
 }
 function closeCard() {
-  const wasOpen = card.classList.contains('open'); card.classList.remove('open');
+  const wasOpen = card.classList.contains('open'); card.classList.remove('open'); endPresent();
   if (wasOpen && mode === 'walk' && !walkLearned) showHint(WALK_HINT);
 }
 $('#cardClose').onclick = closeCard;
@@ -358,18 +359,40 @@ function showPlanInfo(pl) {
 $('#floraGrid').innerHTML = FLORA.map(f => `<article class="flora"><div class="pic">${floraSVG(f.id)}</div><div><h3>${f.name}</h3><p class="local">${f.local}</p><p>${f.text}</p><button class="seeit" data-plant="${f.id}"><svg aria-hidden="true"><use href="#i-walk"/></svg>See it in the garden</button></div></article>`).join('');
 // walk to the nearest real one, then show its card there
 for (const b of document.querySelectorAll('#floraGrid .seeit')) b.onclick = () => seePlant(b.dataset.plant);
-function seePlant(id) {
+function seePlant(id, near) {
   if (mode === 'tour') endTour(true);
   // walking: the nearest one to you; from above: the nearest to the middle of the view
-  const from = mode === 'walk' ? [walk.x, walk.z] : [orbit.target.x, orbit.target.z];
+  const from = near ? [near.x, near.z] : mode === 'walk' ? [walk.x, walk.z] : [orbit.target.x, orbit.target.z];
   const pt = G.findPlant(id, from[0], from[1]);
   if (!pt) return;
   closeAll();
-  const flower = pt.y < 1;
+  const flower = pt.span.r < 1;
   goTo(pt.stand[0], pt.stand[1], pt, () => {
-    picked.position.set(pt.x, (flower ? pt.y : heightAt(pt.x, pt.z)) + 0.08, pt.z); picked.material.opacity = 1; picked.userData.t = 0; picked.scale.setScalar(flower ? 0.6 : 1.2);
+    picked.position.set(pt.x, (flower ? pt.y : heightAt(pt.x, pt.z)) + 0.08, pt.z); picked.material.opacity = 1; picked.userData.t = 0; picked.scale.setScalar(flower ? 0.4 : 1.2);
+    present = pt; walk.facing = null;
     openCard(describe(id), { point: pt, id, arrived: true });
   });
+}
+// Show a plant properly: turn and zoom so that all of it sits in the part of the screen its card leaves free.
+// A drag or a step hands the view back; closing the card eases the zoom out again.
+let present = null, presentZoom = false;
+function endPresent() { present = null; if (presentZoom) { presentZoom = false; walk.fov = baseFov; } }
+function framePlant(dt) {
+  const w = innerWidth, h = innerHeight, m = 14, top = $("header.top").getBoundingClientRect().bottom;
+  let x0 = m, x1 = w - m, y0 = top, y1 = $('.tabbar').offsetTop - m;
+  if (!panelsAtSide()) y1 = card.offsetTop - m;
+  else if (card.offsetLeft > w / 2) x1 = card.offsetLeft - m;
+  else x0 = card.offsetLeft + card.offsetWidth + m;
+  const { low, high, r } = present.span, dx = present.x - walk.x, dz = present.z - walk.z, d = Math.hypot(dx, dz);
+  const a0 = Math.atan2(low - walk.y, d), a1 = Math.atan2(high - walk.y, d - Math.min(r * 0.5, d * 0.3)), // the crown's near side stands taller
+    mid = (a0 + a1) / 2;
+  const f = Math.min((y1 - y0) * 0.92 / (2 * Math.tan((a1 - a0) / 2)), (x1 - x0) * 0.92 * d / (2 * r)); // pixels per unit at 1 m
+  const fov = THREE.MathUtils.clamp(2 * Math.atan(h / 2 / f) * 180 / Math.PI, 32, 82), px = h / 2 / Math.tan(fov * Math.PI / 360);
+  const pitch = mid - Math.atan((h / 2 - (y0 + y1) / 2) / px), yaw = Math.atan2(-dx, -dz) + Math.atan(((x0 + x1) / 2 - w / 2) / px);
+  const k = calm.matches ? 1 : 1 - Math.exp(-dt * 3);
+  turnToward(yaw, k); walk.pitch += (THREE.MathUtils.clamp(pitch, -1, 0.9) - walk.pitch) * k;
+  walk.fov += (fov - walk.fov) * k; presentZoom = true;
+  camera.fov = walk.fov; camera.updateProjectionMatrix();
 }
 
 $('#btnPlan').onclick = () => openSheet('#plan');
@@ -872,6 +895,7 @@ function loop(now) {
         stepAcc += s; if (stepAcc > 1.4) { stepAcc = 0; Sound.step(); }
       }
     }
+    if (present && card.classList.contains('open')) { if (walk.tx !== null || keys.size) present = null; else framePlant(dt); }
     // after arriving, turn to look at what was tapped
     if (walk.facing && walk.tx === null) {
       const f = walk.facing, ddx = f.x - walk.x, ddz = f.z - walk.z;
@@ -919,6 +943,7 @@ function loop(now) {
   if (Math.abs(camera.near - wantNear) > 0.1) { camera.near = wantNear; camera.updateProjectionMatrix(); }
   clockT = t; G.update(dt, t);
   renderer.render(scene, camera);
+  document.body.classList.toggle('presenting', !!present);
   updateTags();
 
   // keep things smooth: look at the frame rate every 2.5 s, lighten the picture a step if it is slow,
@@ -929,7 +954,7 @@ function loop(now) {
   if (fpsT > 2.5) {
     const next = tuneQuality(quality, frames / fpsT, t);
     if (next.detail !== quality.detail) G.setDetail(next.detail);
-    if (Math.abs(next.pr - quality.pr) > 0.001) { renderer.setPixelRatio(next.pr); resize(); }
+    if (Math.abs(next.pr - quality.pr) > 0.001) { renderer.setPixelRatio(next.pr); resize(); renderer.render(scene, camera); } // resizing wipes the picture: draw it again at once, or the screen blinks
     quality = next;
     frames = 0; fpsT = 0;
   }
@@ -941,7 +966,7 @@ requestAnimationFrame((n) => { last = n; loop(n); });
 setTimeout(() => { $('#loading').classList.add('hidden'); }, 150);
 
 // help with debugging from the console
-window.__garden = { tour, get tourView() { return tourView; }, Narrator, finishFly: () => { if (fly) fly.t = 1; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, PLACES };
+window.__garden = { get present() { return present; }, tour, get tourView() { return tourView; }, Narrator, finishFly: () => { if (fly) fly.t = 1; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, PLACES };
 
 // keep working offline if the network drops during a visit (see sw.js)
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

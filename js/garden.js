@@ -1423,34 +1423,49 @@ export function createGarden(canvas, opts = {}) {
     return best;
   }
   // the specimen of a plant nearest to a point, for "See it in the garden" (null if there is none)
+  // a tree of this kind near (x, z), with a place on the paving from which the whole of it can be seen, sunlit, with nothing in the way
+  crownNear.computeBoundingBox(); const crownBox = crownNear.boundingBox;
+  const treeSizes = [...cyp.map(([tx, tz, ts], i) => ({ x: tx, z: tz, id: 'cypress', r: 1.25 * ts, h: 9 * ts * (1 + (i % 3) * 0.06) })),
+    ...crowns.map((t) => { const big = t.kind === 3, b = crownBox; return { x: t.x, z: t.z, id: treeId(t), r: t.s * (big ? 1.25 : 1) * (b.max.x - b.min.x) / 2, h: t.s * ((big ? 0.75 : 0.55) + (big ? 1.1 : 0.95) * b.max.y) }; })];
+  function treeView(id, k, x, z) {
+    const inBed = (px, pz) => !paved(px, pz) && BEDS.some(([x0, x1, z0, z1]) => px > x0 && px < x1 && pz > z0 && pz < z1);
+    const wet = (px, pz) => Math.abs(px) < 2.2 || Math.abs(pz) < 2.2 || (Math.abs(px) < 8.6 && Math.abs(pz) < 8.6) || QF.some(([qx, qz]) => Math.hypot(px - qx, pz - qz) < 3.4);
+    const near = treeSizes.filter((t) => t.id === id).map((t) => ({ t, d: Math.hypot(t.x - x, t.z - z) })).sort((p, q) => p.d - q.d).slice(0, 24);
+    let best = null, top = -Infinity;
+    for (const { t, d: away } of near) for (let a = 0; a < 24; a++) for (const dist of k === 3 ? [14, 17, 20] : k < 0 ? [10, 12, 14, 17] : [7, 8.5, 10, 12, 14]) {
+      const dx = Math.cos(a / 24 * 6.2832), dz = Math.sin(a / 24 * 6.2832);
+      const px = t.x + dx * dist, pz = t.z + dz * dist;
+      if (px < WALL_IN.x0 + 1.5 || px > WALL_IN.x1 - 1.5 || pz < WALL_IN.z0 + 1.5 || pz > WALL_IN.z1 - 2 || heightAt(px, pz) > 1.5 || inBed(px, pz) || wet(px, pz)) continue;
+      let hidden = 0, blocked = false;
+      for (const o of treeSizes) if (o !== t) {
+        const ox = o.x - px, oz = o.z - pz, along = -(ox * dx + oz * dz), side = Math.abs(ox * dz - oz * dx);
+        if (Math.hypot(ox, oz) < o.r + 0.6) { blocked = true; break; }
+        if (along > 0 && along < dist - t.r * 0.4) hidden += Math.max(0, o.r + t.r * 0.8 * along / dist - side) / o.r; // how much it leans into the view
+      }
+      if (blocked) continue;
+      const score = -hidden * 6 + (dx * sunDir.x + dz * sunDir.z) * 2.2 - away * 0.09 - Math.abs(dist - (k === 3 ? 17 : k < 0 ? 13 : t.h * 2.3)) * 0.4;
+      if (score > top) { top = score; const y = heightAt(t.x, t.z); best = new THREE.Vector3(t.x, y + t.h * 0.5, t.z); best.stand = [px, pz]; best.span = { low: y, high: y + t.h, r: t.r }; best.hidden = hidden; }
+    }
+    return best;
+  }
   function findPlant(id, x, z) {
     let best = null, bd = Infinity;
-    const consider = (px, pz, y, stand) => { const d = (px - x) ** 2 + (pz - z) ** 2; if (d < bd) { bd = d; best = new THREE.Vector3(px, y, pz); best.stand = stand; } };
+    const consider = (px, pz, y, stand, extra = 0) => { const d = Math.hypot(px - x, pz - z) + extra; if (d < bd) { bd = d; best = new THREE.Vector3(px, y, pz); best.stand = stand; } };
     const bedOf = (px, pz) => BEDS.find(([x0, x1, z0, z1]) => px > x0 && px < x1 && pz > z0 && pz < z1);
     // a spot on the path just outside a bed's nearest edge, `out` metres beyond the edge
     const outside = (px, pz, b, out) => {
       const [x0, x1, z0, z1] = b, e = [px - x0, x1 - px, pz - z0, z1 - pz], j = e.indexOf(Math.min(...e)), m = e[j] + out;
       return { edge: e[j], sunny: j === 0 || j === 3, at: j === 0 ? [px - m, pz] : j === 1 ? [px + m, pz] : j === 2 ? [px, pz - m] : [px, pz + m] };
     };
-    if (id === 'cypress') for (const [px, pz] of cyp) {
-      // stand on the walkway beside the channel, a little along, so the whole tree is in view
-      const st = Math.abs(px) < 8 ? [Math.sign(px) * 2.8, pz - Math.sign(pz) * 3.5] : pz < -50 ? [px + 3.5, -52] : [px - Math.sign(px) * 3.5, Math.sign(pz) * 2.8];
-      consider(px, pz, heightAt(px, pz) + 4, st);
-    }
     const k = ['orange', 'mango', 'pomegranate', 'chinar'].indexOf(id);
-    if (k === 3) for (const t of fruitTrees) if (t.kind === 3 && t.x > 0) consider(t.x, t.z, heightAt(t.x, t.z) + 6, [t.x - 13, Math.min(t.z + 5, 58.5)]); // from the sunny side
-    // fruit trees: only those in a bed's outer row, seen from the path on the sunny (west or south) side
-    if (k >= 0 && k < 3) for (const t of fruitTrees) if (t.kind === k) {
-      const b = bedOf(t.x, t.z); if (!b) continue;
-      const o = outside(t.x, t.z, b, 2.4);
-      if (o.sunny && o.edge < 7.5) consider(t.x, t.z, heightAt(t.x, t.z) + t.s * 0.8, o.at);
-    }
+    if (k >= 0 || id === 'cypress') return treeView(id, k, x, z);
     // flowers: only ones in the outer rows of a bed, so you can stand on the path right beside them
-    if (k < 0 && id !== 'cypress') for (const f of flowers) if ((SPECIES[f.c] || 'rose') === id) {
+    for (const f of flowers) if ((SPECIES[f.c] || 'rose') === id) {
       const b = bedOf(f.x, f.z); if (!b) continue;
       const o = outside(f.x, f.z, b, 1.1);
-      if (o.edge < 1.4) consider(f.x, f.z, 0.1, o.at);
+      if (o.edge < 1.4) consider(f.x, f.z, 0.1, o.at, o.sunny ? 0 : 15);
     }
+    if (best) best.span = { low: -0.35, high: 0.35, r: 0.55 };
     return best;
   }
   // say what a tap landed on: returns an id from content.js, or 'path' / 'ground' for places to walk
