@@ -317,6 +317,36 @@ function archedPanel(w, h, depth, aw, ah, ay = 0) {
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / TILE, uv.getY(i) / TILE);
   return g;
 }
+const leafShape = (g, x, y, a, len, wid, shade, mask) => {
+  g.save(); g.translate(x, y); g.rotate(a);
+  const v = Math.round(255 * shade);
+  g.fillStyle = mask ? '#fff' : `rgb(${v},${v},${Math.round(v * 0.9)})`;
+  g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(len * 0.4, -wid, len, 0); g.quadraticCurveTo(len * 0.4, wid, 0, 0); g.fill();
+  if (!mask) { g.strokeStyle = 'rgba(255,255,220,.35)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, 0); g.lineTo(len * 0.9, 0); g.stroke(); }
+  g.restore();
+};
+// a tile packed with overlapping leaves, dark in the gaps: the surface of crowns and bushes under their real leaves
+function foliageTile(needles) {
+  return canvasTex(512, (g, s) => {
+    const q = rng(needles ? 32 : 31), N = needles ? 1500 : 900;
+    g.fillStyle = 'rgb(112,118,104)'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < N; i++) {
+      const x = q() * s, y = q() * s, a = needles ? -Math.PI / 2 + (q() - 0.5) * 0.9 : q() * 6.283, len = s * (needles ? 0.07 + q() * 0.05 : 0.09 + q() * 0.05), k = i / N, sh = 0.6 + k * 0.3 + q() * 0.1;
+      for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) if (x + ox > -len && x + ox < s + len && y + oy > -len && y + oy < s + len) leafShape(g, x + ox, y + oy, a, len, len * (needles ? 0.13 : 0.3), sh, false);
+    }
+  });
+}
+// lay a tile over a lumpy shape without stretching: each triangle takes it from the side it faces most
+function boxUV(g, k) {
+  if (g.index) g = g.toNonIndexed();
+  const p = g.attributes.position, uv = new Float32Array(p.count * 2), A = new THREE.Vector3(), B2 = new THREE.Vector3(), C = new THREE.Vector3();
+  for (let i = 0; i < p.count; i += 3) {
+    A.fromBufferAttribute(p, i); B2.fromBufferAttribute(p, i + 1).sub(A); C.fromBufferAttribute(p, i + 2).sub(A); B2.cross(C);
+    const x = Math.abs(B2.x), y = Math.abs(B2.y), z = Math.abs(B2.z);
+    for (let j = i; j < i + 3; j++) uv.set(x > y && x > z ? [p.getZ(j) * k, p.getY(j) * k] : y > z ? [p.getX(j) * k, p.getZ(j) * k] : [p.getX(j) * k, p.getY(j) * k], j * 2);
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
+}
 function lathe(profile, seg = 32) {
   return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg);
 }
@@ -920,14 +950,17 @@ export function createGarden(canvas, opts = {}) {
     }
   });
   const trunkMat = new THREE.MeshLambertMaterial({ color: '#8a6a50', map: barkTex, emissive: '#1a110a' });
-  const cypressMat = swayMaterial({ color: '#34522a' }, 0.012, true);
-  const leafMat = swayMaterial({ vertexColors: true }, 0.02, true);
+  const leafTile = foliageTile(false), needleTile = foliageTile(true); leafTile.anisotropy = needleTile.anisotropy = T.floor.anisotropy;
+  // (the tiles are darker than white on average, so the colours are raised to match)
+  const cypressMat = swayMaterial({ color: new THREE.Color('#34522a').multiplyScalar(1.55), map: needleTile, emissiveMap: needleTile }, 0.012, true);
+  const leafMat = swayMaterial({ vertexColors: true, color: new THREE.Color(1.55, 1.55, 1.55), map: leafTile, emissiveMap: leafTile }, 0.02, true);
   // light coming through and bouncing under the leaves, so the shaded side of a crown is deep green, not black
-  leafMat.emissive.set('#203611'); cypressMat.emissive.set('#16260b');
+  leafMat.emissive.set('#203611').multiplyScalar(1.5); cypressMat.emissive.set('#16260b').multiplyScalar(1.5);
   const fruitMat = new THREE.MeshLambertMaterial();
 
   const cypGeo = (() => {
-    const g = lathe([[0.001, 0.9], [0.75, 1.3], [1.15, 2.6], [1.2, 4.0], [1.0, 5.6], [0.65, 7.2], [0.25, 8.4], [0.001, 9.0]], 9);
+    const g = lathe([[0.001, 0.9], [0.75, 1.3], [1.15, 2.6], [1.2, 4.0], [1.0, 5.6], [0.65, 7.2], [0.25, 8.4], [0.001, 9.0]], 9), uv = g.attributes.uv, p = g.attributes.position;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, p.getY(i) / 1.9);
     return g;
   })();
   // a trunk that flares into roots at the ground and forks into branches under the leaves
@@ -964,7 +997,7 @@ export function createGarden(canvas, opts = {}) {
       c.set([b, b, b * 0.95], i * 3);
     }
     g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    return g.translate(0, 1, 0);
+    return boxUV(g.translate(0, 1, 0), 1.35);
   };
   // the garden's own trees also get leaves on top (below), which hide how simple this shape is
   const crownNear = makeCrown(1), crownFar = crownNear;
@@ -1021,18 +1054,16 @@ export function createGarden(canvas, opts = {}) {
     const map = tex(false), alphaMap = tex(true); alphaMap.colorSpace = THREE.NoColorSpace; map.anisotropy = alphaMap.anisotropy = T.floor.anisotropy;
     return { map, alphaMap, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true };
   };
-  const leafShape = (g, x, y, a, len, wid, shade, mask) => {
-    g.save(); g.translate(x, y); g.rotate(a);
-    const v = Math.round(255 * shade);
-    g.fillStyle = mask ? '#fff' : `rgb(${v},${v},${Math.round(v * 0.9)})`;
-    g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(len * 0.4, -wid, len, 0); g.quadraticCurveTo(len * 0.4, wid, 0, 0); g.fill();
-    if (!mask) { g.strokeStyle = 'rgba(255,255,220,.35)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, 0); g.lineTo(len * 0.9, 0); g.stroke(); }
-    g.restore();
-  };
+  // a sprig: three twigs fanning out from one side, with leaves set along them in pairs
   const broadSpray = spray((g, S, mask, q) => {
-    for (let i = 0; i < 46; i++) {
-      const a = q() * Math.PI * 2, d = Math.sqrt(q()) * S * 0.3 * (1 - i / 90);
-      leafShape(g, S / 2 + Math.cos(a) * d, S / 2 + Math.sin(a) * d, a + (q() - 0.5) * 1.5, S * (0.15 + q() * 0.05), S * 0.045, 0.76 + (i / 46) * 0.16 + q() * 0.08, mask);
+    for (const [lean, reach, n] of [[-0.62, 0.6, 7], [0.58, 0.62, 7], [0, 0.72, 9]]) {
+      const bend = (q() - 0.5) * 0.5, at = (u) => { const a = -Math.PI / 2 + lean + bend * u; return [S * 0.5 + Math.cos(a) * u * reach * S, S * 0.9 + Math.sin(a) * u * reach * S, a]; };
+      g.strokeStyle = mask ? '#fff' : '#8a7a5c'; g.lineWidth = 4; g.beginPath(); g.moveTo(S * 0.5, S * 0.9); for (let u = 0.1; u <= 1; u += 0.1) { const [x, y] = at(u); g.lineTo(x, y); } g.stroke();
+      for (let i = 0; i < n; i++) for (const sd of [-1, 1]) {
+        const u = 0.2 + 0.78 * (i + (sd > 0 ? 0.4 : 0)) / n, [x, y, a] = at(u);
+        leafShape(g, x, y, a + sd * (0.95 - u * 0.35 + (q() - 0.5) * 0.4), S * (0.19 - u * 0.04 + q() * 0.03), S * 0.052, 0.74 + u * 0.16 + q() * 0.1, mask);
+      }
+      const [x, y, a] = at(1); leafShape(g, x, y, a, S * 0.17, S * 0.05, 0.97, mask);
     }
   });
   const needleSpray = spray((g, S, mask, q) => {
@@ -1291,9 +1322,9 @@ export function createGarden(canvas, opts = {}) {
     const g = new THREE.BufferGeometry(); for (const [k, v] of [['position', pos], ['normal', n], ['color', c]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, 3)); return g;
   })();
   splitByBed(im(cupGeo, flowerMat, flowers.length, (i, d, m) => { d.matrix.copy(flowerMats[i]); m.setColorAt(i, col.set(flowers[i].c)); }, false), { from: FULL });
-  const bushGeo = new THREE.IcosahedronGeometry(0.4, 1).scale(1, 0.72, 1).translate(0, 0.14, 0);
-  const bushMat = swayMaterial({ color: '#46702b' }, 0.03, true), bushCardMat = swayMaterial({ ...broadSpray, color: '#5a8a36' }, 0.03, true, true);
-  bushMat.emissive.set('#14220a'); bushCardMat.emissive.set('#22380f'); bushCardMat.emissiveMap = bushCardMat.map;
+  const bushGeo = boxUV(new THREE.IcosahedronGeometry(0.4, 1).scale(1, 0.72, 1).translate(0, 0.14, 0), 2.2);
+  const bushMat = swayMaterial({ color: new THREE.Color('#46702b').multiplyScalar(1.55), map: leafTile, emissiveMap: leafTile }, 0.03, true), bushCardMat = swayMaterial({ ...broadSpray, color: '#5a8a36' }, 0.03, true, true);
+  bushMat.emissive.set('#14220a').multiplyScalar(1.5); bushCardMat.emissive.set('#22380f'); bushCardMat.emissiveMap = bushCardMat.map;
   const bushLeafGeo = (() => {
     const q = rng(23), cards = [], N = lowPower ? 16 : 26;
     for (let i = 0; i < N; i++) {
@@ -1305,7 +1336,7 @@ export function createGarden(canvas, opts = {}) {
   })();
   const bushMesh = im(bushGeo, bushMat, bushes.length, (i, d) => { const [x, z] = bushes[i]; d.position.set(x, -0.35, z); d.scale.setScalar(0.8 + r() * 0.5); d.rotation.y = r() * 6; d.updateMatrix(); }, false);
   dress(bushMesh, bushLeafGeo, bushCardMat, 0.14, lowPower ? 12 : 18);
-  splitByBed(bushMesh, { to: FULL * 1.5 }, { geo: new THREE.IcosahedronGeometry(0.42, 0).scale(1, 0.72, 1).translate(0, 0.14, 0), from: FULL * 1.5 });
+  splitByBed(bushMesh, { to: FULL * 1.5 }, { geo: boxUV(new THREE.IcosahedronGeometry(0.42, 0).scale(1, 0.72, 1).translate(0, 0.14, 0), 2.2), from: FULL * 1.5 });
 
   // ---- grass tufts in the beds ----
   const tuftGeo = (() => {
