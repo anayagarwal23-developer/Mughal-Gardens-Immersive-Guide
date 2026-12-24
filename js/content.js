@@ -24,12 +24,12 @@ export const TOUR = [
   {
     title: 'Running water',
     text: 'Water is the heart of the garden. It was brought from a river or a deep well, often lifted by oxen turning a wheel, and then it flowed gently by gravity through these narrow stone channels. The sound and movement of water cooled the air in the hot Indian summer.',
-    pos: [2.6, 1.5, 32], look: [0, -0.1, 10],
+    pos: [2.6, 1.6, 32], look: [0, 2.2, -30],
   },
   {
     title: 'The central pool',
     text: 'Where the two channels meet is a square pool with fountains. The Mughals called a pool like this a hauz. It is the centre of the whole design. Sitting beside it, you could see the garden reflected in still water and hear the fountains splashing all around you.',
-    pos: [3.2, 3.0, 19], look: [0, 0.6, 0],
+    pos: [-3.2, 1.9, 9.6], look: [-0.8, 2.6, -75],
   },
   {
     title: 'The four quadrants',

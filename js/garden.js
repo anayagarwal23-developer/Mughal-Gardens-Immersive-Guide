@@ -998,6 +998,7 @@ export function createGarden(canvas, opts = {}) {
   leafCardMat.emissiveMap = leafCardMat.map; cypCardMat.emissiveMap = cypCardMat.map;
   // Leaves go only on the trees near you and in view, and sink into the crown with distance, so phones aren't
   // drawing leaves too small to see (and none at all from above).
+  let detail = 0; // 0 = everything; each step up drops something costly (see setDetail)
   const dressed = [], NEAR = lowPower ? 34 : 46;
   const dress = (from, geo, mat, mid, near = NEAR) => {
     const n = from.count, m = new THREE.InstancedMesh(geo, mat, n); m.receiveShadow = true; m.frustumCulled = false; m.count = 0;
@@ -1009,7 +1010,8 @@ export function createGarden(canvas, opts = {}) {
     const c = camera.position; camera.getWorldDirection(camDir);
     if (Math.hypot(c.x - seen.x, c.y - seen.y, c.z - seen.z) < 0.4 && Math.abs(Math.atan2(camDir.x, camDir.z) - seen.w) < 0.04) return;
     seen.set(c.x, c.y, c.z, Math.atan2(camDir.x, camDir.z));
-    for (const { from, m, mid, near, far } of dressed) {
+    for (const { from, m, mid, near: near0, far: far0 } of dressed) {
+      const cut = [1, 0.8, 0.6, 0.35][detail], near = near0 * cut, far = far0 * cut;
       let k = 0; const a = from.instanceMatrix.array;
       for (let i = 0; i < from.count; i++) {
         const dx = a[i * 16 + 12] - c.x, dz = a[i * 16 + 14] - c.z, d = Math.hypot(dx, c.y - 4, dz);
@@ -1508,13 +1510,13 @@ export function createGarden(canvas, opts = {}) {
   const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   let mirrorTick = 0;
   function reflect(force) {
-    const on = 1 - THREE.MathUtils.smoothstep(camera.position.y, 16, 26);
+    const on = detail >= 3 ? 0 : 1 - THREE.MathUtils.smoothstep(camera.position.y, 16, 26);
     water.uniforms.uMirrorOn.value = on;
-    if (on <= 0 || (!force && lowPower && (mirrorTick++ & 1))) return;
+    if (on <= 0 || (!force && mirrorTick++ % ((lowPower ? 2 : 1) + detail))) return;
     camera.updateMatrixWorld();
     // the little pools stand higher than the channels: next to one, mirror at its level
     MIRROR_Y = QF.some(([qx, qz]) => Math.hypot(camera.position.x - qx, camera.position.z - qz) < 11) ? 0.25 : -0.12;
-    const h = lowPower ? 384 : 640, w = Math.max(128, Math.round(h * Math.min(1.6, camera.aspect)));
+    const h = Math.round((lowPower ? 384 : 640) * (detail >= 2 ? 0.66 : 1)), w = Math.max(128, Math.round(h * Math.min(1.6, camera.aspect)));
     if (mirrorRT.width !== w || mirrorRT.height !== h) mirrorRT.setSize(w, h);
     // the same camera, turned upside down in the water's surface
     const e = camera.matrixWorld.elements, m = mirrorCam.matrixWorld;
@@ -1536,6 +1538,8 @@ export function createGarden(canvas, opts = {}) {
     renderer.setRenderTarget(mirrorRT); renderer.clear(); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null);
     scene.background = bg;
   }
+  // For phones that can't keep up: 1 = mirror redrawn less often, 2 = smaller mirror and fewer leaves, 3 = no mirror.
+  const setDetail = (n) => { detail = n; seen.x = 1e9; };
   function update(dt, t) {
     dressNear(); showBeds();
     if (night !== nightTo) { night = nightTo > night ? Math.min(1, night + dt / 2.6) : Math.max(0, night - dt / 2.6); applyNight(); }
@@ -1568,5 +1572,5 @@ export function createGarden(canvas, opts = {}) {
   // get the mirror ready while the loading screen is up, so the first landing by the water doesn't stutter
   camera.position.set(0, 1.7, 50); camera.lookAt(0, 5, -75); reflect(true); renderer.setRenderTarget(null);
 
-  return { renderer, scene, camera, update, pickables, identify, findPlant, setNight, sun };
+  return { renderer, scene, camera, update, pickables, identify, findPlant, setNight, setDetail, sun };
 }

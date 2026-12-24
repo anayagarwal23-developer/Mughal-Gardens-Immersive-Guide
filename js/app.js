@@ -781,9 +781,27 @@ function liftFor(point) {
     if (x < right) cardLift.off = Math.min(2 * (right - x), innerWidth * 0.9);
   }
 }
-let last = performance.now(), frames = 0, fpsT = 0, stepAcc = 0, running = true, goodWindows = 0, qualityLast = performance.now();
+let last = performance.now(), frames = 0, fpsT = 0, stepAcc = 0, running = true, qualityLast = performance.now();
 const maxPR = renderer.getPixelRatio();
-let prCeil = maxPR;
+// Order of steps for a slow phone: costly extras first (see setDetail in garden.js), then sharpness, then the mirror itself.
+let quality = { detail: 0, pr: maxPR, ceil: maxPR, slow: 0, good: 0, tried: 0, capped: false };
+function tuneQuality(q, fps, t) {
+  const n = { ...q };
+  if (t < 3) return n;
+  // Low Power Mode holds iPhones at a steady 30: if two steps lighter changed nothing, that's what it is, so give the full picture back
+  const at30 = fps > 28.5 && fps < 31;
+  if (at30 && q.capped) return n;
+  if (at30 && q.tried >= 2) return { ...n, detail: 0, pr: maxPR, ceil: maxPR, slow: 0, good: 0, tried: 0, capped: true };
+  n.slow = fps < 42 ? q.slow + 1 : 0;
+  if (n.slow >= 2 || fps < 26) {
+    n.slow = 0; n.good = 0; n.tried = at30 ? q.tried + 1 : 0;
+    if (q.detail < 2) n.detail++;
+    else if (q.pr > 1.05) { n.ceil = q.pr * 0.97; n.pr = Math.max(0.85, q.pr * 0.82); } // a sharpness that proved too slow is never tried again
+    else if (q.detail < 3) n.detail++;
+    else if (q.pr > 0.86) { n.ceil = q.pr * 0.97; n.pr = Math.max(0.85, q.pr * 0.82); }
+  } else if (fps > 57 && q.pr < q.ceil - 0.05) { if ((n.good = q.good + 1) >= 3) { n.pr = Math.min(q.ceil, q.pr * 1.12); n.good = 0; } }
+  return n;
+}
 const clock0 = performance.now();
 document.addEventListener('visibilitychange', () => {
   running = !document.hidden;
@@ -900,14 +918,16 @@ function loop(now) {
   renderer.render(scene, camera);
   updateTags();
 
-  // keep things smooth: every 2.5 s, lower the resolution a step if frames are slow,
-  // and raise it again (up to the device's best) when there is time to spare
-  frames++; fpsT += (now - qualityLast) / 1000; qualityLast = now;
+  // keep things smooth: look at the frame rate every 2.5 s, lighten the picture a step if it is slow,
+  // and sharpen it again (up to the device's best) when there is time to spare
+  const gap = (now - qualityLast) / 1000; qualityLast = now;
+  if (gap > 0.8) { frames = 0; fpsT = 0; } // back from another app, or one long pause: says nothing about speed
+  else { frames++; fpsT += gap; }
   if (fpsT > 2.5) {
-    const fps = frames / fpsT, pr = renderer.getPixelRatio();
-    // a level that proved too slow is never tried again, so the picture doesn't keep stepping sharp and soft
-    if (t > 3 && fps < 42 && pr > 0.9) { prCeil = pr * 0.97; renderer.setPixelRatio(Math.max(0.85, pr * 0.82)); resize(); goodWindows = 0; }
-    else if (fps > 57 && pr < prCeil - 0.05 && ++goodWindows >= 3) { renderer.setPixelRatio(Math.min(prCeil, pr * 1.12)); resize(); goodWindows = 0; }
+    const next = tuneQuality(quality, frames / fpsT, t);
+    if (next.detail !== quality.detail) G.setDetail(next.detail);
+    if (Math.abs(next.pr - quality.pr) > 0.001) { renderer.setPixelRatio(next.pr); resize(); }
+    quality = next;
     frames = 0; fpsT = 0;
   }
   requestAnimationFrame(loop);
@@ -918,7 +938,7 @@ requestAnimationFrame((n) => { last = n; loop(n); });
 setTimeout(() => { $('#loading').classList.add('hidden'); }, 150);
 
 // help with debugging from the console
-window.__garden = { finishFly: () => { if (fly) fly.t = 1; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get mode() { return mode; }, startTour, goToPlace, PLACES };
+window.__garden = { finishFly: () => { if (fly) fly.t = 1; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, PLACES };
 
 // keep working offline if the network drops during a visit (see sw.js)
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
