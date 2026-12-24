@@ -306,7 +306,6 @@ function openCard(info, opts = {}) {
     go.onclick = () => goToPlace(info.place);
   } else go.hidden = true; // nowhere to take you: no button
   card.classList.add('open'); Sound.click();
-  if (info.plant) foundPlant(info.id);
   liftFor(opts.point);
   hideHint(); // the card has the reader's attention; don't stack the hint over it
   clearTimeout(cardTimer); cardTimer = setTimeout(closeCard, 30000);
@@ -314,10 +313,6 @@ function openCard(info, opts = {}) {
 function closeCard() {
   const wasOpen = card.classList.contains('open'); card.classList.remove('open');
   if (wasOpen && mode === 'walk' && !walkLearned) showHint(WALK_HINT);
-  if (wasOpen && sealDue) setTimeout(() => {
-    if (!sealDue || mode === 'tour' || document.querySelector('.sheet.open, .card.open')) return; // busy: wait for the next card
-    sealDue = false; openSheet('#allFound'); Sound.find();
-  }, 500);
 }
 $('#cardClose').onclick = closeCard;
 
@@ -361,30 +356,6 @@ function showPlanInfo(pl) {
 }
 
 $('#floraGrid').innerHTML = FLORA.map(f => `<article class="flora"><div class="pic">${floraSVG(f.id)}</div><div><h3>${f.name}</h3><p class="local">${f.local}</p><p>${f.text}</p><button class="seeit" data-plant="${f.id}"><svg aria-hidden="true"><use href="#i-walk"/></svg>See it in the garden</button></div></article>`).join('');
-// ---- the plant hunt: tap a plant in the garden and it counts as found ----
-const plantIds = FLORA.map((f) => f.id);
-const found = new Set((() => { try { return JSON.parse(localStorage.getItem('mg-found')) || []; } catch { return []; } })().filter?.((id) => plantIds.includes(id)) || []);
-let sealDue = false;
-// an eight-pointed star with a flower in it; also printed on the postcard
-const SEAL = `<g transform="translate(60 60)"><circle r="54" fill="none" stroke="#d9b25a" stroke-width="2"/><g fill="#d9b25a"><rect x="-36" y="-36" width="72" height="72"/><rect x="-36" y="-36" width="72" height="72" transform="rotate(45)"/></g><circle r="33" fill="#923f21"/><g fill="#fbf0d6">${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<ellipse cx="0" cy="-17" rx="5.6" ry="11" transform="rotate(${i * 45})"/>`).join('')}</g><circle r="5.5" fill="#d9b25a"/></g>`;
-$('#allFound .seal').innerHTML = SEAL;
-function paintHunt() {
-  const n = found.size, all = n === FLORA.length;
-  $('#hunt').innerHTML = `<div class="huntrow" aria-hidden="true">${FLORA.map((f) => `<span class="${found.has(f.id) ? 'on' : ''}">${floraSVG(f.id)}</span>`).join('')}</div><p><b>${n} of ${FLORA.length} found.</b> ${all ? 'You found every plant in the garden.' : 'Tap a flower or tree in the garden to find it.'}</p>`;
-  for (const b of document.querySelectorAll('#floraGrid .seeit')) b.closest('.flora').classList.toggle('found', found.has(b.dataset.plant));
-  const pip = $('#huntPip'); pip.hidden = !n || all; pip.textContent = n;
-  $('#btnFlora').setAttribute('aria-label', n ? `Plants, ${n} of ${FLORA.length} found` : 'Plants');
-}
-paintHunt();
-function foundPlant(id) {
-  if (found.has(id) || !plantIds.includes(id)) return;
-  found.add(id); try { localStorage.setItem('mg-found', JSON.stringify([...found])); } catch { /* private browsing: the hunt just isn't remembered */ }
-  paintHunt(); Sound.find();
-  const pip = $('#huntPip'); pip.classList.remove('pop'); void pip.offsetWidth; pip.classList.add('pop');
-  toast(`Found: ${FLORA.find((f) => f.id === id).name.replace(/ \(.*/, '')}  ·  ${found.size} of ${FLORA.length} plants`, 3000);
-  if (found.size === FLORA.length) sealDue = true; // shown once the card has been read and closed
-}
-$('#sealSnap').onclick = () => { closeAll(); setTimeout(() => $('#snap').click(), 450); };
 // walk to the nearest real one, then show its card there
 for (const b of document.querySelectorAll('#floraGrid .seeit')) b.onclick = () => seePlant(b.dataset.plant);
 function seePlant(id) {
@@ -454,15 +425,6 @@ const Sound = (() => {
       const s = ctx.createBufferSource(); s.buffer = stepBuf; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500 + Math.random() * 200;
       const g = ctx.createGain(); g.gain.value = 0.18; s.connect(f).connect(g).connect(master); s.start();
     },
-    // two soft bell notes
-    find() {
-      if (!ctx || muted) return;
-      for (const [f, d] of [[784, 0], [1175, 0.13]]) {
-        const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + d;
-        o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0002, t + 0.9);
-        o.connect(g).connect(master); o.start(t); o.stop(t + 1);
-      }
-    },
     click() {
       if (!ctx || muted) return;
       const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
@@ -509,10 +471,6 @@ async function takePostcard() {
   g.textAlign = 'center'; g.fillStyle = '#23160f'; g.font = '600 92px Cormorant, Georgia, serif'; g.fillText('A Mughal Garden', W / 2, by + 118);
   g.fillStyle = '#923f21'; g.font = '500 46px Cormorant, Georgia, serif'; g.fillText(place + (night ? ', by moonlight' : ''), W / 2, by + 180);
   g.fillStyle = 'rgba(35,22,15,.55)'; g.font = '500 24px system-ui, sans-serif'; g.fillText(location.host, W / 2, by + 228);
-  if (found.size === FLORA.length) {
-    const im = new Image(); im.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="190" height="190" viewBox="0 0 120 120">${SEAL}</svg>`);
-    await im.decode().then(() => g.drawImage(im, W - m - 190, by + 40, 170, 170)).catch(() => {});
-  }
   return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
 }
 $('#snap').onclick = async () => {
