@@ -1,64 +1,77 @@
 // All the words on the site live here, so they are easy to edit.
 
+// cues: the second at which each sentence starts in audio/tour-NN.mp3 (len = length of the clip). If a text or its recording changes, update them.
 export const TOUR = [
   {
     title: 'Welcome to the garden',
     text: 'You are standing just inside the great gateway of a Mughal garden. Look straight ahead. One long line of water runs all the way to the tomb at the far end, and everything in the garden is arranged around it. The Mughal emperors ruled much of South Asia from the early 1500s to the 1700s, and gardens like this were among their proudest creations.',
+    cues: [0, 4.06, 5.51, 12.6], len: 23.7,
     pos: [0, 2.0, 55], look: [0, 9, -75],
   },
   {
     title: 'A picture of paradise',
     text: 'From above, you can see the plan. Two water channels cross in the middle and divide the garden into four equal parts. This is called a char bagh, which means four gardens. The four channels stand for the four rivers of paradise described in the Quran: rivers of water, milk, wine and honey.',
+    cues: [0, 2.36, 7.24, 11.12], len: 19.2,
     pos: [75, 90, 80], look: [0, 0, -12], phone: { pos: [0, 250, 125], look: [0, 0, -5] },
   },
   {
     title: 'The walls',
     text: 'High walls of red sandstone surround the whole garden. Our word paradise comes from the old Persian word pairidaeza, which simply meant a walled enclosure. Outside lay dust, heat and noise. Inside, behind the walls, was a cool, green and ordered world.',
+    cues: [0, 3.77, 9.76, 12.77], len: 17.5,
     pos: [-40, 2.2, 3.2], look: [-58.4, 4.5, -7],
   },
   {
     title: 'Raised walkways',
     text: 'The paths are built higher than the flower beds. Walking along them, visitors looked down over the flowers, as if over a carpet. In fact, Persian and Mughal carpets were often woven with this very pattern of channels, paths and flower beds, so that a garden could be carried indoors.',
+    cues: [0, 3.02, 8.24], len: 18.0,
     pos: [-50, 2.1, 1.8], look: [0, 0.4, 0],
   },
   {
     title: 'Running water',
     text: 'Water is the heart of the garden. It was brought from a river or a deep well, often lifted by oxen turning a wheel, and then it flowed gently by gravity through these narrow stone channels. The sound and movement of water cooled the air in the hot Indian summer.',
+    cues: [0, 2.58, 12.79], len: 17.4,
     pos: [2.6, 1.6, 32], look: [0, 2.2, -30],
   },
   {
     title: 'The central pool',
     text: 'Where the two channels meet is a square pool with fountains. The Mughals called a pool like this a hauz. It is the centre of the whole design. Sitting beside it, you could see the garden reflected in still water and hear the fountains splashing all around you.',
+    cues: [0, 3.77, 6.5, 8.94], len: 15.9,
     pos: [-3.2, 1.9, 9.6], look: [-0.8, 2.6, -75],
   },
   {
     title: 'The four quadrants',
     text: 'Each of the four parts is divided again into four smaller beds, giving sixteen in all. The beds are sunken, so that flowers and fruit grow at about the height of a visitor\'s hand. A small fountain sits where the narrower paths cross.',
+    cues: [0, 5.82, 11.66], len: 15.2,
     pos: [28.5, 3.4, 45], look: [28.5, -0.5, 27],
   },
   {
     title: 'Cypress and fruit trees',
     text: 'Tall, dark cypress trees line the main walkway. The cypress stays green all year, so it stood for eternity. Fruit trees, such as mango, orange and pomegranate, flower and fruit again every year, so they stood for life and renewal. Planting them together showed both ideas side by side.',
+    cues: [0, 3.37, 7.17, 15.36], len: 19.2,
     pos: [3.0, 1.75, 46], look: [6, 5, 12],
   },
   {
     title: 'Flowers',
     text: 'The beds were planted with roses, tulips, narcissus, irises, carnations and sweet-smelling jasmine. The emperor Babur, who founded the Mughal dynasty, loved flowers. He wrote that in the hills near Kabul he once had thirty-two or thirty-three different kinds of tulip counted.',
+    cues: [0, 7.85, 12.32], len: 18.6,
     pos: [19, 1.2, -3.4], look: [16, -0.3, -7.2],
   },
   {
     title: 'The tomb',
     text: 'At the end of the main axis, on a high terrace, stands a tomb of red sandstone and white marble. Great Mughal tombs, such as Humayun\'s Tomb in Delhi and the Taj Mahal in Agra, were built inside gardens like this one, so that the person buried there would rest in a garden of paradise.',
+    cues: [0, 6.73], len: 18.6,
     pos: [0, 3.6, -18], look: [0, 13, -75], phone: { pos: [0, 3.2, -4], look: [0, 15, -75] },
   },
   {
     title: 'Babur, the first gardener',
     text: 'Babur came to India from Kabul in 1526. He complained in his memoirs that the plains of Hindustan had no running water and no gardens. So he started building them. One of the first, in Agra, is still known today as the Ram Bagh. Every Mughal emperor after him built gardens of his own.',
+    cues: [0, 4.84, 10.45, 12.41, 17.09], len: 20.7,
     pos: [-58, 42, 55], look: [0, 4, -30],
   },
   {
     title: 'Gardens across the empire',
     text: 'You can still visit Mughal gardens today: the Shalimar Bagh and Nishat Bagh beside Dal Lake in Kashmir, the Shalimar Gardens in Lahore, Humayun\'s Tomb in Delhi and the Taj Mahal in Agra. Thank you for walking through this garden. You can now explore it on your own.',
+    cues: [0, 12.87, 14.96], len: 17.1,
     pos: [0, 55, 115], look: [0, 6, -30],
   },
 ];

@@ -72,6 +72,7 @@ function turnView(dx, dy) {
   const k = 0.0042 * (isPhone ? 1.25 : 1) * (camera.fov / 64);
   if (mode === 'overview') { orbit.yaw -= dx * k; orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + dy * k, 0.12, 1.45); }
   else if (mode === 'walk') { walk.yaw += dx * k * 0.9; walk.pitch = THREE.MathUtils.clamp(walk.pitch + dy * k * 0.9, -1.0, 0.9); walk.autoTurn = false; }
+  else if (mode === 'tour' && tourView && !fly) { tourView.yaw = THREE.MathUtils.clamp(tourView.yaw + dx * k * 0.9, -1.3, 1.3); tourView.pitch = THREE.MathUtils.clamp(tourView.pitch + dy * k * 0.9, -0.5, 0.5); }
 }
 canvas.addEventListener('pointermove', (e) => {
   const p = pointers.get(e.pointerId); if (!p) return;
@@ -540,10 +541,11 @@ $('#btnNight').onclick = () => {
   if (night && !nightTold) { nightTold = true; toast('Some Mughal gardens were planted to be enjoyed by moonlight', 4200); }
 };
 function paintMute() { const b = $('#btnSound'); b.setAttribute('aria-pressed', String(!Sound.muted)); b.setAttribute('aria-label', Sound.muted ? 'Sound off' : 'Sound on'); b.querySelector('use').setAttribute('href', Sound.muted ? '#i-mute' : '#i-sound'); }
-$('#btnSound').onclick = () => { Sound.start(); Sound.toggle(); paintMute(); if (Sound.muted) Narrator.stop(); else if (mode === 'tour' && !tour.paused) Narrator.say(TOUR[tour.i].text, tourSpoken); };
+$('#btnSound').onclick = () => { Sound.start(); Sound.toggle(); paintMute(); if (mode === 'tour' && !tour.paused && !tour.spoken) { Narrator.stop(); tell(Narrator.time()); } };
 paintMute();
 
 // ---------------- narration (speech + captions) ----------------
+const sentences = (text) => text.match(/[^.!?]+[.!?]+/g) || [text];
 const Narrator = (() => {
   const ss = window.speechSynthesis;
   let voice = null, token = 0, fallback = 0;
@@ -557,55 +559,80 @@ const Narrator = (() => {
   if (ss) { pickVoice(); ss.onvoiceschanged = pickVoice; }
   // the tour is narrated by recorded voice clips (audio/tour-NN.mp3); the browser's own voice is only a fallback
   const clip = new Audio(); clip.preload = 'auto';
-  const clipFor = (text) => { const i = TOUR.findIndex(s => s.text === text); return i < 0 ? null : `audio/tour-${String(i).padStart(2, '0')}.mp3`; };
-  function speakWithBrowser(text, my, finish, words) {
-    if (!ss) { fallback = setTimeout(finish, Math.max(9, words / 2.6) * 1000); return; }
-      // speak one sentence at a time: long utterances get cut off in some browsers
-      const parts = text.match(/[^.!?]+[.!?]+/g) || [text];
-      let k = 0;
-      const next = () => {
-        if (my !== token) return;
-        if (k >= parts.length) return finish();
-        const u = new SpeechSynthesisUtterance(parts[k++].trim());
-        if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-GB';
-        u.rate = 0.95; u.onend = next; u.onerror = next;
-        ss.speak(u);
-      };
-      next();
-      fallback = setTimeout(finish, (words / 1.6 + 6) * 1000); // safety net if the browser never reports the end
+  const file = (i) => `audio/tour-${String(i).padStart(2, '0')}.mp3`;
+  let at = 0, since = 0, how = ''; // seconds into the stop; how it is being told: 'clip', 'quiet' (sound off) or 'browser'
+  const now = () => performance.now() / 1000;
+  const time = () => how === 'clip' ? clip.currentTime || at : how === 'quiet' ? at + now() - since : at;
+  function speakWithBrowser(s, my, finish) {
+    const parts = sentences(s.text);
+    if (!ss) return quietly(s, finish);
+    // speak one sentence at a time: long utterances get cut off in some browsers
+    how = 'browser';
+    let k = Math.max(0, s.cues.findLastIndex(c => c <= at + 0.05));
+    const next = () => {
+      if (my !== token) return;
+      if (k >= parts.length) return finish();
+      at = s.cues[k];
+      const u = new SpeechSynthesisUtterance(parts[k++].trim());
+      if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-GB';
+      u.rate = 0.95; u.onend = next; u.onerror = next;
+      ss.speak(u);
+    };
+    next();
+    fallback = setTimeout(finish, (s.len * 2 + 6) * 1000); // safety net if the browser never reports the end
   }
+  // no sound: the words still move along at the pace of the voice
+  function quietly(s, finish) { how = 'quiet'; since = now(); fallback = setTimeout(finish, Math.max(1, s.len - at) * 1000); }
   return {
-    available: true,
-    say(text, done) {
-      const my = ++token; clearTimeout(fallback);
-      const words = text.split(/\s+/).length;
-      const finish = () => { if (my === token) { token++; clearTimeout(fallback); done && done(); } };
+    time,
+    say(i, done, from = 0) {
+      const s = TOUR[i], my = ++token; clearTimeout(fallback);
+      const finish = () => { if (my === token) { at = s.len; how = ''; token++; clearTimeout(fallback); done && done(); } };
       clip.pause(); if (ss) ss.cancel();
-      if (Sound.muted) { fallback = setTimeout(finish, Math.max(9, words / 2.6) * 1000); return; }
-      const src = clipFor(text);
-      if (!src) return speakWithBrowser(text, my, finish, words);
+      at = from;
+      if (Sound.muted) return quietly(s, finish);
       let failed = false;
-      const fail = () => { if (failed || my !== token) return; failed = true; speakWithBrowser(text, my, finish, words); };
-      clip.onended = () => { if (my === token) finish(); };
-      clip.onerror = fail;
-      clip.src = src; clip.currentTime = 0;
+      const fail = () => { if (failed || my !== token) return; failed = true; clearTimeout(fallback); speakWithBrowser(s, my, finish); };
+      clip.onended = finish; clip.onerror = fail;
+      how = 'clip';
+      if (!clip.src.endsWith(file(i))) clip.src = file(i);
+      clip.onloadedmetadata = null;
+      if (clip.readyState >= 1) clip.currentTime = from;
+      else if (from) clip.onloadedmetadata = () => { if (my === token) clip.currentTime = from; }; // iPhones ignore a jump made before this
       const p = clip.play(); if (p) p.catch(fail);
-      fallback = setTimeout(finish, (words / 1.6 + 12) * 1000);
+      fallback = setTimeout(finish, (s.len - from + 12) * 1000);
     },
-    progress() { return clip.duration && !clip.paused ? clip.currentTime / clip.duration : null; },
-    preload(i) { if (TOUR[i]) { const a = new Audio(); a.preload = 'auto'; a.src = `audio/tour-${String(i).padStart(2, '0')}.mp3`; } },
-    stop() { token++; clearTimeout(fallback); clip.pause(); if (ss) ss.cancel(); },
+    preload(i) { if (TOUR[i]) { const a = new Audio(); a.preload = 'auto'; a.src = file(i); } },
+    stop() { at = time(); how = ''; token++; clearTimeout(fallback); clip.pause(); if (ss) ss.cancel(); },
   };
 })();
 
 // ---------------- guided tour ----------------
-let captionHeld = false;
-for (const ev of ['touchstart', 'wheel', 'mousedown']) $('#tourText').addEventListener(ev, () => { captionHeld = true; }, { passive: true });
-function followCaption() {
-  const pr = Narrator.progress(); if (pr === null || captionHeld) return;
-  const el = $('#tourText'), max = el.scrollHeight - el.clientHeight; if (max <= 0) return;
-  const want = max * Math.min(1, Math.max(0, (pr - 0.12) / 0.78));
-  el.scrollTop += (want - el.scrollTop) * 0.08;
+// The sentence being told is lit and kept in view. Touch the text to read at your own pace; tap a sentence to hear it from there.
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let captionHeldT = -1e9, lines = [], lineOn = -1, capY = 0;
+for (const ev of ['touchstart', 'touchmove', 'wheel', 'mousedown']) $('#tourText').addEventListener(ev, () => { captionHeldT = performance.now(); }, { passive: true });
+function setCaption(s) {
+  lines = sentences(s.text).map((tx, k) => {
+    const el = document.createElement('span'); el.textContent = tx;
+    el.onclick = () => { if (String(getSelection())) return; captionHeldT = -1e9; tour.paused = false; paintPause(false); tell(s.cues[k]); };
+    return el;
+  });
+  const box = $('#tourText'); box.replaceChildren(...lines); box.scrollTop = capY = 0;
+  lineOn = -1; captionHeldT = -1e9;
+}
+function followCaption(dt) {
+  const s = TOUR[tour.i], at = tour.spoken ? s.len : Narrator.time(), k = Math.max(0, s.cues.findLastIndex(c => c <= at + 0.05));
+  if (k !== lineOn) { lineOn = k; lines.forEach((el, j) => { el.classList.toggle('now', j === k); el.classList.toggle('told', j < k); }); }
+  const box = $('#tourText'); box.classList.toggle('up', box.scrollTop > 3);
+  if (performance.now() - captionHeldT < 6000) { capY = box.scrollTop; return; }
+  const max = box.scrollHeight - box.clientHeight; if (max <= 0) return;
+  // keep the lit sentence near the top; one taller than the box slides up while it is told
+  const el = lines[k], top = el.offsetTop - box.offsetTop, tall = Math.max(0, el.offsetHeight - box.clientHeight + 50);
+  const part = Math.min(1, Math.max(0, (at - s.cues[k]) / ((s.cues[k + 1] ?? s.len) - s.cues[k])));
+  const want = Math.min(max, Math.max(0, top - 24 + tall * part));
+  capY = calm.matches ? want : capY + (want - capY) * (1 - Math.exp(-dt * 4)); // kept here because some browsers round scrollTop
+  if (Math.abs(box.scrollTop - capY) > 0.6) box.scrollTop = capY;
 }
 const tour = { i: 0, paused: false, arrived: false, spoken: false, timer: 0 };
 function startTour(i = 0) {
@@ -620,17 +647,32 @@ function showStop(i) {
   tour.minUntil = performance.now() + Math.max(8, TOUR[i].text.split(/\s+/).length / 3.4) * 1000;
   const s = TOUR[i];
   $('#tourStep').textContent = `${i + 1} / ${TOUR.length}`;
-  $('#tourTitle').textContent = s.title; $('#tourText').textContent = s.text;
+  $('#tourTitle').textContent = s.title; setCaption(s);
   segs.forEach((b, j) => { b.classList.toggle('done', j < i); b.classList.toggle('on', j === i); b.setAttribute('aria-current', j === i ? 'step' : 'false'); });
   $('#tourPrev').disabled = i === 0;
   paintPause(false);
-  $('#tourText').scrollTop = 0; captionHeld = false;
-  fly = null;
+  fly = null; tourView = null;
   // a tall phone screen sees less from side to side, so some stops have their own framing
   const v = (innerWidth < innerHeight && s.phone) || s;
-  flyTo(v.pos, v.look, i === 0 ? 3.2 : undefined, () => { tour.arrived = true; maybeNext(); });
-  if (!tour.paused) Narrator.say(s.text, tourSpoken);
+  flyTo(v.pos, v.look, i === 0 ? 3.2 : undefined, () => { tour.arrived = true; setTourView(v); maybeNext(); });
+  tour.paused = false; tell(0);
   Narrator.preload(i + 1);
+}
+function tell(from) { clearTimeout(tour.timer); tour.spoken = false; Narrator.say(tour.i, tourSpoken, from); }
+// While a stop is being told the camera eases slowly forward, and a drag looks around; let go and it turns back to the subject.
+let tourView = null;
+function setTourView(v) {
+  const pos = new THREE.Vector3(...v.pos), ahead = new THREE.Vector3(...v.look).sub(pos), far = ahead.length();
+  tourView = { pos, q: camera.quaternion.clone(), ahead: ahead.normalize(), reach: pos.y > 20 ? far * 0.09 : Math.min(0.9, far * 0.1), t: 0, yaw: 0, pitch: 0 };
+}
+const UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3(1, 0, 0), tq = new THREE.Quaternion();
+function placeTour(dt) {
+  const v = tourView; if (!v) return;
+  if (!tour.paused && !calm.matches) v.t += dt;
+  const k = Math.min(1, v.t / 26);
+  camera.position.copy(v.pos).addScaledVector(v.ahead, v.reach * k * k * (3 - 2 * k));
+  if (!pointers.size && performance.now() - lastInput > 2500) { const f = Math.exp(-dt * 1.6); v.yaw *= f; v.pitch *= f; }
+  camera.quaternion.copy(v.q).premultiply(tq.setFromAxisAngle(UP, v.yaw)).multiply(tq.setFromAxisAngle(SIDE, v.pitch));
 }
 function tourSpoken() { tour.spoken = true; maybeNext(); }
 function maybeNext() {
@@ -678,7 +720,7 @@ $('#tourPrev').onclick = () => { Sound.click(); if (tour.i > 0) showStop(tour.i 
 $('#tourPause').onclick = () => {
   tour.paused = !tour.paused; Sound.click();
   paintPause(tour.paused);
-  if (tour.paused) { clearTimeout(tour.timer); Narrator.stop(); } else { tour.spoken = false; Narrator.say(TOUR[tour.i].text, tourSpoken); }
+  if (tour.paused) { clearTimeout(tour.timer); Narrator.stop(); } else if (tour.spoken) nextStop(); else tell(Narrator.time());
 };
 $('#tourClose').onclick = () => { Sound.click(); endTour(true); };
 $('#againBtn').onclick = () => startTour(0);
@@ -805,14 +847,16 @@ function tuneQuality(q, fps, t) {
 const clock0 = performance.now();
 document.addEventListener('visibilitychange', () => {
   running = !document.hidden;
-  if (running) { last = performance.now(); requestAnimationFrame(loop); } else Narrator.stop();
+  if (running) { last = performance.now(); requestAnimationFrame(loop); }
+  // a tour left behind waits, paused, at the same sentence
+  else if (mode === 'tour' && !tour.paused) $('#tourPause').click(); else Narrator.stop();
 });
 
 function loop(now) {
   if (!running) return;
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const t = (now - clock0) / 1000;
-  if (mode === 'tour') followCaption();
+  if (mode === 'tour') followCaption(dt);
   updateMe();
 
   // glide a little after a swipe
@@ -831,7 +875,8 @@ function loop(now) {
     if (Math.abs(fly.to.y - fly.from.y) < 15) camera.position.y += Math.sin(Math.PI * k) * fly.lift;
     camera.quaternion.slerpQuaternions(fly.q0, fly.q1, ease(Math.min(1, fly.t * 1.15)));
     if (fly.t >= 1) { const d = fly.done; fly = null; d && d(); }
-  } else if (mode === 'overview') {
+  } else if (mode === 'tour') placeTour(dt);
+  else if (mode === 'overview') {
     if (now - lastInput > 4000) orbit.yaw += dt * 0.035;
     placeOrbit();
   } else if (mode === 'walk') {
@@ -938,7 +983,7 @@ requestAnimationFrame((n) => { last = n; loop(n); });
 setTimeout(() => { $('#loading').classList.add('hidden'); }, 150);
 
 // help with debugging from the console
-window.__garden = { finishFly: () => { if (fly) fly.t = 1; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, PLACES };
+window.__garden = { tour, get tourView() { return tourView; }, Narrator, finishFly: () => { if (fly) fly.t = 1; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, PLACES };
 
 // keep working offline if the network drops during a visit (see sw.js)
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

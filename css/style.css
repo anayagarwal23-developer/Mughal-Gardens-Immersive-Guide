@@ -125,7 +125,11 @@ body.touring .tour { transform: none; }
 @media (hover: hover) and (pointer: fine) { .seg:hover::after { height: 6px; margin-top: -3px; } .seg:not(.on):not(.done):hover::after { background: rgba(35, 22, 15, .25); } }
 .endbtn { font-size: 13px; font-weight: 650; color: var(--muted); padding: 6px 10px; border-radius: 10px; background: rgba(35, 22, 15, .06); }
 .tour h2 { margin: 8px 0 4px; font-size: 23px; line-height: 1.05; }
-.caption { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); padding-bottom: 14px; margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink2); overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.caption { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); padding-bottom: 26px; margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink2); overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.caption.up { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 20px calc(100% - 22px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 20px calc(100% - 22px), transparent); }
+.caption span { color: #7c6755; transition: color .45s; cursor: pointer; }
+.caption span.told { color: var(--ink2); }
+.caption span.now { color: var(--ink); text-shadow: 0 0 .4px currentColor; }
 .controls { display: flex; align-items: center; justify-content: center; gap: 22px; margin-top: 6px; }
 .controls .round.soft { width: 42px; height: 42px; }
 .controls .round:disabled { opacity: .3; }
