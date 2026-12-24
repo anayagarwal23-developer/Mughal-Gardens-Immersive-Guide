@@ -123,6 +123,11 @@ export const PLACES = [
     walk: [-54, 4],
     text: 'Sandstone walls with a row of blind arches on the inside enclose the whole garden. Towers with domed pavilions stand at the four corners.',
   },
+  {
+    id: 'view', name: 'View from the Terrace', at: [-19, 7.5, -61], plan: [-19, -64],
+    walk: [0, -60], look: [0, 7.2, 20],
+    text: 'Stand at the top of the steps and look back. From here the plan of the garden is clear: one straight line of water, the pool at the crossing, and the gateway at the far end.',
+  },
 ];
 
 export const FLORA = [

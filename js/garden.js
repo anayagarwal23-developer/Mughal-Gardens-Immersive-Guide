@@ -1378,8 +1378,21 @@ export function createGarden(canvas, opts = {}) {
       fruits.push({ x: t.x + wx, y: y0 + ly * t.s * 0.95, z: t.z + wz, c: kinds[t.kind].fruit, id: treeId(t), long: treeId(t) === 'mango' });
     }
   });
-  const fruitMesh = im(fruitGeo, fruitMat, fruits.length, (i, d, m) => { const f = fruits[i]; d.position.set(f.x, f.y, f.z); if (f.long) d.scale.set(0.92, 1.4, 0.92); else d.scale.setScalar(1); d.rotation.set(0, 0, 0); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(f.c)); }, false);
+  const fruitMesh = im(fruitGeo, fruitMat, fruits.length, (i, d, m) => { const f = fruits[i]; d.position.set(f.x, f.y, f.z); if (f.long) d.scale.set(0.8, 1.2, 0.8); else d.scale.setScalar(f.id === 'orange' ? 0.72 : 0.84); d.rotation.set(0, 0, 0); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(f.c)); }, false);
   dress(fruitMesh, fruitNear, fruitMat, 0, lowPower ? 14 : 22);
+  // close up, every fruit hangs from a stalk, and a pomegranate has its pointed crown
+  {
+    const tri = (...v) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g; };
+    const ring = (n, r0, y0, r1, y1, w) => { const v = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, b = Math.PI / n * w; v.push(Math.cos(a - b) * r0, y0, Math.sin(a - b) * r0, Math.cos(a + b) * r0, y0, Math.sin(a + b) * r0, Math.cos(a) * r1, y1, Math.sin(a) * r1); } return v; };
+    const part = (list, geo, color) => {
+      const from = new THREE.InstancedMesh(geo, fruitMat, list.length), m4 = new THREE.Matrix4();
+      list.forEach((i, k) => { fruitMesh.getMatrixAt(i, m4); from.setMatrixAt(k, m4); });
+      dress(from, geo, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }), 0, lowPower ? 9 : 13);
+    };
+    const all = fruits.map((_, i) => i);
+    part(all, tri(...ring(5, 0.022, 0.129, 0.07, 0.122, 1), ...ring(3, 0.011, 0.12, 0.004, 0.27, 1)), '#5d7a34');
+    part(all.filter((i) => fruits[i].id === 'pomegranate'), tri(...ring(6, 0.036, -0.115, 0.064, -0.2, 1.05), ...ring(6, 0.036, -0.115, 0.03, -0.165, 1.05)), '#c4502f');
+  }
 
   fruitMesh.userData.what = (i) => fruits[i].id;
   // ---- flower beds ----
@@ -1566,16 +1579,17 @@ export function createGarden(canvas, opts = {}) {
 
   // ---- grass tufts in the beds ----
   const tuftGeo = (() => {
-    const pos = [];
-    // seven thin blades leaning out from a clump
-    for (let k = 0; k < 7; k++) {
-      const a = k * 2.4, bx = Math.cos(a) * 0.05, bz = Math.sin(a) * 0.05, w = 0.028, h = 0.24 + ((k * 37) % 11) / 11 * 0.16;
-      const tx = Math.cos(a) * 0.12, tz = Math.sin(a) * 0.12, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
-      pos.push(bx - px, 0, bz - pz, bx + px, 0, bz + pz, bx + tx, h, bz + tz);
+    const pos = [], col = [];
+    // a clump of thin blades, each bending outward as it rises
+    for (let k = 0; k < 9; k++) {
+      const a = k * 2.4, ca = Math.cos(a), sa = Math.sin(a), q = ((k * 37) % 11) / 11, w = 0.013, h = 0.15 + q * 0.15, b = 0.03 + (k % 3) * 0.025, lean = 0.05 + q * 0.09;
+      const at = (o, y, side) => [ca * o - sa * side, y, sa * o + ca * side];
+      const l0 = at(b, 0, -w), r0 = at(b, 0, w), l1 = at(b + lean * 0.35, h * 0.62, -w * 0.8), r1 = at(b + lean * 0.35, h * 0.62, w * 0.8), tip = at(b + lean, h, 0);
+      pos.push(...l0, ...r0, ...r1, ...l0, ...r1, ...l1, ...l1, ...r1, ...tip);
+      const lo = [0.72, 0.78, 0.66], mi = [1.05, 1.08, 0.86], hi = [1.45, 1.4, 1.05]; col.push(...lo, ...lo, ...mi, ...lo, ...mi, ...mi, ...mi, ...mi, ...hi);
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-    const col = []; for (let i = 0; i < pos.length / 3; i++) { const top = pos[i * 3 + 1] > 0.1; col.push(...(top ? [1.15, 1.12, 0.9] : [0.55, 0.6, 0.5])); }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); // lit from the sky, like the lawn they grow from
     return g;
   })();
   const tufts = [];
@@ -1584,7 +1598,7 @@ export function createGarden(canvas, opts = {}) {
     const tx = x + (r() - 0.5) * spacing, tz = z + (r() - 0.5) * spacing;
     if (inBed(tx, tz) && !paved(tx, tz)) tufts.push([tx, tz]);
   }
-  const tuftMat = swayMaterial({ vertexColors: true, side: THREE.DoubleSide }, 0.16);
+  const tuftMat = swayMaterial({ vertexColors: true, side: THREE.DoubleSide }, 0.16, false, true);
   splitByBed(im(tuftGeo, tuftMat, tufts.length, (i, d, m) => { const [x, z] = tufts[i]; d.position.set(x, -0.36, z); d.scale.set(1, 0.7 + r() * 0.8, 1); d.rotation.set(0, r() * 6.3, 0); d.updateMatrix(); m.setColorAt(i, col.set(r() < 0.5 ? '#5f8a35' : '#6f9a3e').offsetHSL(0, 0, (r() - 0.5) * 0.08)); }, false), { to: GRASS });
 
   // ---- soft contact shadows where walls meet the ground and along the sunken beds ----

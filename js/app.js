@@ -257,7 +257,7 @@ const tags = PLACES.map((pl) => {
 });
 const tmpV = new THREE.Vector3();
 const placed = [];
-const TAG_RANK = ['tomb', 'pool', 'beds', 'gate', 'qfountain', 'channel', 'cypress', 'terrace', 'wall'];
+const TAG_RANK = ['tomb', 'pool', 'beds', 'gate', 'qfountain', 'channel', 'cypress', 'terrace', 'wall', 'view'];
 function updateTags() {
   const show = mode === 'overview' || mode === 'walk';
   placed.length = 0;
@@ -271,7 +271,7 @@ function updateTags() {
   for (const t of [...tags].sort((a, b) => byRank ? TAG_RANK.indexOf(a.pl.id) - TAG_RANK.indexOf(b.pl.id) : a.d - b.d)) {
     tmpV.copy(t.v).project(camera);
     const d = t.d;
-    const vis = show && tmpV.z < 1 && Math.abs(tmpV.x) < 1.05 && Math.abs(tmpV.y) < 1.05 && d < (mode === 'walk' ? 70 : 400) && d > 3;
+    const vis = show && tmpV.z < 1 && Math.abs(tmpV.x) < 1.05 && Math.abs(tmpV.y) < 1.05 && d < (mode === 'walk' ? 70 : 400) && d > 3 && !(t.pl.id === 'terrace' && mode === 'walk' && heightAt(walk.x, walk.z) > 1); // standing on the steps, their label would hang over the far gateway
     if (!vis) { if (t.on) { t.el.style.opacity = 0; t.el.style.pointerEvents = 'none'; t.on = false; } continue; }
     const sx = (tmpV.x + 1) / 2 * innerWidth, sy = (1 - tmpV.y) / 2 * innerHeight;
     t.w ||= t.el.offsetWidth || 120;
