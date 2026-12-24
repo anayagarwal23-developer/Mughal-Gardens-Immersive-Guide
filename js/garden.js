@@ -11,18 +11,75 @@ const TERRACE = { x0: -32, x1: 32, z0: -90.4, z1: -58, h: 4.5 };
 export const TOMB = { z: -75, half: 10, wall: 1.2 };
 // inside the tomb's main hall (with a little margin from the walls)
 export function inTomb(x, z, m = 0.6) { const l = TOMB.half - TOMB.wall - m; return Math.abs(x) < l && Math.abs(z - TOMB.z) < l; }
-// a walking route that goes through the nearest doorway when going into or out of the tomb
-export function tombRoute(fx, fz, tx, tz) {
-  const a = inTomb(fx, fz, 0), b = inTomb(tx, tz, 0);
-  if (a === b) return [[tx, tz]];
-  const [ox, oz] = a ? [tx, tz] : [fx, fz]; // the outside end picks the door
-  const dx = ox, dz = oz - TOMB.z;
-  const dir = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz) || 1];
-  const out = TOMB.half + 3, inn = TOMB.half - TOMB.wall - 1.2;
-  const pOut = [dir[0] * out, TOMB.z + dir[1] * out], pIn = [dir[0] * inn, TOMB.z + dir[1] * inn];
-  return a ? [pIn, pOut, [tx, tz]] : [pOut, pIn, [tx, tz]];
-}
 export const QF = [[28.5, -27.5], [-28.5, -27.5], [28.5, 28.5], [-28.5, 28.5]];
+
+// ---------- finding the way ----------
+// The garden has three floors: the ground, the terrace (reached only by the steps) and the tomb's hall (reached only
+// through its doorways). On each floor there are blocks to walk round, given as [x0, x1, z0, z1].
+const STEPS = { hw: 5, z0: TERRACE.z1, z1: TERRACE.z1 + 6 };
+const onSteps = (x, z) => Math.abs(x) < STEPS.hw + 0.4 && z >= STEPS.z0 && z < STEPS.z1;
+const onTerrace = (x, z) => x > TERRACE.x0 && x < TERRACE.x1 && z < TERRACE.z1;
+const CENOTAPH = [2.5, 3.5]; // half width and half length of its platform
+const BLOCKS = {
+  ground: [[TERRACE.x0 - 0.6, TERRACE.x1 + 0.6, -200, TERRACE.z1 + 0.55], [-STEPS.hw - 0.6, STEPS.hw + 0.6, STEPS.z0, STEPS.z1 - 0.02], [-7.9, 7.9, -7.9, 7.9], ...QF.map(([x, z]) => [x - 2.55, x + 2.55, z - 2.55, z + 2.55])],
+  terrace: [[-TOMB.half - 1.75, TOMB.half + 1.75, TOMB.z - TOMB.half - 1.75, TOMB.z + TOMB.half + 1.75]],
+  hall: [[-CENOTAPH[0] + 0.05, CENOTAPH[0] - 0.05, TOMB.z - CENOTAPH[1] + 0.05, TOMB.z + CENOTAPH[1] - 0.05]],
+};
+const crosses = (ax, az, bx, bz, [x0, x1, z0, z1]) => { // does the line a-b pass through a block?
+  let t0 = 0, t1 = 1;
+  for (const [p, d, lo, hi] of [[ax, bx - ax, x0, x1], [az, bz - az, z0, z1]]) {
+    if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) return false; continue; }
+    const a = (lo - p) / d, b = (hi - p) / d; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+  }
+  return t1 - t0 > 1e-6;
+};
+// the shortest way from a to b on one floor, bending only at the corners of blocks
+function wayRound(a, b, blocks) {
+  const clear = (p, q) => !blocks.some((k) => crosses(p[0], p[1], q[0], q[1], k));
+  if (clear(a, b)) return [b];
+  const nodes = [a, b];
+  for (const [x0, x1, z0, z1] of blocks) for (const x of [x0 - 0.1, x1 + 0.1]) for (const z of [z0 - 0.1, z1 + 0.1])
+    if (Math.abs(x) < WALL_IN.x1 - 1 && z > WALL_IN.z0 + 0.8 && z < WALL_IN.z1 - 1 && !blocks.some((k) => x > k[0] && x < k[1] && z > k[2] && z < k[3])) nodes.push([x, z]);
+  const dist = nodes.map(() => Infinity), from = nodes.map(() => -1), done = nodes.map(() => false); dist[0] = 0;
+  for (;;) {
+    let u = -1; for (let i = 0; i < nodes.length; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+    if (u < 0) return [b]; // no way round: go straight
+    if (u === 1) break;
+    done[u] = true;
+    for (let v = 1; v < nodes.length; v++) if (!done[v]) { const d = dist[u] + Math.hypot(nodes[u][0] - nodes[v][0], nodes[u][1] - nodes[v][1]); if (d < dist[v] && clear(nodes[u], nodes[v])) { dist[v] = d; from[v] = u; } }
+  }
+  const out = []; for (let v = 1; v > 0; v = from[v]) out.unshift(nodes[v]); return out;
+}
+const inDoorway = (x, z) => { const a = Math.abs(x), b = Math.abs(z - TOMB.z), m = Math.max(a, b); return Math.min(a, b) < 1.3 && m > TOMB.half - TOMB.wall - 0.7 && m < TOMB.half + 1.8; };
+const floorOf = (x, z) => inTomb(x, z, 0) || inDoorway(x, z) ? 'hall' : onTerrace(x, z) ? 'terrace' : onSteps(x, z) ? 'steps' : 'ground';
+export function walkRoute(fx, fz, tx, tz) {
+  const rank = { ground: 0, steps: 1, terrace: 2, hall: 3 }, A = floorOf(fx, fz), B = floorOf(tx, tz);
+  // the doorway nearest to a point outside the hall, as [outside, inside]
+  const door = (x, z) => { const dx = x, dz = z - TOMB.z, d = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz) || 1]; return [TOMB.half + 3, TOMB.half - TOMB.wall - 1.2].map((r) => [d[0] * r, TOMB.z + d[1] * r]); };
+  const lane = (x) => (x < 0 ? -1 : 1) * Math.max(2.7, Math.min(4, Math.abs(x)));
+  const climb = (up) => { // the points on the way from the lower end to the higher one
+    const [lx, lz, L, hx, hz, H] = up ? [fx, fz, A, tx, tz, B] : [tx, tz, B, fx, fz, A], legs = [];
+    const sx = lane(L === 'steps' ? lx : H === 'steps' ? hx : H === 'hall' ? lx : (lx + hx) / 2);
+    if (rank[L] < 1) legs.push([[sx, STEPS.z1 + 0.9], 'ground']);
+    if (rank[L] < 2 && rank[H] > 1) legs.push([[sx, STEPS.z0 - 1.5], 'steps']);
+    if (H === 'hall') { const here = inDoorway(hx, hz), [o, n] = here ? door(hx, hz) : L === 'terrace' ? door(lx, lz) : door(0, 0); legs.push([o, 'terrace']); if (!here) legs.push([n, 'steps']); }
+    return legs;
+  };
+  const same = A === B, up = rank[A] < rank[B];
+  let pts; // the turning points, each with the floor of the stretch that leads to it
+  if (same) { pts = [[[tx, tz], A]]; if (A === 'hall') { if (inDoorway(tx, tz)) pts.unshift([door(tx, tz)[1], A]); if (inDoorway(fx, fz)) pts.unshift([door(fx, fz)[1], 'steps']); } }
+  else if (up) pts = [...climb(true), [[tx, tz], B]];
+  else { const c = climb(false); pts = c.map(([q], i) => [q, i === c.length - 1 ? A : c[i + 1][1]]).reverse(); pts.push([[tx, tz], c.length ? c[0][1] : B]); }
+  const out = []; let at = [fx, fz];
+  for (const [q, floor] of pts) { out.push(...(BLOCKS[floor] ? wayRound(at, q, BLOCKS[floor]) : [q])); at = q; }
+  return out;
+}
+// one step under keyboard control: slides along walls and railings instead of climbing them
+export function stepWalk(fx, fz, x, z) {
+  const ok = (a, b) => Math.abs(heightAt(a, b) - heightAt(fx, fz)) < 0.6;
+  for (const [a, b] of [[x, z], [x, fz], [fx, z]]) if (ok(a, b)) { const q = clampWalk(a, b); if (ok(...q)) return q; }
+  return [fx, fz];
+}
 
 export function bedRects() {
   const r = [];
@@ -69,16 +126,22 @@ export function clampWalk(x, z) {
     if (m > I && m < E) {
       const along = ax > az ? az : ax;
       const to = (m - I < E - m) ? I : E;
-      if (along > 1.1) { if (ax > az) x = Math.sign(dx) * to; else z = TOMB.z + Math.sign(dz) * to; }
+      if (along > 1.1) { if (to === I) { x = Math.sign(dx) * Math.min(ax, I); z = TOMB.z + Math.sign(dz) * Math.min(az, I); } else if (ax > az) x = Math.sign(dx) * to; else z = TOMB.z + Math.sign(dz) * to; }
     }
   }
-  out(0, 0, 7.2, 7.2);
+  out(0, 0, 8, 8);
   for (const [qx, qz] of QF) out(qx, qz, 2.6, 2.6);
   // step out of the narrow water channels onto the path beside them
   if (Math.abs(x) < 1.7 && z > -52 && z < WALL_IN.z1 - 2 && Math.abs(z) > 7.5) x = x < 0 ? -2.6 : 2.6;
   if (Math.abs(z) < 1.7 && Math.abs(x) > 7.5 && Math.abs(x) < WALL_IN.x1 - 2) z = z < 0 ? -2.6 : 2.6;
-  // terrace sides: only reach the top by the stairs
-  if (z < TERRACE.z1 + 0.6 && z > TERRACE.z1 - 1.5 && Math.abs(x) > 5 && Math.abs(x) < TERRACE.x1) z = TERRACE.z1 + 0.6;
+  out(0, TOMB.z, ...CENOTAPH);
+  // the terrace: stay inside its railing when on top, and off its walls when below
+  {
+    const ax = Math.abs(x), sg = Math.sign(x) || 1;
+    if (z < TERRACE.z1) { if (ax < TERRACE.x1) { x = sg * Math.min(ax, TERRACE.x1 - 1); if (ax > STEPS.hw - 0.5) z = Math.min(z, TERRACE.z1 - 0.95); } else x = sg * Math.max(ax, TERRACE.x1 + 0.65); }
+    else if (z < STEPS.z1 && ax < STEPS.hw + 0.65) { if (ax > STEPS.hw - 0.5) x = sg * (ax < STEPS.hw + 0.1 ? STEPS.hw - 0.5 : STEPS.hw + 0.65); }
+    if (z >= TERRACE.z1 && z < TERRACE.z1 + 0.6 && Math.abs(x) > STEPS.hw && ax < TERRACE.x1 + 0.6) z = TERRACE.z1 + 0.6;
+  }
   return avoidTrees(x, z);
 }
 // slide round any tree in the way (used every frame while walking, so you curve past trunks)
@@ -248,6 +311,15 @@ function makeTextures(maxAniso) {
     // fade out at the sides
     const im = g.getImageData(0, 0, s, s), d = im.data; for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const e = Math.min(x, s - x) / s + 0.025 * Math.sin(y / s * Math.PI * 6 + (x < s / 2 ? 0 : 2)) + 0.015 * Math.sin(y / s * Math.PI * 14); d[(y * s + x) * 4 + 3] = 255 * Math.max(0, Math.min(1, (e - 0.05) / 0.12)); } g.putImageData(im, 0, 0);
   });
+  // pierced marble railing: interlaced hexagons cut right through the stone
+  const railing = canvasTex(256, (g, s) => {
+    g.clearRect(0, 0, s, s); g.fillStyle = '#efe9dd'; g.fillRect(0, 0, s, s);
+    const n = 4, c = s / n; g.globalCompositeOperation = 'destination-out';
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+      for (const [ox, oy, R] of [[0, 0, 0.36], [0.5, 0.5, 0.36], [0.5, 0, 0.12], [0, 0.5, 0.12]]) { g.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + Math.PI / 6; g.lineTo((i + ox) * c + Math.cos(a) * c * R, (j + oy) * c + Math.sin(a) * c * R); } g.fill(); }
+    }
+    g.globalCompositeOperation = 'source-over';
+  });
   // a leaf of the great wooden gate: planks, iron bands and brass studs
   const door = canvasTex(512, (g, s) => {
     const q = rng(42); g.fillStyle = '#5b3820'; g.fillRect(0, 0, s, s);
@@ -288,8 +360,8 @@ function makeTextures(maxAniso) {
     g.fillStyle = '#a5452b'; g.fillRect(s - 14, 0, 14, s); g.fillRect(0, s - 14, s, 14);
   });
   ceiling.wrapS = ceiling.wrapT = THREE.MirroredRepeatWrapping;
-  for (const t of [sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, frieze, ceiling]) t.anisotropy = maxAniso;
-  return { sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, frieze, ceiling };
+  for (const t of [sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, railing, frieze, ceiling]) t.anisotropy = maxAniso;
+  return { sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, railing, frieze, ceiling };
 }
 
 // ---------- geometry helpers ----------
@@ -631,6 +703,7 @@ export function createGarden(canvas, opts = {}) {
     inlay: new THREE.MeshStandardMaterial({ map: T.inlay, roughness: 0.35 }),
     lamp: new THREE.MeshStandardMaterial({ userData: { nightGlow: 2.2 }, map: T.lampMap, emissiveMap: T.lampGlow, metalness: 0.45, roughness: 0.4, emissive: '#ffb45a', emissiveIntensity: 1.1 }),
     frieze: new THREE.MeshStandardMaterial({ map: T.frieze, roughness: 0.6 }),
+    railing: new THREE.MeshStandardMaterial({ map: T.railing, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55 }),
     door: new THREE.MeshStandardMaterial({ map: T.door, roughness: 0.65 }),
     ceiling: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.3 }, map: T.ceiling, emissiveMap: T.ceiling, emissive: '#ffe6c4', emissiveIntensity: 0.42, roughness: 0.9 }),
     jali: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.75 }, map: T.jaliMap, emissiveMap: T.jaliMap, emissive: '#ffe2a8', emissiveIntensity: 0.55, roughness: 0.6 }),
@@ -951,6 +1024,21 @@ export function createGarden(canvas, opts = {}) {
     B.add('sand', new THREE.CylinderGeometry(3.0, 3.3, 10, 8).translate(x, 4.6, z));
     B.add('marble', new THREE.CylinderGeometry(3.4, 3.2, 0.4, 8).translate(x, 9.7, z));
     chhatri(x, 9.9, z, 1.9);
+  }
+
+  // ---- pierced railing round the terrace, open at the steps ----
+  {
+    const y0 = tr.h + 0.15, H = 0.86, e = 0.28;
+    const run = (ax, az, bx, bz) => {
+      const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / 2.6)), ang = -Math.atan2(bz - az, bx - ax), at = (t) => [ax + (bx - ax) * t, az + (bz - az) * t];
+      const [mx, mz] = at(0.5), M = M4().makeRotationY(ang).setPosition(mx, 0, mz);
+      B.add('marble', boxFrom(-len / 2, len / 2, y0, y0 + 0.12, -0.11, 0.11, 2), M.clone()); B.add('marble', boxFrom(-len / 2, len / 2, y0 + H - 0.1, y0 + H, -0.1, 0.1, 2), M.clone());
+      const g = new THREE.PlaneGeometry(len, H - 0.22), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * Math.round(len / (H - 0.22)));
+      B.add('railing', g.translate(0, y0 + 0.12 + (H - 0.22) / 2, 0), M.clone());
+      for (let i = 0; i <= n; i++) { const [px, pz] = at(i / n); B.add('marble', box(0.24, H + 0.12, 0.24, px, y0 + (H + 0.12) / 2, pz)); B.add('marble', new THREE.SphereGeometry(0.13, 8, 6).translate(px, y0 + H + 0.2, pz)); }
+    };
+    const X0 = tr.x0 + e, X1 = tr.x1 - e, Z0 = tr.z0 + e, Z1 = tr.z1 - e + 0.2;
+    run(X0, Z1, -5.4, Z1); run(5.4, Z1, X1, Z1); run(X0, Z0, X0, Z1); run(X1, Z0, X1, Z1); run(X0, Z0, X1, Z0);
   }
 
   // ---- gateway ----

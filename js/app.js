@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createGarden, heightAt, clampWalk, avoidTrees, WALL_IN, TOMB, tombRoute } from './garden.js';
+import { createGarden, heightAt, clampWalk, avoidTrees, WALL_IN, TOMB, walkRoute, stepWalk } from './garden.js';
 import { TOUR, PLACES, FLORA, describe } from './content.js';
 import { planSVG, floraSVG } from './drawings.js';
 
@@ -186,8 +186,8 @@ function goTo(x, z, face, onArrive) {
     setMode('fly'); flyTo(p, look, 2.6, () => { enterWalk(p, look); onArrive?.(); });
     return;
   }
-  // into or out of the tomb: go by way of a doorway
-  const route = tombRoute(walk.x, walk.z, x, z);
+  // round the pools and buildings, up the steps, through the doorways
+  const route = walkRoute(walk.x, walk.z, x, z);
   [walk.tx, walk.tz] = route.shift(); walk.route = route;
   walk.face = face || null; walk.autoTurn = true; walk.arrive = onArrive || null;
   hoverMark = false; marker.position.set(x, heightAt(x, z) + 0.06, z); marker.material.opacity = 0.95; marker.scale.setScalar(1);
@@ -874,7 +874,7 @@ function loop(now) {
       if (fwd || side) {
         walk.tx = walk.tz = null; walk.arrive = null;
         const sp = 4.2 * dt, sy = Math.sin(walk.yaw), cy = Math.cos(walk.yaw);
-        const [nx, nz] = clampWalk(walk.x + (-sy * fwd + cy * side) * sp, walk.z + (-cy * fwd - sy * side) * sp);
+        const [nx, nz] = stepWalk(walk.x, walk.z, walk.x + (-sy * fwd + cy * side) * sp, walk.z + (-cy * fwd - sy * side) * sp);
         stepAcc += Math.hypot(nx - walk.x, nz - walk.z); walk.x = nx; walk.z = nz;
         if (stepAcc > 1.4) { stepAcc = 0; Sound.step(); }
       }
@@ -882,12 +882,15 @@ function loop(now) {
     const wantFov = walk.fov || baseFov;
     if (Math.abs(camera.fov - wantFov) > 0.05 && Math.abs(viewOff) < 1) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
     if (walk.tx !== null) {
-      const dx = walk.tx - walk.x, dz = walk.tz - walk.z, d = Math.hypot(dx, dz);
-      const sp = Math.max(4.2, Math.min(14, d * 0.9));
-      if (d < 0.15) { if (walk.route?.length) [walk.tx, walk.tz] = walk.route.shift(); else { walk.tx = walk.tz = null; const a = walk.arrive; walk.arrive = null; if (a) setTimeout(a, 350); } }
+      const dx = walk.tx - walk.x, dz = walk.tz - walk.z, d = Math.hypot(dx, dz) || 1e-6; // never exactly 0: it is divided by below
+      const last = !walk.route?.length; let left = d; // only slow down for the end of the walk, not at every corner
+      if (!last) { let px = walk.tx, pz = walk.tz; for (const [qx, qz] of walk.route) { left += Math.hypot(qx - px, qz - pz); px = qx; pz = qz; } }
+      const h = heightAt(walk.x, walk.z), climbing = h > 0.05 && h < 4.45; // take the steps at a calmer pace
+      const sp = Math.max(4.2, Math.min(climbing ? 5.5 : 14, left * 0.9));
+      if (d < (last ? 0.15 : 0.3)) { if (walk.route?.length) [walk.tx, walk.tz] = walk.route.shift(); else { walk.tx = walk.tz = null; const a = walk.arrive; walk.arrive = null; if (a) setTimeout(a, 350); } }
       if (walk.tx === null && walk.face) walk.facing = walk.face;
       else {
-        const s = Math.min(d, sp * dt * Math.min(1, d / 1.2 + 0.35));
+        const s = Math.min(d, sp * dt * Math.min(1, left / 1.2 + 0.35));
         let nx = walk.x + dx / d * s, nz = walk.z + dz / d * s;
         const [ax, az] = avoidTrees(nx, nz);
         // pushed by a tree: step sideways round it rather than stopping dead
@@ -971,7 +974,7 @@ requestAnimationFrame((n) => { last = qualityLast = n; loop(n); });
 setTimeout(() => { $('#loading').classList.add('open'); setTimeout(() => $('#loading').remove(), 1200); }, 150); // the gate doors swing open
 
 // help with debugging from the console
-window.__garden = { get present() { return present; }, tour, get tourView() { return tourView; }, Narrator, finishFly: () => { if (fly) fly.t = 1; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, PLACES };
+window.__garden = { goTo, get present() { return present; }, tour, get tourView() { return tourView; }, Narrator, finishFly: () => { if (fly) fly.t = 1; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, PLACES };
 
 // keep working offline if the network drops during a visit (see sw.js)
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
