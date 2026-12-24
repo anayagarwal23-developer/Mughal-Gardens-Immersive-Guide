@@ -235,6 +235,26 @@ function makeTextures(maxAniso) {
     }
   });
   const lampMap = pierced(false), lampGlow = pierced(true);
+  // the road to the gate: beaten earth with two cart ruts, stones, and grass creeping in from both sides
+  const earth = canvasTex(512, (g, s) => {
+    const q = rng(41), W2 = s * 2; // drawn so that top and bottom join
+    g.fillStyle = '#b08a60'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 900; i++) { const x = q() * s, y = q() * s, rr = 6 + q() * 30; g.fillStyle = q() < 0.5 ? 'rgba(214,180,134,.10)' : 'rgba(110,78,48,.09)'; for (const o of [-s, 0, s]) { g.beginPath(); g.ellipse(x, y + o, rr * 0.6, rr * 1.6, 0, 0, 7); g.fill(); } }
+    for (const cx of [0.36, 0.64]) for (const [w, a] of [[46, 0.13], [30, 0.16], [15, 0.2]]) { g.strokeStyle = `rgba(84,56,32,${a})`; g.lineWidth = w; g.beginPath(); for (let y = -20; y <= s + 20; y += 8) g.lineTo(cx * s + Math.sin(y / s * Math.PI * 2) * 5, y); g.stroke(); }
+    for (let i = 0; i < 420; i++) { const x = q() * s, y = q() * s, rr = 0.8 + q() * 2.4; g.fillStyle = 'rgba(70,46,26,.5)'; g.beginPath(); g.arc(x + 1, y + 1, rr, 0, 7); g.fill(); g.fillStyle = q() < 0.5 ? '#cfb48c' : '#a08462'; g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); }
+    // tufts of grass on the verges and a thin line of it between the ruts
+    for (let i = 0; i < 2600; i++) { const mid = i % 7 === 0, e = Math.pow(q(), 1.8) * 0.2, x = mid ? s * (0.5 + (q() - 0.5) * 0.09) : (q() < 0.5 ? e : 1 - e) * s, y = q() * s; g.strokeStyle = ['#6f7f35', '#5d6f2c', '#87914a'][(q() * 3) | 0]; g.globalAlpha = mid ? 0.45 : 0.85; g.lineWidth = 1.6; for (const o of [-s, 0, s]) { g.beginPath(); g.moveTo(x, y + o); g.lineTo(x + (q() - 0.5) * 7, y + o - 5 - q() * 6); g.stroke(); } }
+    g.globalAlpha = 1;
+    // fade out at the sides
+    const im = g.getImageData(0, 0, s, s), d = im.data; for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const e = Math.min(x, s - x) / s + 0.025 * Math.sin(y / s * Math.PI * 6 + (x < s / 2 ? 0 : 2)) + 0.015 * Math.sin(y / s * Math.PI * 14); d[(y * s + x) * 4 + 3] = 255 * Math.max(0, Math.min(1, (e - 0.05) / 0.12)); } g.putImageData(im, 0, 0);
+  });
+  // a leaf of the great wooden gate: planks, iron bands and brass studs
+  const door = canvasTex(512, (g, s) => {
+    const q = rng(42); g.fillStyle = '#5b3820'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 6; i++) { const x = i * s / 6; g.fillStyle = ['#5e3a21', '#543319', '#653f25'][i % 3]; g.fillRect(x, 0, s / 6, s); for (let k = 0; k < 16; k++) { g.strokeStyle = `rgba(35,18,8,${0.1 + q() * 0.18})`; g.lineWidth = 1 + q() * 1.5; g.beginPath(); const gx = x + q() * s / 6; g.moveTo(gx, 0); g.bezierCurveTo(gx + (q() - 0.5) * 12, s * 0.3, gx + (q() - 0.5) * 12, s * 0.7, gx, s); g.stroke(); } g.fillStyle = 'rgba(20,10,4,.75)'; g.fillRect(x - 1.5, 0, 3, s); }
+    for (let j = 0; j < 7; j++) { const y = (j + 0.5) * s / 7; g.fillStyle = '#2c231c'; g.fillRect(0, y - 11, s, 22); g.fillStyle = 'rgba(255,230,190,.14)'; g.fillRect(0, y - 11, s, 3);
+      for (let i = 0; i < 12; i++) { const x = (i + 0.5) * s / 12, gr = g.createRadialGradient(x - 3, y - 3, 1, x, y, 9); gr.addColorStop(0, '#ffe9ae'); gr.addColorStop(0.5, '#c8963a'); gr.addColorStop(1, '#6d4a16'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, 8.5, 0, 7); g.fill(); } }
+  });
   const jaliMap = canvasTex(256, (g, s) => {
     g.fillStyle = '#fff4dc'; g.fillRect(0, 0, s, s);
     g.fillStyle = '#b3a58e'; g.strokeStyle = '#8f826d'; g.lineWidth = 3;
@@ -268,8 +288,8 @@ function makeTextures(maxAniso) {
     g.fillStyle = '#a5452b'; g.fillRect(s - 14, 0, 14, s); g.fillRect(0, s - 14, s, 14);
   });
   ceiling.wrapS = ceiling.wrapT = THREE.MirroredRepeatWrapping;
-  for (const t of [sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, frieze, ceiling]) t.anisotropy = maxAniso;
-  return { sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, frieze, ceiling };
+  for (const t of [sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, frieze, ceiling]) t.anisotropy = maxAniso;
+  return { sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, frieze, ceiling };
 }
 
 // ---------- geometry helpers ----------
@@ -611,6 +631,7 @@ export function createGarden(canvas, opts = {}) {
     inlay: new THREE.MeshStandardMaterial({ map: T.inlay, roughness: 0.35 }),
     lamp: new THREE.MeshStandardMaterial({ userData: { nightGlow: 2.2 }, map: T.lampMap, emissiveMap: T.lampGlow, metalness: 0.45, roughness: 0.4, emissive: '#ffb45a', emissiveIntensity: 1.1 }),
     frieze: new THREE.MeshStandardMaterial({ map: T.frieze, roughness: 0.6 }),
+    door: new THREE.MeshStandardMaterial({ map: T.door, roughness: 0.65 }),
     ceiling: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.3 }, map: T.ceiling, emissiveMap: T.ceiling, emissive: '#ffe6c4', emissiveIntensity: 0.42, roughness: 0.9 }),
     jali: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.75 }, map: T.jaliMap, emissiveMap: T.jaliMap, emissive: '#ffe2a8', emissiveIntensity: 0.55, roughness: 0.6 }),
   };
@@ -672,10 +693,11 @@ export function createGarden(canvas, opts = {}) {
   lawn.rotation.x = -Math.PI / 2; lawn.position.set(0, -0.35, (W.z0 + W.z1) / 2); lawn.receiveShadow = true; scene.add(lawn);
   const outside = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), mats.field);
   outside.rotation.x = -Math.PI / 2; outside.position.y = -0.4; outside.receiveShadow = true; scene.add(outside);
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(9, 600).rotateX(-Math.PI / 2).translate(0, -0.37, W.z1 + 302), new THREE.MeshLambertMaterial({ color: '#c4a27a' }));
-  road.receiveShadow = true; scene.add(road);
-  const forecourt = new THREE.Mesh(new THREE.PlaneGeometry(60, 24).rotateX(-Math.PI / 2).translate(0, -0.37, W.z1 + 13), road.material);
-  forecourt.receiveShadow = true; scene.add(forecourt);
+  T.earth.wrapS = T.earth.wrapT = THREE.RepeatWrapping;
+  const earthMat = new THREE.MeshLambertMaterial({ map: T.earth, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const earthPlane = (w, l, x, z, turn = 0) => { const g = new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * Math.round(l / 12)); const m = new THREE.Mesh(g.rotateY(turn).translate(x, -0.37, z), earthMat); m.receiveShadow = true; scene.add(m); return m; };
+  const road = earthPlane(12, 600, 0, W.z1 + 302);
+  const forecourt = earthPlane(17, 84, 0, W.z1 + 22, Math.PI / 2); // a track along the outside of the wall
 
   // ---- paths (top at y=0) ----
   // the pattern is laid out from the middle of the garden, so it runs unbroken from one walkway into the next
@@ -956,6 +978,16 @@ export function createGarden(canvas, opts = {}) {
   for (let x = -gw / 2 + 0.6; x <= gw / 2; x += 1.6) B.add('sand', box(0.8, 0.9, gd * 0.8, x, gh + 0.05, gz));
   for (const sx of [-1, 1]) chhatri(sx * (gw / 2 - 1.8), gh - 0.36, gz, 1.5);
 
+  // the great wooden gate stands open against the sides of the passage
+  for (const sx of [-1, 1]) {
+    const z1 = gz + gd / 2 - 0.35, g = new THREE.BoxGeometry(3.3, 7.6, 0.16); B.add('door', g.rotateY(Math.PI / 2), M4().makeTranslation(sx * 3.36, 3.86, z1 - 1.65));
+    B.add('gold', new THREE.TorusGeometry(0.2, 0.035, 6, 16).rotateY(Math.PI / 2).translate(sx * 3.2, 2, z1 - 2.7));
+  }
+  // paved apron outside, two steps above the road
+  P(-3.5, 3.5, W.z1, gz + gd / 2 - 0.1); P(-9, 9, gz + gd / 2 - 0.1, W.z1 + 15); B.add('marble', boxFrom(-9.3, 9.3, -0.4, 0.01, W.z1 + 15, W.z1 + 15.35, 2));
+  for (const sx of [-1, 1]) B.add('marble', boxFrom(sx > 0 ? 9 : -9.35, sx > 0 ? 9.35 : -9, -0.4, 0.01, gz + gd / 2, W.z1 + 15.35, 2));
+  B.add('sand', boxFrom(-9.7, 9.7, -0.4, -0.18, W.z1 + 15.35, W.z1 + 15.8));
+
   const solids = B.build(mats, scene);
 
   // ---- water ----
@@ -1097,6 +1129,8 @@ export function createGarden(canvas, opts = {}) {
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
     scene.add(m); return m;
   };
+  // shade trees along the road, as the Mughals planted beside their highways
+  for (let k = 0; k < 11; k++) for (const sx of [-1, 1]) outsideTrees.push({ x: sx * (10.5 + (k * 7 % 3) * 0.5), z: 84 + k * 13 + (sx > 0 ? 4 : 0), s: 3.3 + (k * 5 % 4) * 0.3, c: (k * 3 + (sx > 0 ? 1 : 0)) % 5 / 5, set: true });
   const allTrunks = [...cyp.map(([x, z, s]) => ({ x, z, s: s * 0.8, y: heightAt(x, z) })),
     ...fruitTrees.map(t => ({ x: t.x, z: t.z, s: t.s * 0.75, y: heightAt(t.x, t.z) })),
     ...outsideTrees.map(t => ({ x: t.x, z: t.z, s: t.s * 0.8, y: -0.4 }))];
@@ -1212,7 +1246,7 @@ export function createGarden(canvas, opts = {}) {
     const t = list[i]; const big = t.kind === 3;
     d.position.set(t.x, t.y + t.s * (big ? 0.75 : 0.55), t.z);
     d.scale.set(t.s * (big ? 1.25 : 1), t.s * (big ? 1.1 : 0.95), t.s * (big ? 1.25 : 1)); d.rotation.y = i * 1.7; d.updateMatrix();
-    m.setMatrixAt(i, d.matrix); col.set(t.col).offsetHSL(0, 0, (r() - 0.5) * 0.06); m.setColorAt(i, col);
+    m.setMatrixAt(i, d.matrix); col.set(t.col).offsetHSL(0, 0, t.set ? 0 : (r() - 0.5) * 0.06); m.setColorAt(i, col);
   };
   const crownMesh = im(crownNear, leafMat, crowns.length, placeCrown(crowns));
   dress(crownMesh, crownLeafGeo, leafCardMat, 1.1);
