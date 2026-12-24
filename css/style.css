@@ -45,7 +45,8 @@ svg { flex: none; }
 .hint { top: calc(62px + var(--safe-t)); transition: opacity .5s, transform .5s; white-space: normal; text-align: center; width: max-content; max-width: calc(100% - 32px); }
 .hint b { color: var(--gold-l); font-weight: 600; }
 .hint.hidden { display: block !important; opacity: 0; transform: translate(-50%, -8px); }
-.toast { top: calc(62px + var(--safe-t)); opacity: 0; transition: opacity .3s; }
+.toast { top: calc(62px + var(--safe-t)); opacity: 0; transition: opacity .3s; width: max-content; max-width: calc(100vw - 32px); text-align: center; text-wrap: balance; white-space: normal; border-radius: 20px; line-height: 1.4; }
+body:has(.toast.show) .hint { opacity: 0; }
 .toast.show { opacity: 1; }
 body.touring .hint, body.welcoming .hint, body[data-mode="fly"] .hint { opacity: 0; }
 

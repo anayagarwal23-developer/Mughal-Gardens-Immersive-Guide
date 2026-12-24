@@ -394,8 +394,18 @@ const Sound = (() => {
       o.connect(g).connect(master); o.start(s); o.stop(s + 0.1);
     }
   }
+  // a cricket: a few quick pulses of one high note
+  let night = false;
+  function cricket() {
+    if (!ctx || muted) return;
+    const t = ctx.currentTime, f0 = 4100 + Math.random() * 500, v = 0.004 + Math.random() * 0.006, o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = f0; g.gain.setValueAtTime(0, t);
+    for (let k = 0; k < 3; k++) for (let i = 0; i < 4; i++) { const s = t + k * 0.42 + i * 0.045; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(v, s + 0.012); g.gain.linearRampToValueAtTime(0, s + 0.034); }
+    o.connect(g).connect(master); o.start(t); o.stop(t + 1.2);
+  }
   let stepBuf;
   return {
+    setNight(on) { night = on; },
     start() {
       if (started) { if (ctx.state === 'suspended') ctx.resume(); return; }
       started = true;
@@ -406,7 +416,7 @@ const Sound = (() => {
       water = ctx.createGain(); water.gain.value = 0.05;
       src.connect(f).connect(water).connect(master); src.start();
       stepBuf = noiseBuf(0.12, false);
-      const loop = () => { chirp(); setTimeout(loop, 2500 + Math.random() * 6000); }; setTimeout(loop, 1500);
+      const loop = () => { night ? cricket() : chirp(); setTimeout(loop, night ? 1300 + Math.random() * 1500 : 2500 + Math.random() * 6000); }; setTimeout(loop, 1500);
     },
     setWater(v) { if (water) water.gain.setTargetAtTime(v, ctx.currentTime, 0.4); },
     step() {
@@ -428,6 +438,13 @@ const Sound = (() => {
     },
   };
 })();
+// ---------------- moonlight ----------------
+let night = false, nightTold = false;
+$('#btnNight').onclick = () => {
+  night = !night; G.setNight(night); Sound.start(); Sound.click(); Sound.setNight(night);
+  const b = $('#btnNight'); b.querySelector('use').setAttribute('href', night ? '#i-sun' : '#i-moon'); b.setAttribute('aria-label', night ? 'Back to daylight' : 'See the garden by moonlight');
+  if (night && !nightTold) { nightTold = true; toast('Some Mughal gardens were planted to be enjoyed by moonlight', 4200); }
+};
 function paintMute() { const b = $('#btnSound'); b.setAttribute('aria-pressed', String(!Sound.muted)); b.setAttribute('aria-label', Sound.muted ? 'Sound off' : 'Sound on'); b.querySelector('use').setAttribute('href', Sound.muted ? '#i-mute' : '#i-sound'); }
 $('#btnSound').onclick = () => { Sound.start(); Sound.toggle(); paintMute(); if (Sound.muted) Narrator.stop(); else if (mode === 'tour' && !tour.paused) Narrator.say(TOUR[tour.i].text, tourSpoken); };
 paintMute();
@@ -628,7 +645,7 @@ for (const s of document.querySelectorAll('.sheet')) swipeToClose(s, s.querySele
 function hideHint() { if (hintShown) { hintShown = false; $('#hint').classList.add('hidden'); } }
 function showHint(html) { const h = $('#hint'); h.innerHTML = html; h.classList.remove('hidden'); hintShown = true; }
 let toastT = 0;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
+function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
 
 // ---------------- resize & loop ----------------
 let viewOff = 0, viewSide = false; // how far the picture is shifted to clear a panel (see applyOff)

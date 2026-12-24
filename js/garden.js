@@ -331,14 +331,14 @@ function waterMaterial(sunDir) {
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 }, uDeep: { value: new THREE.Color('#1f5560') }, uSky: { value: new THREE.Color('#8fb7dc') },
-      uSun: { value: sunDir.clone() }, uSunCol: { value: new THREE.Color('#fff0d0') },
+      uSun: { value: sunDir.clone() }, uSunCol: { value: new THREE.Color('#fff0d0') }, uNight: { value: 0 },
     }]),
     vertexShader: `varying vec3 vW;
       #include <fog_pars_vertex>
       void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
       }`,
-    fragmentShader: `uniform float uTime; uniform vec3 uDeep, uSky, uSun, uSunCol; varying vec3 vW;
+    fragmentShader: `uniform float uTime, uNight; uniform vec3 uDeep, uSky, uSun, uSunCol; varying vec3 vW;
       #include <fog_pars_fragment>
       void main(){
         vec2 p = vW.xz; float t = uTime;
@@ -362,7 +362,8 @@ function waterMaterial(sunDir) {
         vec3 deep = mix(uDeep * 0.7, uDeep * 1.25, crest);
         // little sun sparkles on the ripples
         float sp = pow(max(sin(p.x * 9.0 + t * 2.3) * sin(p.y * 8.0 - t * 1.9), 0.0), 24.0) * pow(max(dot(r, normalize(uSun)), 0.0), 10.0);
-        vec3 col = mix(deep, sky, fr) + uSunCol * (spec + sp * 0.35);
+        sky = mix(sky, vec3(0.05, 0.075, 0.15) * (0.35 + smoothstep(0.0, 0.14, r.y)), uNight); deep *= mix(vec3(1.0), vec3(0.10, 0.13, 0.24), uNight);
+        vec3 col = mix(deep, sky, fr) + mix(uSunCol, vec3(0.62, 0.75, 1.0) * 0.7, uNight) * (spec + sp * 0.35);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -374,28 +375,43 @@ function waterMaterial(sunDir) {
 function skyMaterial(sunDir) {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { uSun: { value: sunDir.clone() }, uTime: { value: 0 } },
-    vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform vec3 uSun; uniform float uTime; varying vec3 vD;
+    uniforms: { uSun: { value: sunDir.clone() }, uTime: { value: 0 }, uNight: { value: 0 } },
+    vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform vec3 uSun; uniform float uTime, uNight; varying vec3 vP;
       float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
       float fbm(vec2 p){ float a = 0.5, v = 0.0; for (int i = 0; i < 4; i++){ v += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return v; }
       void main(){
+        vec3 vD = normalize(vP); // per pixel, or the sun and moon are lost between the dome's corners
         float y = max(vD.y, 0.0);
-        vec3 zen = vec3(0.20,0.42,0.78), hor = vec3(0.98,0.84,0.62), mid = vec3(0.50,0.66,0.86);
+        vec3 zen = mix(vec3(0.20,0.42,0.78), vec3(0.008,0.014,0.045), uNight), hor = mix(vec3(0.98,0.84,0.62), vec3(0.045,0.062,0.125), uNight), mid = mix(vec3(0.50,0.66,0.86), vec3(0.022,0.036,0.09), uNight);
         vec3 c = mix(hor, mid, smoothstep(0.0, 0.18, y)); c = mix(c, zen, smoothstep(0.15, 0.75, y));
         if (vD.y < 0.0) c = hor * 0.95;
+        // stars: one in a few cells of a fine grid over the sky, gently twinkling, hidden by cloud
+        if (uNight > 0.3 && vD.y > 0.0) {
+          vec3 q = abs(vD); vec2 sp = (q.x > q.y && q.x > q.z ? vD.yz / q.x : q.y > q.z ? vD.xz / q.y : vD.xy / q.z) * 55.0;
+          vec2 id = floor(sp) + (q.x > q.y && q.x > q.z ? 17.0 * sign(vD.x) : q.y > q.z ? 130.0 : 290.0 * sign(vD.z)); float k = h2(id);
+          vec2 off = fract(sp) - 0.5 - (vec2(h2(id + 3.1), h2(id + 8.7)) - 0.5) * 0.6;
+          float st = step(0.80, k) * (1.0 - smoothstep(0.03, 0.05 + 0.09 * h2(id + 5.5), length(off))) * (0.35 + 0.9 * h2(id + 1.7));
+          c += vec3(0.85, 0.9, 1.0) * st * (0.8 + 0.2 * sin(uTime * (1.0 + k * 2.0) + k * 90.0)) * smoothstep(0.3, 1.0, uNight) * smoothstep(0.03, 0.3, vD.y);
+        }
         // soft drifting clouds, thinning toward the horizon
         if (vD.y > 0.02) {
           vec2 cp = vD.xz / (vD.y + 0.12) * 1.6 + vec2(uTime * 0.012, uTime * 0.005);
           float cl = smoothstep(0.52, 0.78, fbm(cp));
           float lit = 0.5 + 0.5 * fbm(cp * 1.7 + 3.0);
           vec3 ccol = mix(vec3(0.86, 0.80, 0.76), vec3(1.0, 0.95, 0.86), lit);
+          ccol = mix(ccol, vec3(0.055, 0.07, 0.125) * (0.6 + lit), uNight);
           c = mix(c, ccol, cl * smoothstep(0.02, 0.22, vD.y) * 0.85);
         }
         float s = max(dot(vD, normalize(uSun)), 0.0);
-        c += vec3(1.0,0.78,0.5) * (pow(s, 8.0) * 0.35 + pow(s, 60.0) * 0.6) + vec3(1.0,0.95,0.85) * smoothstep(0.9993, 0.9997, s) * 1.5;
+        vec3 day = vec3(1.0,0.78,0.5) * (pow(s, 8.0) * 0.35 + pow(s, 60.0) * 0.6) + vec3(1.0,0.95,0.85) * smoothstep(0.9993, 0.9997, s) * 1.5;
+        // the full moon, with its grey seas, and a soft halo
+        float disc = smoothstep(0.99966, 0.99971, s);
+        vec3 moon = vec3(0.30,0.40,0.62) * (pow(s, 24.0) * 0.12 + pow(s, 300.0) * 0.35);
+        moon += disc * vec3(1.0,0.97,0.88) * (1.5 - 0.95 * smoothstep(0.42, 0.68, fbm(vD.xy * 95.0)));
+        c += mix(day, moon, uNight);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -406,7 +422,7 @@ function skyMaterial(sunDir) {
 function fountainMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uScale: { value: 300 } },
+    uniforms: { uTime: { value: 0 }, uScale: { value: 300 }, uNight: { value: 0 } },
     vertexShader: `attribute vec3 aOrigin; attribute vec4 aJet; uniform float uTime; uniform float uScale; varying float vA;
       void main(){
         float life = aJet.w; float tt = fract(uTime / life + aJet.z) * life;
@@ -419,9 +435,9 @@ function fountainMaterial() {
         gl_PointSize = clamp(uScale * position.y / -mv.z, 1.5, 22.0);
       }`,
     // soft round droplets: bright core fading to nothing, so close up it reads as spray, not dots
-    fragmentShader: `varying float vA; void main(){ vec2 c = gl_PointCoord - 0.5; float d = dot(c,c); if (d > 0.25) discard;
+    fragmentShader: `uniform float uNight; varying float vA; void main(){ vec2 c = gl_PointCoord - 0.5; float d = dot(c,c); if (d > 0.25) discard;
         float a = exp(-d * 14.0) - 0.03;
-        gl_FragColor = vec4(mix(vec3(0.80, 0.90, 0.97), vec3(1.0), a), vA * 0.8 * a); }`,
+        gl_FragColor = vec4(mix(vec3(0.80, 0.90, 0.97), vec3(1.0), a) * mix(vec3(1.0), vec3(0.42, 0.52, 0.78), uNight), vA * 0.8 * a); }`,
   });
 }
 
@@ -465,17 +481,17 @@ export function createGarden(canvas, opts = {}) {
     plinth: new THREE.MeshStandardMaterial({ map: T.plinth, roughness: 0.85 }),
     floor: new THREE.MeshStandardMaterial({ map: T.floor, roughness: 0.3 }),
     inlay: new THREE.MeshStandardMaterial({ map: T.inlay, roughness: 0.35 }),
-    jali: new THREE.MeshStandardMaterial({ map: T.jaliMap, emissiveMap: T.jaliMap, emissive: '#ffe2a8', emissiveIntensity: 0.55, roughness: 0.6 }),
+    jali: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.75 }, map: T.jaliMap, emissiveMap: T.jaliMap, emissive: '#ffe2a8', emissiveIntensity: 0.55, roughness: 0.6 }),
   };
 
   // blind arches on the walls and terrace: a shallow sandstone niche with soft shade round its edge and an inset marble line,
   // instead of a flat dark patch (the UVs of archShapeGeo are in metres, so each texture is fitted to one niche size)
   const nicheMat = (NW, NH, deep = false) => {
-    const tex = canvasTex(256, (g, S) => {
+    const draw = (g, S, glow) => {
       const X = (x) => (x / NW + 0.5) * S, Y = (y) => (1 - y / NH) * S;
       const path = (pts) => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p.x), Y(p.y)) : g.moveTo(X(p.x), Y(p.y))); };
       g.fillStyle = '#a4573a'; g.fillRect(0, 0, S, S);
-      noise(g, S, 1400, ['#8e4930', '#b8674a', '#9a5236'], 1, 2.5, 0.35, rng(7));
+      if (!glow) noise(g, S, 1400, ['#8e4930', '#b8674a', '#9a5236'], 1, 2.5, 0.35, rng(7));
       const v = g.createLinearGradient(0, 0, 0, S); v.addColorStop(0, 'rgba(35,12,4,0.5)'); v.addColorStop(0.45, 'rgba(35,12,4,0.12)'); v.addColorStop(1, 'rgba(35,12,4,0.05)');
       g.fillStyle = v; g.fillRect(0, 0, S, S);
       // soft shade just inside the opening, as if the niche had depth
@@ -493,6 +509,10 @@ export function createGarden(canvas, opts = {}) {
           g.beginPath(); g.moveTo(xx, yy - step * 0.36); g.lineTo(xx + step * 0.3, yy); g.lineTo(xx, yy + step * 0.36); g.lineTo(xx - step * 0.3, yy); g.closePath(); g.fill();
         }
         g.restore();
+        if (glow) { // for the night: only the light through the screen, black everywhere else
+          g.globalCompositeOperation = 'destination-in'; path(archPoints(0, jy, jw, jh, 16)); g.closePath(); g.fillStyle = '#fff'; g.fill();
+          g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#000'; g.fillRect(0, 0, S, S); return;
+        }
         g.lineWidth = 4; g.strokeStyle = 'rgba(236,224,206,0.85)'; path(archPoints(0, jy, jw, jh, 16)); g.closePath(); g.stroke();
         g.fillStyle = 'rgba(236,224,206,0.7)'; g.fillRect(X(-jw / 2 - 0.15), Y(jy) - 1, X(jw / 2 + 0.15) - X(-jw / 2 - 0.15), 5);
       } else {
@@ -500,9 +520,15 @@ export function createGarden(canvas, opts = {}) {
         g.lineWidth = 3; g.strokeStyle = 'rgba(236,224,206,0.75)'; path(archPoints(0, 0.55, NW - 0.75, NH - 0.95, 16)); g.closePath(); g.stroke();
         g.fillStyle = 'rgba(236,224,206,0.6)'; g.fillRect(X(-NW / 2), Y(0.5), S, 4);
       }
-    });
-    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.repeat.set(1 / NW, 1 / NH); tex.offset.set(0.5, 0); tex.anisotropy = T.floor.anisotropy;
-    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
+    };
+    const make = (glow) => {
+      const tex = canvasTex(256, (g, S) => draw(g, S, glow));
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.repeat.set(1 / NW, 1 / NH); tex.offset.set(0.5, 0); tex.anisotropy = T.floor.anisotropy;
+      return tex;
+    };
+    const m = new THREE.MeshStandardMaterial({ map: make(false), roughness: 0.95 });
+    if (deep) { m.emissiveMap = make(true); m.emissive.set('#ff9a3a'); m.emissiveIntensity = 0; m.userData.nightGlow = 1.5; }
+    return m;
   };
   mats.niche = nicheMat(2.6, 4.2); mats.niche2 = nicheMat(2.8, 3.3); mats.bay = nicheMat(3.0, 5.4, true); mats.gateBay = nicheMat(2.7, 4.5, true); mats.gateBay2 = nicheMat(2.7, 4.0, true); mats.drumBay = nicheMat(1.3, 2.6, true);
 
@@ -1171,7 +1197,8 @@ export function createGarden(canvas, opts = {}) {
     return g;
   };
   scene.add(new THREE.Mesh(ridge(560, 8, 46, 5), new THREE.MeshLambertMaterial({ color: '#7d8a5c', side: THREE.DoubleSide })));
-  scene.add(new THREE.Mesh(ridge(840, 30, 120, 9), new THREE.MeshBasicMaterial({ color: '#b8bcbc', fog: false, side: THREE.DoubleSide })));
+  const farHills = new THREE.MeshBasicMaterial({ color: '#b8bcbc', fog: false, side: THREE.DoubleSide });
+  scene.add(new THREE.Mesh(ridge(840, 30, 120, 9), farHills));
 
   // ---- birds (kites circling) ----
   const birds = [];
@@ -1240,6 +1267,66 @@ export function createGarden(canvas, opts = {}) {
     pm.dispose();
     hemi.intensity = 0.85;
   }
+
+  // ---- moonlight ----
+  // little clay oil lamps along the marble edges of the channels and the pool, lit only at night
+  const lampAt = [];
+  for (let d = 12; d <= 56; d += 4) for (const s of [-1, 1]) {
+    lampAt.push([s * 1.34, 0.1, d]); if (d < 52) lampAt.push([s * 1.34, 0.1, -d]);
+    if (d < 56) lampAt.push([d, 0.1, s * 1.34], [-d, 0.1, s * 1.34]);
+  }
+  for (const a of [-7.3, -3.65, 0, 3.65]) lampAt.push([a, 0.39, -7.3], [7.3, 0.39, a], [-a, 0.39, 7.3], [-7.3, 0.39, -a]);
+  for (let i = 1; i < 9; i += 2) for (const s of [-1, 1]) lampAt.push([s * 4.7, (i + 1) * TERRACE.h / 9 + 0.05, TERRACE.z1 + 6 - (i + 0.5) * (6 / 9)]);
+  const lampPos = [...lampAt.flat(), 0, TERRACE.h + 8, TOMB.z]; // and the hanging lamp in the tomb
+  const lampSize = [...lampAt.map(() => 0.9), 6];
+  const lampMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: shared.uTime, uScale: fmat.uniforms.uScale, uNight: { value: 0 } },
+    vertexShader: `attribute float aSize; uniform float uTime, uScale, uNight; varying float vF;
+      void main(){
+        float ph = position.x * 3.1 + position.z * 1.7;
+        vF = uNight * (0.84 + 0.1 * sin(uTime * 7.0 + ph) + 0.06 * sin(uTime * 17.0 + ph * 2.3));
+        vec4 mv = modelViewMatrix * vec4(position + vec3(0.0, 0.09, 0.0), 1.0);
+        gl_PointSize = clamp(uScale * aSize / -mv.z, 3.0, 400.0);
+        mv.xyz *= 1.0 - 0.35 / max(-mv.z, 1.0); // a touch nearer, so the kerb doesn't slice the halo
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying float vF; void main(){
+        vec2 c = (gl_PointCoord - 0.5) * 2.0; float d = length(c); if (d > 1.0) discard;
+        float flame = exp(-dot(c * vec2(1.7, 1.0), c * vec2(1.7, 1.0)) * 90.0), halo = pow(1.0 - d, 3.0);
+        gl_FragColor = vec4((vec3(1.0, 0.85, 0.5) * flame * 1.6 + vec3(1.0, 0.45, 0.12) * halo * 0.45) * vF, 1.0); }`,
+  });
+  const lampGeo = new THREE.BufferGeometry(); lampGeo.setAttribute('position', new THREE.Float32BufferAttribute(lampPos, 3));
+  lampGeo.setAttribute('aSize', new THREE.Float32BufferAttribute(lampSize, 1));
+  const lamps = new THREE.Points(lampGeo, lampMat);
+  // the pool of warm light each lamp throws on the stone
+  const glowTex = canvasTex(128, (g, S) => {
+    const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    for (let i = 0; i <= 10; i++) { const v = Math.round(255 * Math.pow(1 - i / 10, 2.4)); gr.addColorStop(i / 10, `rgb(${v},${v},${v})`); }
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  });
+  const glowMat = new THREE.MeshBasicMaterial({ color: '#ff7a24', map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, fog: false });
+  const glows = [...lampAt.map(([x, y, z]) => [x, y - 0.02, z, 1.7]), [0, TERRACE.h + 0.22, TOMB.z, 9]];
+  const glowMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), glowMat, glows.length);
+  glows.forEach(([x, y, z, q], i) => { dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(q, 1, q); dummy.updateMatrix(); glowMesh.setMatrixAt(i, dummy.matrix); });
+  glowMesh.renderOrder = 2; lamps.renderOrder = 3; lamps.visible = glowMesh.visible = false; scene.add(glowMesh, lamps);
+
+  // everything that changes between day and moonlight, blended by one number (0 = day, 1 = night)
+  let night = 0, nightTo = 0;
+  const glowing = new Set(), DAY = { fog: horizon.clone(), sun: sun.color.clone(), sunI: sun.intensity, sky: hemi.color.clone(), gnd: hemi.groundColor.clone(), hemi: hemi.intensity, env: scene.environmentIntensity, far: farHills.color.clone() };
+  const NIGHT = { fog: new THREE.Color().setRGB(0.045, 0.062, 0.125), sun: new THREE.Color('#a4bcff'), sunI: 1.5, sky: new THREE.Color('#5f7fcf'), gnd: new THREE.Color('#263052'), hemi: 0.62, env: 0.035, far: new THREE.Color().setRGB(0.03, 0.042, 0.09) };
+  scene.traverse((o) => { const m = o.material; if (m?.emissive && (m.emissive.r + m.emissive.g + m.emissive.b > 0)) { m.userData.day = m.emissiveIntensity; glowing.add(m); } });
+  function applyNight() {
+    const n = THREE.MathUtils.smoothstep(night, 0, 1), L = THREE.MathUtils.lerp;
+    horizon.lerpColors(DAY.fog, NIGHT.fog, n); sun.color.lerpColors(DAY.sun, NIGHT.sun, n); sun.intensity = L(DAY.sunI, NIGHT.sunI, n);
+    hemi.color.lerpColors(DAY.sky, NIGHT.sky, n); hemi.groundColor.lerpColors(DAY.gnd, NIGHT.gnd, n); hemi.intensity = L(DAY.hemi, NIGHT.hemi, n);
+    scene.environmentIntensity = L(DAY.env, NIGHT.env, n); farHills.color.lerpColors(DAY.far, NIGHT.far, n); scene.fog.color.copy(horizon);
+    for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? 0.1, n);
+    for (const m of [skyMat, water, fmat, lampMat]) m.uniforms.uNight.value = n;
+    glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02;
+    // day creatures go to roost
+    bfMesh.visible = n < 0.5; for (const b of [...birds, ...parrots]) b.g.visible = n < 0.5;
+  }
+  const setNight = (on, now) => { nightTo = on ? 1 : 0; if (now) { night = nightTo; applyNight(); } };
 
   // things a tap can land on (tiny things such as flowers and grass are found by distance instead)
   const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, farCrownMesh, trunkMesh, fruitMesh];
@@ -1313,6 +1400,7 @@ export function createGarden(canvas, opts = {}) {
 
   function update(dt, t) {
     dressNear();
+    if (night !== nightTo) { night = nightTo > night ? Math.min(1, night + dt / 2.6) : Math.max(0, night - dt / 2.6); applyNight(); }
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     for (const b of birds) {
@@ -1338,5 +1426,5 @@ export function createGarden(canvas, opts = {}) {
     bfMesh.instanceMatrix.needsUpdate = true;
   }
 
-  return { renderer, scene, camera, update, pickables, identify, findPlant, sun };
+  return { renderer, scene, camera, update, pickables, identify, findPlant, setNight, sun };
 }
