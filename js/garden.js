@@ -1610,7 +1610,8 @@ export function createGarden(canvas, opts = {}) {
   const mirrorCam = new THREE.PerspectiveCamera(), mirrorV = new THREE.Vector4(), mirrorP = new THREE.Plane(), mirrorQ = new THREE.Vector4();
   const mirrorRT = new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType, samples: 0 });
   water.uniforms.uMirror.value = mirrorRT.texture;
-  for (const o of [skyMesh, hillsNear, hillsFar, ...solids, cypMesh, crownMesh, ...(lowPower ? [] : [farCrownMesh, trunkMesh]), lamps, sun, hemi]) o.layers.enable(1);
+  const mirrored = [skyMesh, hillsNear, hillsFar, ...solids, cypMesh, crownMesh, ...(lowPower ? [] : [farCrownMesh, trunkMesh]), lamps, sun, hemi];
+  for (const o of mirrored) o.layers.enable(1);
   mirrorCam.layers.set(1); mirrorCam.matrixAutoUpdate = false;
   const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   let mirrorTick = 0;
@@ -1675,7 +1676,17 @@ export function createGarden(canvas, opts = {}) {
   }
 
   // get the mirror ready while the loading screen is up, so the first landing by the water doesn't stutter
-  camera.position.set(0, 1.7, 50); camera.lookAt(0, 5, -75); reflect(true); renderer.setRenderTarget(null);
+  // All shaders (for the screen and for the mirror) are handed to the graphics chip together, so it can build them side by side
+  // while the loading screen keeps moving, instead of one by one with everything frozen.
+  async function prepare() {
+    camera.position.set(0, 1.7, 50); camera.lookAt(0, 5, -75); camera.updateMatrixWorld();
+    try {
+      renderer.setRenderTarget(mirrorRT); const jobs = mirrored.map((o) => renderer.compileAsync(o, camera, scene));
+      renderer.setRenderTarget(null); jobs.push(renderer.compileAsync(scene, camera));
+      await Promise.race([Promise.all(jobs), new Promise((ok) => setTimeout(ok, 6000))]);
+    } catch (e) { console.warn(e); } // they are then built at the first drawing, as before
+    renderer.setRenderTarget(null); reflect(true);
+  }
 
-  return { renderer, scene, camera, update, pickables, identify, findPlant, setNight, setDetail, sun };
+  return { renderer, scene, camera, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
 }

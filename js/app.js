@@ -960,9 +960,10 @@ function loop(now) {
   }
   requestAnimationFrame(loop);
 }
-// render shadows once things are in place, then start
+// build the shaders, render shadows once things are in place, then start
+await G.prepare();
 renderer.render(scene, camera);
-requestAnimationFrame((n) => { last = n; loop(n); });
+requestAnimationFrame((n) => { last = qualityLast = n; loop(n); });
 setTimeout(() => { $('#loading').classList.add('hidden'); }, 150);
 
 // help with debugging from the console
