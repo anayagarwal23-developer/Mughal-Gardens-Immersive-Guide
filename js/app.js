@@ -471,9 +471,13 @@ const Sound = (() => {
 let postcard = null, postcardURL = '';
 function placeInView() {
   if (mode === 'overview') return 'The garden from above';
+  // from the terrace, looking back down the water
+  const dir = camera.getWorldDirection(new THREE.Vector3());
+  if (camera.position.y > 5 && heightAt(camera.position.x, camera.position.z) > 4 && camera.position.z > TOMB.z + TOMB.half && dir.z > 0.6) return 'View from the Terrace';
   let best = null, bd = 70;
   for (const pl of PLACES) {
-    const v = tmpV.set(...pl.at), d = v.distanceTo(camera.position); v.project(camera);
+    if (pl.id === 'view') continue; // a place to look from, not at
+    const v = tmpV.set(...pl.at), d = v.distanceTo(camera.position) * (pl.id === 'tomb' ? 0.4 : 1); v.project(camera); // the tomb outranks the steps in front of it
     if (v.z < 1 && Math.abs(v.x) < 0.75 && Math.abs(v.y) < 0.95 && d < bd) { bd = d; best = pl; }
   }
   return best ? best.name : 'In the garden';

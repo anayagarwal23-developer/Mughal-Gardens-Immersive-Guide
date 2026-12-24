@@ -157,6 +157,20 @@ body.touring .tour { transform: none; }
 .prose h3 { font-size: 24px; margin: 22px 0 4px; color: var(--ink); }
 .prose ul { padding-left: 20px; }
 .prose li { margin-bottom: 6px; }
+.prose > p:first-child { margin-top: 0; }
+/* how to use it: the same buttons you see on screen, beside what they do */
+.prose .howto, .prose .visit { list-style: none; padding: 0; }
+.prose .howto { padding: 4px 16px; }
+.howto { margin: 10px 0 0; background: #fff; border-radius: 18px; box-shadow: 0 2px 14px rgba(70, 40, 15, .07); }
+.prose .howto li { display: flex; align-items: center; gap: 14px; margin: 0; padding: 12px 0; line-height: 1.45; }
+.howto li + li { border-top: 1px solid rgba(120, 80, 40, .13); }
+.howicon { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: #2c1c13; color: #fbf6ec; }
+.howicon.gold { color: var(--gold-l); }
+.howicon svg { width: 21px; height: 21px; }
+.visit { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 20px; }
+.prose .visit li { margin: 0; padding: 12px 14px 11px; background: #fff; border-radius: 14px; border-top: 3px solid var(--sand); box-shadow: 0 2px 14px rgba(70, 40, 15, .07); line-height: 1.25; }
+.visit b { display: block; font-size: 20px; font-weight: 600; color: var(--ink); }
+.visit span { font-size: 14px; color: var(--sand-d); }
 
 /* plan */
 .planwrap { max-width: 440px; margin: 0 auto; background: #fff; border-radius: 18px; padding: 10px; box-shadow: 0 2px 14px rgba(35, 22, 15, .08); }
