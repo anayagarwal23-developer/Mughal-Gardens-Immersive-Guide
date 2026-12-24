@@ -331,14 +331,14 @@ function waterMaterial(sunDir) {
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 }, uDeep: { value: new THREE.Color('#1f5560') }, uSky: { value: new THREE.Color('#8fb7dc') },
-      uSun: { value: sunDir.clone() }, uSunCol: { value: new THREE.Color('#fff0d0') }, uNight: { value: 0 },
+      uSun: { value: sunDir.clone() }, uSunCol: { value: new THREE.Color('#fff0d0') }, uNight: { value: 0 }, uMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 },
     }]),
-    vertexShader: `varying vec3 vW;
+    vertexShader: `varying vec3 vW; varying vec4 vM; uniform mat4 uMirrorM;
       #include <fog_pars_vertex>
-      void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
+      void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vM = uMirrorM * w; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
       }`,
-    fragmentShader: `uniform float uTime, uNight; uniform vec3 uDeep, uSky, uSun, uSunCol; varying vec3 vW;
+    fragmentShader: `uniform float uTime, uNight, uMirrorOn; uniform sampler2D uMirror; uniform vec3 uDeep, uSky, uSun, uSunCol; varying vec3 vW; varying vec4 vM;
       #include <fog_pars_fragment>
       void main(){
         vec2 p = vW.xz; float t = uTime;
@@ -363,6 +363,13 @@ function waterMaterial(sunDir) {
         // little sun sparkles on the ripples
         float sp = pow(max(sin(p.x * 9.0 + t * 2.3) * sin(p.y * 8.0 - t * 1.9), 0.0), 24.0) * pow(max(dot(r, normalize(uSun)), 0.0), 10.0);
         sky = mix(sky, vec3(0.05, 0.075, 0.15) * (0.35 + smoothstep(0.0, 0.14, r.y)), uNight); deep *= mix(vec3(1.0), vec3(0.10, 0.13, 0.24), uNight);
+        // the real reflection of the tomb, trees and sky, shaken by the ripples (more up and down than sideways, as on real water)
+        if (uMirrorOn > 0.0) {
+          vec2 uv = vM.xy / vM.w + d * vec2(0.09, 0.25);
+          vec3 m = texture2D(uMirror, clamp(uv, 0.002, 0.998)).rgb;
+          sky = mix(sky, m, uMirrorOn);
+          fr = mix(fr, 0.10 + 0.82 * pow(1.0 - max(dot(normalize(vec3(d.x * 0.5, 1.0, d.y * 0.5)), v), 0.0), 3.2), uMirrorOn);
+        }
         vec3 col = mix(deep, sky, fr) + mix(uSunCol, vec3(0.62, 0.75, 1.0) * 0.7, uNight) * (spec + sp * 0.35);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -459,7 +466,7 @@ export function createGarden(canvas, opts = {}) {
   const sunDir = new THREE.Vector3(-0.55, 0.42, 0.72).normalize();
 
   const skyMat = skyMaterial(sunDir);
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), skyMat));
+  const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), skyMat); scene.add(skyMesh);
   const hemi = new THREE.HemisphereLight('#c3d8f2', '#8f7450', 1.25); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffd7a6', 2.7);
   sun.position.copy(sunDir).multiplyScalar(200); sun.target.position.set(0, 0, -15);
@@ -1271,9 +1278,9 @@ export function createGarden(canvas, opts = {}) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     return g;
   };
-  scene.add(new THREE.Mesh(ridge(560, 8, 46, 5), new THREE.MeshLambertMaterial({ color: '#7d8a5c', side: THREE.DoubleSide })));
+  const hillsNear = new THREE.Mesh(ridge(560, 8, 46, 5), new THREE.MeshLambertMaterial({ color: '#7d8a5c', side: THREE.DoubleSide })); scene.add(hillsNear);
   const farHills = new THREE.MeshBasicMaterial({ color: '#b8bcbc', fog: false, side: THREE.DoubleSide });
-  scene.add(new THREE.Mesh(ridge(840, 30, 120, 9), farHills));
+  const hillsFar = new THREE.Mesh(ridge(840, 30, 120, 9), farHills); scene.add(hillsFar);
 
   // ---- birds (kites circling) ----
   const birds = [];
@@ -1489,6 +1496,46 @@ export function createGarden(canvas, opts = {}) {
     return 'path';
   }
 
+  // ---- the mirror in the water ----
+  // draw the big things (buildings, trees, sky, lamps) once more from below the water's surface into a small picture,
+  // which the water then shows. Only near the ground, and every other frame on slower phones.
+  let MIRROR_Y = -0.12;
+  const mirrorCam = new THREE.PerspectiveCamera(), mirrorV = new THREE.Vector4(), mirrorP = new THREE.Plane(), mirrorQ = new THREE.Vector4();
+  const mirrorRT = new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType, samples: 0 });
+  water.uniforms.uMirror.value = mirrorRT.texture;
+  for (const o of [skyMesh, hillsNear, hillsFar, ...solids, cypMesh, crownMesh, ...(lowPower ? [] : [farCrownMesh, trunkMesh]), lamps, sun, hemi]) o.layers.enable(1);
+  mirrorCam.layers.set(1); mirrorCam.matrixAutoUpdate = false;
+  const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+  let mirrorTick = 0;
+  function reflect(force) {
+    const on = 1 - THREE.MathUtils.smoothstep(camera.position.y, 16, 26);
+    water.uniforms.uMirrorOn.value = on;
+    if (on <= 0 || (!force && lowPower && (mirrorTick++ & 1))) return;
+    camera.updateMatrixWorld();
+    // the little pools stand higher than the channels: next to one, mirror at its level
+    MIRROR_Y = QF.some(([qx, qz]) => Math.hypot(camera.position.x - qx, camera.position.z - qz) < 11) ? 0.25 : -0.12;
+    const h = lowPower ? 384 : 640, w = Math.max(128, Math.round(h * Math.min(1.6, camera.aspect)));
+    if (mirrorRT.width !== w || mirrorRT.height !== h) mirrorRT.setSize(w, h);
+    // the same camera, turned upside down in the water's surface
+    const e = camera.matrixWorld.elements, m = mirrorCam.matrixWorld;
+    const pos = new THREE.Vector3(e[12], 2 * MIRROR_Y - e[13], e[14]), fwd = new THREE.Vector3(-e[8], e[9], -e[10]), up = new THREE.Vector3(e[4], -e[5], e[6]);
+    const zc = fwd.clone().negate(), yc = up.clone().negate(), xc = new THREE.Vector3().crossVectors(yc, zc);
+    m.makeBasis(xc, yc, zc).setPosition(pos); mirrorCam.matrix.copy(m); mirrorCam.matrixWorldInverse.copy(m).invert();
+    // the picture comes out turned by half a turn, so the projection is turned to match
+    mirrorCam.projectionMatrix.copy(camera.projectionMatrix);
+    const pe = mirrorCam.projectionMatrix.elements; pe[8] = -pe[8]; pe[9] = -pe[9];
+    water.uniforms.uMirrorM.value.copy(bias).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
+    // cut away everything under the water, so the paving's underside is not in the way (oblique near plane)
+    mirrorP.setComponents(0, 1, 0, -(MIRROR_Y + 0.02)).applyMatrix4(mirrorCam.matrixWorldInverse);
+    mirrorV.set(mirrorP.normal.x, mirrorP.normal.y, mirrorP.normal.z, mirrorP.constant);
+    mirrorQ.set((Math.sign(mirrorV.x) + pe[8]) / pe[0], (Math.sign(mirrorV.y) + pe[9]) / pe[5], -1, (1 + pe[10]) / pe[14]);
+    mirrorV.multiplyScalar(2 / mirrorV.dot(mirrorQ));
+    pe[2] = mirrorV.x; pe[6] = mirrorV.y; pe[10] = mirrorV.z + 1; pe[14] = mirrorV.w;
+    mirrorCam.projectionMatrixInverse.copy(mirrorCam.projectionMatrix).invert();
+    const bg = scene.background; scene.background = null;
+    renderer.setRenderTarget(mirrorRT); renderer.clear(); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null);
+    scene.background = bg;
+  }
   function update(dt, t) {
     dressNear(); showBeds();
     if (night !== nightTo) { night = nightTo > night ? Math.min(1, night + dt / 2.6) : Math.max(0, night - dt / 2.6); applyNight(); }
@@ -1515,7 +1562,11 @@ export function createGarden(canvas, opts = {}) {
       bfMesh.setMatrixAt(i, dummy.matrix);
     }
     bfMesh.instanceMatrix.needsUpdate = true;
+    reflect(dt === 0);
   }
+
+  // get the mirror ready while the loading screen is up, so the first landing by the water doesn't stutter
+  camera.position.set(0, 1.7, 50); camera.lookAt(0, 5, -75); reflect(true); renderer.setRenderTarget(null);
 
   return { renderer, scene, camera, update, pickables, identify, findPlant, setNight, sun };
 }
