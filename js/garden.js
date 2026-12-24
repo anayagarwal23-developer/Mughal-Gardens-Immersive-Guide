@@ -813,7 +813,16 @@ export function createGarden(canvas, opts = {}) {
 
   // ---- trees ----
   const r = rng(42);
-  const trunkMat = new THREE.MeshLambertMaterial({ color: '#5a4030' });
+  // bark: long uneven ridges and dark cracks running up the trunk
+  const barkTex = canvasTex(256, (g, S) => {
+    const q = rng(31); g.fillStyle = '#b9a596'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 260; i++) {
+      const x = q() * S, y = q() * S, h = S * (0.1 + q() * 0.3), dark = q() < 0.6;
+      g.strokeStyle = dark ? `rgba(52,32,20,${0.25 + q() * 0.4})` : `rgba(236,220,200,${0.15 + q() * 0.3})`; g.lineWidth = 1 + q() * (dark ? 4 : 3);
+      for (const [ox, oy] of [[0, 0], [0, -S], [S, 0], [-S, 0]]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.quadraticCurveTo(x + ox + (q() - 0.5) * 12, y + oy + h / 2, x + ox + (q() - 0.5) * 8, y + oy + h); g.stroke(); }
+    }
+  });
+  const trunkMat = new THREE.MeshLambertMaterial({ color: '#8a6a50', map: barkTex, emissive: '#1a110a' });
   const cypressMat = swayMaterial({ color: '#34522a' }, 0.012, true);
   const leafMat = swayMaterial({ vertexColors: true }, 0.02, true);
   // light coming through and bouncing under the leaves, so the shaded side of a crown is deep green, not black
@@ -824,7 +833,19 @@ export function createGarden(canvas, opts = {}) {
     const g = lathe([[0.001, 0.9], [0.75, 1.3], [1.15, 2.6], [1.2, 4.0], [1.0, 5.6], [0.65, 7.2], [0.25, 8.4], [0.001, 9.0]], 9);
     return g;
   })();
-  const trunkGeo = new THREE.CylinderGeometry(0.11, 0.21, 1.6, 10, 2).translate(0, 0.8, 0);
+  // a trunk that flares into roots at the ground and forks into branches under the leaves
+  const trunkGeo = (() => {
+    const g = new THREE.CylinderGeometry(1, 1, 1.6, 9, 5, true).translate(0, 0.8, 0), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)), foot = Math.pow(1 - y / 1.6, 5);
+      const rad = 0.13 - 0.035 * y / 1.6 + foot * (0.085 + 0.045 * Math.cos(a * 4 + 0.6)), lean = Math.sin(y * 2.2) * 0.022;
+      p.setX(i, Math.cos(a) * rad + lean); p.setZ(i, Math.sin(a) * rad - lean * 0.6);
+    }
+    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * 1.5);
+    const limbs = [[0.3, 0.95, 0.5], [2.5, 1.1, 0.46], [4.4, 0.85, 0.42]].map(([a, y, len]) =>
+      new THREE.CylinderGeometry(0.028, 0.062, len, 5, 1, true).translate(0, len / 2, 0).rotateZ(-0.75).rotateY(-a).translate(Math.cos(a) * 0.05, y, Math.sin(a) * 0.05));
+    const m = mergeGeometries([g, ...limbs]); m.computeVertexNormals(); return m;
+  })();
   const makeCrown = (detail) => {
     const rr = rng(3), parts = [];
     for (const [cx, cy, cz, sc] of [[0, 0.15, 0, 0.82], [0.42, -0.08, 0.2, 0.62], [-0.38, -0.05, -0.25, 0.64], [0.05, 0.05, -0.45, 0.55], [-0.1, 0.55, 0.12, 0.5]]) {
@@ -1122,14 +1143,55 @@ export function createGarden(canvas, opts = {}) {
     st.deleteAttribute('uv');
     const m = mergeGeometries([st, leaf(0.4, 0.05), leaf(3.3, 0.1)]); m.computeVertexNormals(); return m;
   })();
+  // Flowers, bushes and grass are drawn bed by bed: beds out of view cost nothing, and beds far away use simpler
+  // shapes. splitByBed takes a finished mesh apart; each part is shown while its bed is `from`..`to` metres away.
+  const bedParts = BEDS.map(() => []);
+  const splitByBed = (mesh, ...levels) => {
+    const lists = BEDS.map(() => []), a = mesh.instanceMatrix.array, m4 = new THREE.Matrix4(), c = new THREE.Color();
+    for (let i = 0; i < mesh.count; i++) {
+      const x = a[i * 16 + 12], z = a[i * 16 + 14]; let bi = 0, bd = Infinity;
+      BEDS.forEach(([x0, x1, z0, z1], j) => { const d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)); if (d < bd) { bd = d; bi = j; } });
+      lists[bi].push(i);
+    }
+    lists.forEach((list, bi) => {
+      if (!list.length) return;
+      let first = null;
+      for (const { geo = mesh.geometry, from = 0, to = Infinity } of levels) {
+        const part = new THREE.InstancedMesh(geo, mesh.material, list.length); part.receiveShadow = true;
+        if (first) { part.instanceMatrix = first.instanceMatrix; part.instanceColor = first.instanceColor; }
+        else { first = part; list.forEach((i, k) => { mesh.getMatrixAt(i, m4); part.setMatrixAt(k, m4); if (mesh.instanceColor) { mesh.getColorAt(i, c); part.setColorAt(k, c); } }); }
+        scene.add(part); bedParts[bi].push({ part, from, to });
+      }
+    });
+    scene.remove(mesh);
+  };
+  const showBeds = () => {
+    const c = camera.position;
+    BEDS.forEach(([x0, x1, z0, z1], bi) => {
+      const d = Math.hypot(Math.max(x0 - c.x, 0, c.x - x1), c.y, Math.max(z0 - c.z, 0, c.z - z1));
+      for (const q of bedParts[bi]) q.part.visible = d >= q.from && d < q.to;
+    });
+  };
+  const FULL = lowPower ? 20 : 30, GRASS = lowPower ? 34 : 48; // metres
   const flowerMats = [];
   const flowerMat = swayMaterial({ side: THREE.DoubleSide, vertexColors: true }, 0.06);
   for (const f of flowers) { dummy.position.set(f.x, -0.35, f.z); dummy.scale.setScalar(f.s * (0.85 + r() * 0.25)); dummy.rotation.set((r() - 0.5) * 0.35, r() * 6.3, (r() - 0.5) * 0.35); dummy.updateMatrix(); flowerMats.push(dummy.matrix.clone()); }
   for (const kind of Object.keys(BLOOMS)) {
     const idx = []; flowers.forEach((f, i) => { if ((SPECIES[f.c] || 'rose') === kind) idx.push(i); });
-    if (idx.length) im(BLOOMS[kind], flowerMat, idx.length, (j, d, m) => { d.matrix.copy(flowerMats[idx[j]]); m.setColorAt(j, col.set(flowers[idx[j]].c)); }, false);
+    if (idx.length) splitByBed(im(BLOOMS[kind], flowerMat, idx.length, (j, d, m) => { d.matrix.copy(flowerMats[idx[j]]); m.setColorAt(j, col.set(flowers[idx[j]].c)); }, false), { to: FULL });
   }
-  im(stemGeo, swayMaterial({ color: '#4d7a2c', side: THREE.DoubleSide }, 0.06), flowers.length, (i, d) => { d.matrix.copy(flowerMats[i]); }, false);
+  splitByBed(im(stemGeo, swayMaterial({ color: '#4d7a2c', side: THREE.DoubleSide }, 0.06), flowers.length, (i, d) => { d.matrix.copy(flowerMats[i]); }, false), { to: FULL });
+  // far away a flower is a little open cup of colour
+  const cupGeo = (() => {
+    const pos = [], n = [], c = [];
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.2566, b = a + 1.2566;
+      pos.push(0, 0.33, 0, Math.cos(b) * 0.12, 0.44, Math.sin(b) * 0.12, Math.cos(a) * 0.12, 0.44, Math.sin(a) * 0.12);
+      for (const k of [a + 0.63, b, a]) n.push(Math.cos(k) * 0.5, 0.86, Math.sin(k) * 0.5); c.push(0.6, 0.6, 0.6, 1, 1, 1, 1, 1, 1);
+    }
+    const g = new THREE.BufferGeometry(); for (const [k, v] of [['position', pos], ['normal', n], ['color', c]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, 3)); return g;
+  })();
+  splitByBed(im(cupGeo, flowerMat, flowers.length, (i, d, m) => { d.matrix.copy(flowerMats[i]); m.setColorAt(i, col.set(flowers[i].c)); }, false), { from: FULL });
   const bushGeo = new THREE.IcosahedronGeometry(0.4, 1).scale(1, 0.72, 1).translate(0, 0.14, 0);
   const bushMat = swayMaterial({ color: '#46702b' }, 0.03, true), bushCardMat = swayMaterial({ ...broadSpray, color: '#5a8a36' }, 0.03, true, true);
   bushMat.emissive.set('#14220a'); bushCardMat.emissive.set('#22380f'); bushCardMat.emissiveMap = bushCardMat.map;
@@ -1144,6 +1206,7 @@ export function createGarden(canvas, opts = {}) {
   })();
   const bushMesh = im(bushGeo, bushMat, bushes.length, (i, d) => { const [x, z] = bushes[i]; d.position.set(x, -0.35, z); d.scale.setScalar(0.8 + r() * 0.5); d.rotation.y = r() * 6; d.updateMatrix(); }, false);
   dress(bushMesh, bushLeafGeo, bushCardMat, 0.14, lowPower ? 12 : 18);
+  splitByBed(bushMesh, { to: FULL * 1.5 }, { geo: new THREE.IcosahedronGeometry(0.42, 0).scale(1, 0.72, 1).translate(0, 0.14, 0), from: FULL * 1.5 });
 
   // ---- grass tufts in the beds ----
   const tuftGeo = (() => {
@@ -1166,7 +1229,7 @@ export function createGarden(canvas, opts = {}) {
     if (inBed(tx, tz) && !paved(tx, tz)) tufts.push([tx, tz]);
   }
   const tuftMat = swayMaterial({ vertexColors: true, side: THREE.DoubleSide }, 0.16);
-  im(tuftGeo, tuftMat, tufts.length, (i, d, m) => { const [x, z] = tufts[i]; d.position.set(x, -0.36, z); d.scale.set(1, 0.7 + r() * 0.8, 1); d.rotation.set(0, r() * 6.3, 0); d.updateMatrix(); m.setColorAt(i, col.set(r() < 0.5 ? '#5f8a35' : '#6f9a3e').offsetHSL(0, 0, (r() - 0.5) * 0.08)); }, false);
+  splitByBed(im(tuftGeo, tuftMat, tufts.length, (i, d, m) => { const [x, z] = tufts[i]; d.position.set(x, -0.36, z); d.scale.set(1, 0.7 + r() * 0.8, 1); d.rotation.set(0, r() * 6.3, 0); d.updateMatrix(); m.setColorAt(i, col.set(r() < 0.5 ? '#5f8a35' : '#6f9a3e').offsetHSL(0, 0, (r() - 0.5) * 0.08)); }, false), { to: GRASS });
 
   // ---- soft contact shadows where walls meet the ground and along the sunken beds ----
   const aoTex = canvasTex(64, (g, s) => { const gr = g.createLinearGradient(0, 0, 0, s); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, s, s); });
@@ -1332,8 +1395,9 @@ export function createGarden(canvas, opts = {}) {
     horizon.lerpColors(DAY.fog, NIGHT.fog, n); sun.color.lerpColors(DAY.sun, NIGHT.sun, n); sun.intensity = L(DAY.sunI, NIGHT.sunI, n);
     hemi.color.lerpColors(DAY.sky, NIGHT.sky, n); hemi.groundColor.lerpColors(DAY.gnd, NIGHT.gnd, n); hemi.intensity = L(DAY.hemi, NIGHT.hemi, n);
     scene.environmentIntensity = L(DAY.env, NIGHT.env, n); farHills.color.lerpColors(DAY.far, NIGHT.far, n); scene.fog.color.copy(horizon);
-    for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? 0.1, n);
+    for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? m.userData.day * 0.32, n);
     for (const m of [skyMat, water, fmat, lampMat]) m.uniforms.uNight.value = n;
+    sun.shadow.intensity = L(0.88, 0.62, n); // moonlight filters softly under the trees
     glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02;
     // day creatures go to roost
     bfMesh.visible = n < 0.5; for (const b of [...birds, ...parrots]) b.g.visible = n < 0.5;
@@ -1411,7 +1475,7 @@ export function createGarden(canvas, opts = {}) {
   }
 
   function update(dt, t) {
-    dressNear();
+    dressNear(); showBeds();
     if (night !== nightTo) { night = nightTo > night ? Math.min(1, night + dt / 2.6) : Math.max(0, night - dt / 2.6); applyNight(); }
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
