@@ -866,6 +866,19 @@ export function createGarden(canvas, opts = {}) {
       B.add('niche', archShapeGeo(2.6, 4.2).translate(0, 0, 0.02), m.clone());
     }
   }
+  // the star frieze runs all the way round under the battlements, with a marble star between each pair of arches
+  {
+    const run = (len, x, z, ry) => B.add('frieze', friezeGeo(len, 0.62, 0, 5.72, 0.05), M4().makeRotationY(ry).setPosition(x, 0, z));
+    const L = W.z1 - W.z0, mz = (W.z0 + W.z1) / 2, side = W.x1 - 11;
+    run(L, W.x0, mz, Math.PI / 2); run(L, W.x1, mz, -Math.PI / 2); run(W.x1 - W.x0, 0, W.z0, 0);
+    for (const sx of [-1, 1]) run(side, sx * (11 + side / 2), W.z1, Math.PI);
+    const dot = (x, z, ry, y = 4.3, R = 0.34) => B.add('marble', hexStarGeo(R, 0, y, 0.05), M4().makeRotationY(ry).setPosition(x, 0, z));
+    for (let z = W.z0 + 6.6; z < W.z1 - 5; z += 5.2) { dot(W.x0, z, Math.PI / 2); dot(W.x1, z, -Math.PI / 2); }
+    for (let x = W.x0 + 6.6; x < W.x1 - 5; x += 5.2) { if (Math.abs(x) > tr.x1 + 1) dot(x, W.z0, 0); if (Math.abs(x) > 13) dot(x, W.z1, Math.PI); }
+    // and between the arches of the terrace
+    for (let x = tr.x0 + 5.1; x < tr.x1 - 2; x += 4.2) if (Math.abs(x) > 8) dot(x, tr.z1, 0, 3.55, 0.28);
+    for (let z = tr.z0 + 5.6; z < tr.z1 - 2; z += 4.2) { dot(tr.x1, z, Math.PI / 2, 3.55, 0.28); dot(tr.x0, z, -Math.PI / 2, 3.55, 0.28); }
+  }
   // corner towers
   for (const x of [W.x0 - wt / 2, W.x1 + wt / 2]) for (const z of [W.z0 - wt / 2, W.z1 + wt / 2]) {
     B.add('sand', new THREE.CylinderGeometry(3.0, 3.3, 10, 8).translate(x, 4.6, z));
