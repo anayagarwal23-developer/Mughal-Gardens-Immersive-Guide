@@ -1541,6 +1541,11 @@ export function createGarden(canvas, opts = {}) {
   }
   for (const a of [-7.3, -3.65, 0, 3.65]) lampAt.push([a, 0.39, -7.3], [7.3, 0.39, a], [-a, 0.39, 7.3], [-7.3, 0.39, -a]);
   for (let i = 1; i < 9; i += 2) for (const s of [-1, 1]) lampAt.push([s * 4.7, (i + 1) * TERRACE.h / 9 + 0.05, TERRACE.z1 + 6 - (i + 0.5) * (6 / 9)]);
+  // and round every flower bed, on the marble edge, so the side paths are lit as well. Skipped where the channel lamps already are
+  for (const [x0, x1, z0, z1] of BEDS) {
+    const put = (x, z) => { if (!paved(x, z) && !lampAt.some((q) => Math.hypot(q[0] - x, q[2] - z) < 4)) lampAt.push([x, 0.1, z]); };
+    for (let i = 0; i < 4; i++) { const t = (i + 0.5) / 4; put(x0 + (x1 - x0) * t, z0); put(x0 + (x1 - x0) * t, z1); put(x0, z0 + (z1 - z0) * t); put(x1, z0 + (z1 - z0) * t); }
+  }
   const lampPos = [...lampAt.flat(), 0, TERRACE.h + 8, TOMB.z]; // and the hanging lamp in the tomb
   const lampSize = [...lampAt.map(() => 0.9), 6];
   const lampMat = new THREE.ShaderMaterial({
@@ -1577,7 +1582,7 @@ export function createGarden(canvas, opts = {}) {
   // everything that changes between day and moonlight, blended by one number (0 = day, 1 = night)
   let night = 0, nightTo = 0;
   const glowing = new Set(), DAY = { fog: horizon.clone(), sun: sun.color.clone(), sunI: sun.intensity, sky: hemi.color.clone(), gnd: hemi.groundColor.clone(), hemi: hemi.intensity, env: scene.environmentIntensity, far: farHills.color.clone() };
-  const NIGHT = { fog: new THREE.Color().setRGB(0.045, 0.062, 0.125), sun: new THREE.Color('#a4bcff'), sunI: 1.5, sky: new THREE.Color('#5f7fcf'), gnd: new THREE.Color('#263052'), hemi: 0.62, env: 0.035, far: new THREE.Color().setRGB(0.03, 0.042, 0.09) };
+  const NIGHT = { fog: new THREE.Color().setRGB(0.045, 0.062, 0.125), sun: new THREE.Color('#a4bcff'), sunI: 2.3, sky: new THREE.Color('#6f8fdc'), gnd: new THREE.Color('#263052'), hemi: 0.95, env: 0.045, far: new THREE.Color().setRGB(0.03, 0.042, 0.09) };
   scene.traverse((o) => { const m = o.material; if (m?.emissive && (m.emissive.r + m.emissive.g + m.emissive.b > 0)) { m.userData.day = m.emissiveIntensity; glowing.add(m); } });
   function applyNight() {
     const n = THREE.MathUtils.smoothstep(night, 0, 1), L = THREE.MathUtils.lerp;
