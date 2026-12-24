@@ -1182,28 +1182,37 @@ export function createGarden(canvas, opts = {}) {
   blobs.forEach(([x, z, rr], i) => { dummy.position.set(x, heightAt(x, z) > 1 ? heightAt(x, z) + 0.02 : (Math.abs(x) > 60 || z > 62 || z < -92 ? -0.385 : heightAt(x, z) + 0.015), z); dummy.rotation.set(0, 0, 0); dummy.scale.set(rr, 1, rr); dummy.updateMatrix(); blobMesh.setMatrixAt(i, dummy.matrix); });
   blobMesh.renderOrder = 1; scene.add(blobMesh);
   // fruit dots
-  const fruitGeo = new THREE.IcosahedronGeometry(0.13, 1);
+  // round fruit near you; far away a simpler ball with the same soft shading, which costs a quarter as much to draw
+  const ball = (n) => { const g = new THREE.IcosahedronGeometry(0.13, n), p = g.attributes.position; for (let i = 0; i < p.count; i++) g.attributes.normal.setXYZ(i, p.getX(i) / 0.13, p.getY(i) / 0.13, p.getZ(i) / 0.13); return g; };
+  const fruitGeo = ball(0), fruitNear = ball(1);
   const fruits = [];
-  // the crowns are lumpy, so find how far the leaves reach in each direction and hang the fruit right on that surface
-  const AZ = 24, EL = 10, reach = new Float32Array(AZ * EL), cp = crownNear.attributes.position, C0 = 1.1;
+  // the crowns are lumpy, so measure how far the leaves reach in each direction and hang the fruit just outside them
+  const AZ = 24, EL = 10, reach = new Float32Array(AZ * EL), C0 = 1.1;
   const bin = (az, el) => (Math.min(AZ - 1, Math.floor((az / (Math.PI * 2) + 0.5) * AZ)) * EL + Math.min(EL - 1, Math.max(0, Math.floor((el / Math.PI + 0.5) * EL))));
-  for (let i = 0; i < cp.count; i++) {
-    const dx = cp.getX(i), dy = cp.getY(i) - C0, dz = cp.getZ(i), d = Math.hypot(dx, dy, dz);
-    const b = bin(Math.atan2(dz, dx), Math.asin(dy / d)); if (d > reach[b]) reach[b] = d;
+  {
+    const probe = new THREE.Mesh(crownNear, new THREE.MeshBasicMaterial()), rc = new THREE.Raycaster(), C = new THREE.Vector3(0, C0, 0);
+    for (let a = 0; a < AZ; a++) for (let e = 0; e < EL; e++) {
+      const az = ((a + 0.5) / AZ - 0.5) * Math.PI * 2, el = ((e + 0.5) / EL - 0.5) * Math.PI, dir = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+      rc.set(C.clone().addScaledVector(dir, 4), dir.clone().negate());
+      const hit = rc.intersectObject(probe)[0]; reach[a * EL + e] = hit ? 4 - hit.distance : 0.9;
+    }
   }
+  const fr = rng(31); // the extra fruit has its own dice, so the rest of the garden stays exactly as it was
   fruitTrees.forEach((t, ti) => {
     if (t.kind === 3) return;
     const rot = ti * 1.7, cr = Math.cos(rot), sr = Math.sin(rot), y0 = heightAt(t.x, t.z) + t.s * 0.55;
-    for (let k = 0; k < 9; k++) {
-      const az = (r() - 0.5) * Math.PI * 2, el = -0.35 + r() * 1.25;
-      const d = reach[bin(az, el)] * 1.05; if (!d) continue;
+    for (let k = 0; k < 19; k++) {
+      // the later ones hang round the sides at eye level, where people on the paths see them
+      const more = k >= 9, az = ((more ? (k - 9 + fr()) / 10 : r()) - 0.5) * Math.PI * 2, el = more ? -0.45 + fr() * 0.85 : -0.35 + r() * 1.25;
+      const d = reach[bin(az, el)] + 0.13;
       const lx = Math.cos(az) * Math.cos(el) * d, ly = C0 + Math.sin(el) * d, lz = Math.sin(az) * Math.cos(el) * d;
       // same turn, stretch and position as the crown instance
       const wx = (lx * cr + lz * sr) * t.s, wz = (-lx * sr + lz * cr) * t.s;
-      fruits.push({ x: t.x + wx, y: y0 + ly * t.s * 0.95, z: t.z + wz, c: kinds[t.kind].fruit, id: treeId(t) });
+      fruits.push({ x: t.x + wx, y: y0 + ly * t.s * 0.95, z: t.z + wz, c: kinds[t.kind].fruit, id: treeId(t), long: treeId(t) === 'mango' });
     }
   });
-  const fruitMesh = im(fruitGeo, fruitMat, fruits.length, (i, d, m) => { const f = fruits[i]; d.position.set(f.x, f.y, f.z); d.scale.setScalar(1); d.rotation.set(0, 0, 0); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(f.c)); }, false);
+  const fruitMesh = im(fruitGeo, fruitMat, fruits.length, (i, d, m) => { const f = fruits[i]; d.position.set(f.x, f.y, f.z); if (f.long) d.scale.set(0.92, 1.4, 0.92); else d.scale.setScalar(1); d.rotation.set(0, 0, 0); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(f.c)); }, false);
+  dress(fruitMesh, fruitNear, fruitMat, 0, lowPower ? 14 : 22);
 
   fruitMesh.userData.what = (i) => fruits[i].id;
   // ---- flower beds ----
