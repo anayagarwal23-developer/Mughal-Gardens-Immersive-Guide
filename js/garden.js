@@ -214,8 +214,34 @@ function makeTextures(maxAniso) {
     for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { star(g, i * c, j * c, c * 0.42, '#b3a58e'); g.beginPath(); g.arc(i * c + c / 2, j * c + c / 2, c * 0.13, 0, 7); g.fill(); g.stroke(); }
     g.strokeStyle = '#b3a58e'; g.lineWidth = c * 0.12; for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * c, 0); g.lineTo(i * c, s); g.stroke(); g.beginPath(); g.moveTo(0, i * c); g.lineTo(s, i * c); g.stroke(); }
   });
-  for (const t of [sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap]) t.anisotropy = maxAniso;
-  return { sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap };
+  // inlaid frieze: eight-point stars of red sandstone and black stone set in white marble, one star to a tile
+  const frieze = canvasTex(128, (g, s) => {
+    g.fillStyle = '#efe7d9'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#efe7d9'; g.lineWidth = 3;
+    g.fillStyle = '#3c2f29'; for (const x of [0, s]) { g.beginPath(); g.moveTo(x - 20, s / 2); g.lineTo(x, s / 2 - 30); g.lineTo(x + 20, s / 2); g.lineTo(x, s / 2 + 30); g.closePath(); g.fill(); }
+    star(g, s / 2, s / 2, s * 0.36, '#a94a2e'); star(g, s / 2, s / 2, s * 0.17, '#efe7d9');
+    g.fillStyle = '#3c2f29'; g.beginPath(); g.arc(s / 2, s / 2, 6, 0, 7); g.fill();
+    g.fillStyle = '#a94a2e'; g.fillRect(0, 5, s, 6); g.fillRect(0, s - 11, s, 6);
+  });
+  // painted ceiling of the hall: a great star rosette, like those under Mughal domes. One quarter is drawn, with the centre in a corner, and mirrored
+  const ceiling = canvasTex(512, (g, s) => {
+    g.fillStyle = '#efe2c8'; g.fillRect(0, 0, s, s);
+    const petals = (n, r0, r1, w, fill, line, off = 0) => { for (let i = 0; i < n; i++) { g.save(); g.rotate((i + off) / n * Math.PI * 2); g.beginPath(); g.moveTo(r0, 0); g.quadraticCurveTo((r0 + r1) / 2, -w, r1, 0); g.quadraticCurveTo((r0 + r1) / 2, w, r0, 0); g.fillStyle = fill; g.fill(); if (line) { g.strokeStyle = line; g.lineWidth = 2.5; g.stroke(); } g.restore(); } };
+    const ring = (r, w, c) => { g.beginPath(); g.arc(0, 0, r, 0, 7); g.lineWidth = w; g.strokeStyle = c; g.stroke(); };
+    g.beginPath(); g.arc(0, 0, 440, 0, 7); g.fillStyle = '#a5452b'; g.fill();
+    petals(32, 300, 436, 24, '#efe2c8', '#c99a3e'); petals(32, 330, 412, 11, '#2f5b57');
+    g.beginPath(); g.arc(0, 0, 312, 0, 7); g.fillStyle = '#24504e'; g.fill();
+    petals(16, 120, 308, 46, '#e9d7b0', '#c99a3e'); petals(16, 160, 286, 24, '#a5452b'); petals(16, 196, 312, 20, '#c99a3e', null, 0.5);
+    g.beginPath(); g.arc(0, 0, 132, 0, 7); g.fillStyle = '#efe2c8'; g.fill();
+    petals(16, 24, 128, 17, '#a5452b', '#c99a3e'); g.beginPath(); g.arc(0, 0, 34, 0, 7); g.fillStyle = '#c99a3e'; g.fill();
+    ring(440, 7, '#c99a3e'); ring(312, 7, '#c99a3e'); ring(132, 5, '#c99a3e');
+    // corners: a smaller flower, and a border round the edge
+    g.save(); g.translate(s - 78, s - 78); petals(16, 10, 58, 9, '#a5452b', '#c99a3e'); ring(64, 4, '#c99a3e'); g.beginPath(); g.arc(0, 0, 13, 0, 7); g.fillStyle = '#24504e'; g.fill(); g.restore();
+    g.fillStyle = '#a5452b'; g.fillRect(s - 14, 0, 14, s); g.fillRect(0, s - 14, s, 14);
+  });
+  ceiling.wrapS = ceiling.wrapT = THREE.MirroredRepeatWrapping;
+  for (const t of [sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, frieze, ceiling]) t.anisotropy = maxAniso;
+  return { sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, frieze, ceiling };
 }
 
 // ---------- geometry helpers ----------
@@ -245,6 +271,22 @@ function archBandGeo(ow, oh, iw, ih) {
   return new THREE.ShapeGeometry(new THREE.Shape([...outer, ...inner]));
 }
 function archShapeGeo(w, h) { return new THREE.ShapeGeometry(new THREE.Shape(archPoints(0, 0, w, h))); }
+// a band of inlaid stars, w long and h high, centred on (x, y); always a whole number of stars
+function friezeGeo(w, h, x, y, z = 0) {
+  const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, n = Math.max(1, Math.round(w / h));
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * n);
+  return g.translate(x, y, z);
+}
+// the six-pointed star set above Mughal arches
+function hexStarGeo(R, x, y, z) {
+  const pts = []; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + Math.PI / 2, r = i % 2 ? R * 0.577 : R; pts.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r)); }
+  return new THREE.ShapeGeometry(new THREE.Shape(pts)).translate(x, y, z);
+}
+// a thin rectangular marble line, w x h, standing on (x, y)
+function frameGeos(w, h, x, y, t, z) {
+  const P = (pw, ph, px, py) => new THREE.PlaneGeometry(pw, ph).translate(px, py, z);
+  return [P(w, t, x, y + t / 2), P(w, t, x, y + h - t / 2), P(t, h - 2 * t, x - w / 2 + t / 2, y + h / 2), P(t, h - 2 * t, x + w / 2 - t / 2, y + h / 2)];
+}
 // a flat panel w x h with an arched opening, extruded by depth along +z
 function archedPanel(w, h, depth, aw, ah, ay = 0) {
   let s;
@@ -488,6 +530,9 @@ export function createGarden(canvas, opts = {}) {
     plinth: new THREE.MeshStandardMaterial({ map: T.plinth, roughness: 0.85 }),
     floor: new THREE.MeshStandardMaterial({ map: T.floor, roughness: 0.3 }),
     inlay: new THREE.MeshStandardMaterial({ map: T.inlay, roughness: 0.35 }),
+    lamp: new THREE.MeshStandardMaterial({ userData: { nightGlow: 1.5 }, color: '#d4a640', metalness: 0.7, roughness: 0.35, emissive: '#ff9f40', emissiveIntensity: 0.12 }),
+    frieze: new THREE.MeshStandardMaterial({ map: T.frieze, roughness: 0.6 }),
+    ceiling: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.3 }, map: T.ceiling, emissiveMap: T.ceiling, emissive: '#ffe6c4', emissiveIntensity: 0.42, roughness: 0.9 }),
     jali: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.75 }, map: T.jaliMap, emissiveMap: T.jaliMap, emissive: '#ffe2a8', emissiveIntensity: 0.55, roughness: 0.6 }),
   };
 
@@ -656,6 +701,12 @@ export function createGarden(canvas, opts = {}) {
   // ---- tomb ----
   const ty = tr.h, half = TOMB.half, tz = TOMB.z, bodyH = 13, panelH = 15.5;
   const WT = TOMB.wall;
+  // a marble star with a sandstone heart and a carved lotus boss
+  const starBoss = (m, x, y, z, R) => {
+    B.add('marble', hexStarGeo(R, x, y, z), m.clone());
+    B.add('sand', new THREE.CircleGeometry(R * 0.44, 6).translate(x, y, z + 0.03), m.clone());
+    B.add('marble', new THREE.SphereGeometry(R * 0.27, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).translate(x, y, z + 0.02), m.clone());
+  };
   for (let k = 0; k < 4; k++) {
     const ry = k * Math.PI / 2;
     const face = M4().makeRotationY(ry).multiply(M4().makeTranslation(0, 0, half));
@@ -682,12 +733,27 @@ export function createGarden(canvas, opts = {}) {
     // marble bands framing the panel
     B.add('marble', boxFrom(-half - 1, half + 1, panelH - 0.6, panelH - 0.25, 1.2, 1.32, 2), base.clone());
     for (const sx of [-1, 1]) B.add('marble', boxFrom(sx * 4.6 - 0.18, sx * 4.6 + 0.18, 0, panelH - 0.6, 1.2, 1.32, 2), base.clone());
+    // ornament: a frieze of inlaid stars under the parapet, stars above the arches, thin marble lines round the bays
+    B.add('frieze', friezeGeo(2 * half + 2, 0.8, 0, panelH - 1.05, 1.26), base.clone());
+    for (const sx of [-1, 1]) {
+      starBoss(base, sx * 3.35, 12.75, 1.25, 0.78);
+      for (const [yy, hh] of [[0.2, 6.75], [7.2, 6.75]]) for (const g of frameGeos(5.3, hh, sx * 7.72, yy, 0.13, 1.26)) B.add('marble', g, base.clone());
+      for (const yy of [5.75, 12.75]) for (const e of [-1, 1]) B.add('marble', hexStarGeo(0.3, sx * 7.6 + e * 1.75, yy, 1.26), base.clone());
+      // the great archway: borders up both sides of the inner wall
+      B.add('frieze', friezeGeo(8.2, 0.55, 0, 0, 0).rotateZ(Math.PI / 2).translate(sx * 2.98, 4.15, 0.05), base.clone());
+      // the hall: a white line inside each red arch, and a frieze between the arches and the windows
+      const inn = base.clone().multiply(M4().makeTranslation(0, 0.15, -WT - 0.02)).multiply(M4().makeRotationY(Math.PI));
+      B.add('marble', archBandGeo(2.6, 5.75, 2.45, 5.6).translate(sx * 5.2, 0.08, 0.04), inn);
+    }
+    B.add('frieze', friezeGeo(7, 0.55, 0, 8.95, 0.05), base.clone());
+    B.add('frieze', friezeGeo(2 * (half - WT), 0.6, 0, 6.85, 0).rotateY(Math.PI).translate(0, 0, -WT - 0.05), base.clone());
     // parapet merlons
     for (let x = -half - 0.5; x <= half + 0.5; x += 1.5) B.add('sand', boxFrom(x - 0.35, x + 0.35, panelH, panelH + 0.7, 0.4, 1.2), base.clone());
   }
   // inside the hall: ceiling, the cenotaph and a hanging lamp
   const il = half - WT;
   B.add('marble', boxFrom(-il, il, ty + bodyH - 0.3, ty + bodyH, tz - il, tz + il, 3));
+  { const c = new THREE.PlaneGeometry(2 * il, 2 * il).rotateX(Math.PI / 2).translate(0, ty + bodyH - 0.34, tz), uv = c.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2 - 1, uv.getY(i) * 2); B.add('ceiling', c); }
   B.add('sand', boxFrom(-il, il, ty + bodyH - 0.9, ty + bodyH - 0.3, tz - il, tz - il + 0.3)); B.add('sand', boxFrom(-il, il, ty + bodyH - 0.9, ty + bodyH - 0.3, tz + il - 0.3, tz + il));
   B.add('sand', boxFrom(-il, -il + 0.3, ty + bodyH - 0.9, ty + bodyH - 0.3, tz - il, tz + il)); B.add('sand', boxFrom(il - 0.3, il, ty + bodyH - 0.9, ty + bodyH - 0.3, tz - il, tz + il));
   B.add('sand', boxFrom(-2.6, 2.6, ty + 0.15, ty + 0.3, tz - 3.6, tz + 3.6));
@@ -697,7 +763,7 @@ export function createGarden(canvas, opts = {}) {
   B.add('marble', boxFrom(-0.7, 0.7, ty + 1.35, ty + 1.6, tz - 1.9, tz + 1.9, 2));
   B.add('marble', new THREE.CylinderGeometry(0.42, 0.42, 3.6, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(0, ty + 1.6, tz));
   B.add('gold', new THREE.CylinderGeometry(0.025, 0.025, 4.2, 4).translate(0, ty + bodyH - 0.3 - 2.1, tz));
-  B.add('gold', lathe([[0.001, 0], [0.35, 0.15], [0.55, 0.5], [0.4, 0.8], [0.15, 0.95], [0.001, 1.0]], 12).translate(0, ty + bodyH - 0.3 - 5.2, tz));
+  B.add('lamp', lathe([[0.001, 0], [0.35, 0.15], [0.55, 0.5], [0.4, 0.8], [0.15, 0.95], [0.001, 1.0]], 12).translate(0, ty + bodyH - 0.3 - 5.2, tz));
   // roof, drum, dome, finial
   B.add('sand', boxFrom(-half - 1, half + 1, ty + bodyH, ty + bodyH + 0.5, tz - half - 1, tz + half + 1));
   const dy = ty + bodyH + 0.5;
@@ -774,6 +840,12 @@ export function createGarden(canvas, opts = {}) {
       B.add('gateBay2', archShapeGeo(2.7, 4.0).translate(sx * 7.5, 7.7, 0), m.clone());
     }
     B.add('marble', boxFrom(-gw / 2, gw / 2, gh - 1.4, gh - 1.0, -0.06, 0.06, 2), m.clone());
+    B.add('frieze', friezeGeo(gw, 0.8, 0, gh - 1.85, 0.04), m.clone());
+    for (const sx of [-1, 1]) {
+      starBoss(m, sx * 3.45, 11.85, 0.04, 0.72);
+      for (const y of [5.55, 11.45]) for (const e of [-1, 1]) B.add('marble', hexStarGeo(0.27, sx * 7.5 + e * 1.6, y, 0.04), m.clone());
+      for (const g of frameGeos(4.9, 12.1, sx * 7.7, 0.55, 0.13, 0.04)) B.add('marble', g, m.clone());
+    }
   }
   for (let x = -gw / 2 + 0.6; x <= gw / 2; x += 1.6) B.add('sand', box(0.8, 0.9, gd * 0.8, x, gh + 0.05, gz));
   for (const sx of [-1, 1]) chhatri(sx * (gw / 2 - 1.8), gh - 0.36, gz, 1.5);
