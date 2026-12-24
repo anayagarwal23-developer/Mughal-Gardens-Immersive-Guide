@@ -291,10 +291,13 @@ const M4 = () => new THREE.Matrix4();
 
 // ---------- materials with swaying foliage ----------
 const shared = { uTime: { value: 0 } };
-function swayMaterial(params, amount, leafy = false) {
+function swayMaterial(params, amount, leafy = false, cards = false) {
   const m = new THREE.MeshLambertMaterial(params);
+  m.customProgramCacheKey = () => `sway ${amount} ${leafy} ${cards}`; // or plants would share one another's sway
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = shared.uTime;
+    // leaf cards are lit like the crown they sit on, whichever side of the card you see
+    if (cards) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     if (leafy) {
       // clumps of leaves: light and dark patches in world space, plus a sun-warm tint on top
       sh.fragmentShader = 'varying vec3 vLeaf;\nfloat lh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\nfloat ln(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);\n return mix(mix(mix(lh(i), lh(i+vec3(1,0,0)), f.x), mix(lh(i+vec3(0,1,0)), lh(i+vec3(1,1,0)), f.x), f.y), mix(mix(lh(i+vec3(0,0,1)), lh(i+vec3(1,0,1)), f.x), mix(lh(i+vec3(0,1,1)), lh(i+vec3(1,1,1)), f.x), f.y), f.z); }\n' +
@@ -788,7 +791,7 @@ export function createGarden(canvas, opts = {}) {
   const cypressMat = swayMaterial({ color: '#34522a' }, 0.012, true);
   const leafMat = swayMaterial({ vertexColors: true }, 0.02, true);
   // light coming through and bouncing under the leaves, so the shaded side of a crown is deep green, not black
-  leafMat.emissive.set('#1a2c0e'); cypressMat.emissive.set('#122009');
+  leafMat.emissive.set('#203611'); cypressMat.emissive.set('#16260b');
   const fruitMat = new THREE.MeshLambertMaterial();
 
   const cypGeo = (() => {
@@ -819,8 +822,8 @@ export function createGarden(canvas, opts = {}) {
     g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
     return g.translate(0, 1, 0);
   };
-  // rounder crowns for the garden's own trees, which you walk right up to; simpler ones far away
-  const crownNear = makeCrown(lowPower ? 1 : 2), crownFar = makeCrown(1);
+  // the garden's own trees also get leaves on top (below), which hide how simple this shape is
+  const crownNear = makeCrown(1), crownFar = crownNear;
 
   const cyp = [], fruitTrees = [], outsideTrees = [];
   for (let z = -48; z <= 52; z += 6) if (Math.abs(z) > 8) for (const x of [-6.8, 6.8]) cyp.push([x, z, 1 + r() * 0.12]);
@@ -867,6 +870,105 @@ export function createGarden(canvas, opts = {}) {
   const trunkMesh = im(trunkGeo, trunkMat, allTrunks.length, (i, d) => { const t = allTrunks[i]; d.position.set(t.x, t.y, t.z); d.scale.set(t.s, t.s * (t.s > 3 ? 1.4 : 1), t.s); d.rotation.set(0, 0, 0); d.updateMatrix(); });
   trunkMesh.userData.what = (i) => i < nCyp ? 'cypress' : treeId(fruitTrees[i - nCyp]);
   const cypMesh = im(cypGeo, cypressMat, cyp.length, (i, d) => { const [x, z, s] = cyp[i]; d.position.set(x, heightAt(x, z), z); d.scale.set(s, s * (1 + (i % 3) * 0.06), s); d.rotation.y = i; d.updateMatrix(); });
+  // ---- leaves: sprays of real leaf shapes all over each crown, so close up a tree is leaves and not a smooth lump ----
+  const spray = (draw) => {
+    // shape and shading are separate textures, so leaf edges don't pick up a dark fringe
+    const tex = (mask) => canvasTex(256, (g, S) => { g.fillStyle = mask ? '#000' : '#d8d8d8'; g.fillRect(0, 0, S, S); draw(g, S, mask, rng(77)); });
+    const map = tex(false), alphaMap = tex(true); alphaMap.colorSpace = THREE.NoColorSpace; map.anisotropy = alphaMap.anisotropy = T.floor.anisotropy;
+    return { map, alphaMap, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true };
+  };
+  const leafShape = (g, x, y, a, len, wid, shade, mask) => {
+    g.save(); g.translate(x, y); g.rotate(a);
+    const v = Math.round(255 * shade);
+    g.fillStyle = mask ? '#fff' : `rgb(${v},${v},${Math.round(v * 0.9)})`;
+    g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(len * 0.4, -wid, len, 0); g.quadraticCurveTo(len * 0.4, wid, 0, 0); g.fill();
+    if (!mask) { g.strokeStyle = 'rgba(255,255,220,.35)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, 0); g.lineTo(len * 0.9, 0); g.stroke(); }
+    g.restore();
+  };
+  const broadSpray = spray((g, S, mask, q) => {
+    for (let i = 0; i < 46; i++) {
+      const a = q() * Math.PI * 2, d = Math.sqrt(q()) * S * 0.3 * (1 - i / 90);
+      leafShape(g, S / 2 + Math.cos(a) * d, S / 2 + Math.sin(a) * d, a + (q() - 0.5) * 1.5, S * (0.15 + q() * 0.05), S * 0.045, 0.76 + (i / 46) * 0.16 + q() * 0.08, mask);
+    }
+  });
+  const needleSpray = spray((g, S, mask, q) => {
+    for (let i = 0; i < 80; i++) {
+      const x = (q() - 0.5) * 0.62, y = 0.92 - q() * 0.6;
+      leafShape(g, S * (0.5 + x), S * y, -Math.PI / 2 + x * 0.7 + (q() - 0.5) * 0.5, S * (0.2 + q() * 0.08), S * 0.024, 0.72 + (i / 80) * 0.18 + q() * 0.1, mask);
+    }
+  });
+  // cards: [centre, facing, up, half size, light normal, brightness]
+  const cardGeo = (cards) => {
+    const pos = [], nor = [], uv = [], c = [], idx = [], R = new THREE.Vector3(), U = new THREE.Vector3();
+    cards.forEach(([o, f, up, h, n, b], i) => {
+      R.crossVectors(up, f).normalize().multiplyScalar(h); U.crossVectors(f, R).normalize().multiplyScalar(h);
+      for (const [a, e] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        pos.push(o.x + R.x * a + U.x * e, o.y + R.y * a + U.y * e, o.z + R.z * a + U.z * e);
+        nor.push(n.x, n.y, n.z); uv.push((a + 1) / 2, (e + 1) / 2); c.push(b, b, b * 0.93);
+      }
+      idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx);
+    return g;
+  };
+  const crownLeafGeo = (() => {
+    const q = rng(21), cards = [], N = lowPower ? 90 : 150;
+    // the outside of the crown: cast in from every direction and take the first leaf-covered point
+    const probe = new THREE.Mesh(crownNear, new THREE.MeshBasicMaterial()), rc = new THREE.Raycaster(), C = new THREE.Vector3(0, 1.1, 0);
+    for (let i = 0; i < N; i++) {
+      const y = 1 - 2 * (i + 0.5) / N, a = i * 2.39996, w = Math.sqrt(1 - y * y), dir = new THREE.Vector3(Math.cos(a) * w, y, Math.sin(a) * w);
+      rc.set(C.clone().addScaledVector(dir, 4), dir.clone().negate());
+      const hit = rc.intersectObject(probe)[0]; if (!hit) continue;
+      const jit = () => new THREE.Vector3(q() - 0.5, q() - 0.5, q() - 0.5);
+      const o = hit.point.clone().addScaledVector(dir, 0.015);
+      const n = new THREE.Vector3(o.x, (o.y - 1.1) * 1.3, o.z).normalize().addScaledVector(jit(), 0.45).normalize();
+      cards.push([o, dir.clone().addScaledVector(jit(), 1.3).normalize(), jit().normalize(), 0.25 + q() * 0.09, n, THREE.MathUtils.clamp(1.12 + (o.y - 1) * 0.3 + (q() - 0.5) * 0.3, 0.8, 1.5)]);
+    }
+    return cardGeo(cards);
+  })();
+  const cypLeafGeo = (() => {
+    const q = rng(22), cards = [], N = lowPower ? 90 : 150, prof = [[0.9, 0.3], [1.3, 0.75], [2.6, 1.15], [4, 1.2], [5.6, 1], [7.2, 0.65], [8.4, 0.25], [9, 0]];
+    for (let i = 0; i < N; i++) {
+      const y = 1 + 7.7 * (1 - Math.sqrt(1 - (i + 0.5) / N * 0.985)), a = i * 2.39996;
+      const j = prof.findIndex(e => e[0] > y), [y0, r0] = prof[j - 1], [y1, r1] = prof[j], rad = r0 + (r1 - r0) * (y - y0) / (y1 - y0);
+      const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), o = d.clone().multiplyScalar(rad + 0.01); o.y = y;
+      const f = d.clone().add(new THREE.Vector3((q() - 0.5) * 1.1, 0.12, (q() - 0.5) * 1.1)).normalize();
+      cards.push([o, f, new THREE.Vector3((q() - 0.5) * 0.25, 1, (q() - 0.5) * 0.25), 0.42 + q() * 0.14 - y * 0.018, new THREE.Vector3(d.x + (q() - 0.5) * 0.4, 0.2, d.z + (q() - 0.5) * 0.4).normalize(), 1.05 + q() * 0.4]);
+    }
+    return cardGeo(cards);
+  })();
+  const leafCardMat = swayMaterial({ ...broadSpray }, 0.02, true, true), cypCardMat = swayMaterial({ ...needleSpray, color: '#34522a' }, 0.012, true, true);
+  leafCardMat.emissive.set('#34521a'); cypCardMat.emissive.set('#22380f');
+  leafCardMat.emissiveMap = leafCardMat.map; cypCardMat.emissiveMap = cypCardMat.map;
+  // Leaves go only on the trees near you and in view, and sink into the crown with distance, so phones aren't
+  // drawing leaves too small to see (and none at all from above).
+  const dressed = [], NEAR = lowPower ? 34 : 46, FAR = NEAR + 14;
+  const dress = (from, geo, mat, mid) => {
+    const n = from.count, m = new THREE.InstancedMesh(geo, mat, n); m.receiveShadow = true; m.frustumCulled = false; m.count = 0;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3);
+    scene.add(m); dressed.push({ from, m, mid });
+  };
+  const dm = new THREE.Matrix4(), dc = new THREE.Color(), camDir = new THREE.Vector3(), seen = new THREE.Vector4(1e9, 0, 0, 0);
+  const dressNear = () => {
+    const c = camera.position; camera.getWorldDirection(camDir);
+    if (Math.hypot(c.x - seen.x, c.y - seen.y, c.z - seen.z) < 0.4 && Math.abs(Math.atan2(camDir.x, camDir.z) - seen.w) < 0.04) return;
+    seen.set(c.x, c.y, c.z, Math.atan2(camDir.x, camDir.z));
+    for (const { from, m, mid } of dressed) {
+      let k = 0; const a = from.instanceMatrix.array;
+      for (let i = 0; i < from.count; i++) {
+        const dx = a[i * 16 + 12] - c.x, dz = a[i * 16 + 14] - c.z, d = Math.hypot(dx, c.y - 4, dz);
+        if (d > FAR || (dx * camDir.x + dz * camDir.z < -9 && camDir.y > -0.7)) continue;
+        const f = 1 - 0.22 * THREE.MathUtils.smoothstep(d, NEAR, FAR);
+        from.getMatrixAt(i, dm);
+        if (f < 1) { const e = dm.elements, g = mid * (1 - f); e[12] += e[4] * g; e[13] += e[5] * g; e[14] += e[6] * g; for (let q = 0; q < 12; q++) e[q] *= f; }
+        m.setMatrixAt(k, dm); if (from.instanceColor) { from.getColorAt(i, dc); m.setColorAt(k, dc); } k++;
+      }
+      m.count = k; m.visible = k > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
+    }
+  };
+  dress(cypMesh, cypLeafGeo, cypCardMat, 4);
   const col = new THREE.Color();
   const crowns = fruitTrees.map(t => ({ ...t, y: heightAt(t.x, t.z), col: t.kind === 3 ? '#4f7a2e' : kinds[t.kind].leaf }));
   const farCrowns = outsideTrees.map(t => ({ ...t, y: -0.4, col: t.c < 0.5 ? '#4a6a2c' : t.c < 0.8 ? '#5c7a34' : '#3e5c28' }));
@@ -878,6 +980,7 @@ export function createGarden(canvas, opts = {}) {
     m.setMatrixAt(i, d.matrix); col.set(t.col).offsetHSL(0, 0, (r() - 0.5) * 0.06); m.setColorAt(i, col);
   };
   const crownMesh = im(crownNear, leafMat, crowns.length, placeCrown(crowns));
+  dress(crownMesh, crownLeafGeo, leafCardMat, 1.1);
   crownMesh.userData.what = (i) => treeId(fruitTrees[i]);
   const farCrownMesh = im(crownFar, leafMat, farCrowns.length, placeCrown(farCrowns));
   farCrownMesh.userData.what = () => 'village-tree';
@@ -903,7 +1006,7 @@ export function createGarden(canvas, opts = {}) {
     const rot = ti * 1.7, cr = Math.cos(rot), sr = Math.sin(rot), y0 = heightAt(t.x, t.z) + t.s * 0.55;
     for (let k = 0; k < 9; k++) {
       const az = (r() - 0.5) * Math.PI * 2, el = -0.35 + r() * 1.25;
-      const d = reach[bin(az, el)] * 0.97; if (!d) continue;
+      const d = reach[bin(az, el)] * 1.05; if (!d) continue;
       const lx = Math.cos(az) * Math.cos(el) * d, ly = C0 + Math.sin(el) * d, lz = Math.sin(az) * Math.cos(el) * d;
       // same turn, stretch and position as the crown instance
       const wx = (lx * cr + lz * sr) * t.s, wz = (-lx * sr + lz * cr) * t.s;
@@ -1209,6 +1312,7 @@ export function createGarden(canvas, opts = {}) {
   }
 
   function update(dt, t) {
+    dressNear();
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     for (const b of birds) {
