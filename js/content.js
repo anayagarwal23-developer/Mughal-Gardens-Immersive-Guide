@@ -104,8 +104,8 @@ export const PLACES = [
     text: 'A wide flight of steps leads up to the terrace. The terrace is decorated with rows of arched niches, outlined in white marble.',
   },
   {
-    id: 'beds', name: 'Sunken Flower Beds', at: [16, 2.2, 16], plan: [16, 16],
-    walk: [28.5, 43], look: [28.5, 4.4, 26],
+    id: 'beds', name: 'Sunken Flower Beds', at: [-24.6, 1.5, 12.5], plan: [-21, 11],
+    walk: [-27.8, 20], look: [-25.4, 0.5, 13],
     text: 'Each of the four quadrants is split into four sunken beds. Flowers grow along the edges, close to the eye of anyone walking past on the raised paths, and fruit trees fill the middle.',
   },
   {

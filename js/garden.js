@@ -347,6 +347,27 @@ function boxUV(g, k) {
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
 }
+// a carved lotus: rings of [petals, turn, r0, y0, r1, y1, half width]. Each petal is a thin curved leaf of stone,
+// pointed at the tip and a little hollow along the middle
+function lotusGeo(rings, core) {
+  const parts = [lathe(core, 20)];
+  for (const [n, off, r0, y0, r1, y1, W] of rings) for (let i = 0; i < n; i++) {
+    const a = (i + off) / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    for (const top of [1, 0]) {
+      const pos = [], idx = [], R = 5;
+      for (let q = 0; q <= R; q++) for (let v = -2; v <= 2; v++) {
+        const t = q / R, u = v / 2, w = W * (q === R ? 0 : Math.pow(Math.sin(Math.PI * (0.22 + 0.78 * t)), 0.7)), r = r0 + (r1 - r0) * Math.sin(t * 1.45) / Math.sin(1.45);
+        const y = y0 + (y1 - y0) * Math.pow(t, 1.7) + w * 0.28 * u * u + (top ? 0.12 * W * (1 - u * u) * (1 - t * t) : 0);
+        pos.push(ca * r - sa * w * u, y, sa * r + ca * w * u);
+      }
+      for (let q = 0; q < R; q++) for (let v = 0; v < 4; v++) { const k = q * 5 + v; idx.push(...(top ? [k, k + 1, k + 5, k + 1, k + 6, k + 5] : [k, k + 5, k + 1, k + 1, k + 5, k + 6])); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.flatMap((_, j) => j % 3 ? [] : [pos[j] * 0.5, pos[j + 2] * 0.5]), 2));
+      parts.push(g);
+    }
+  }
+  return mergeGeometries(parts.map((g) => { const q = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); return q; }));
+}
 function lathe(profile, seg = 32) {
   return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg);
 }
@@ -707,14 +728,19 @@ export function createGarden(canvas, opts = {}) {
   const R = (x0, x1, z0, z1) => B.add('marble', boxFrom(x0, x1, -0.6, 0.35, z0, z1, 2));
   R(-7.6, 7.6, -7.6, -7); R(-7.6, 7.6, 7, 7.6); R(-7.6, -7, -7, 7); R(7, 7.6, -7, 7);
   // central fountain lotus platform
-  B.add('marble', lathe([[0.001, -0.7], [1.6, -0.7], [1.6, -0.2], [1.2, 0.05], [0.5, 0.25], [0.25, 0.7], [0.001, 0.75]], 16));
+  B.add('marble', lotusGeo([[12, 0, 0.6, -0.14, 1.7, 0.2, 0.36], [12, 0.5, 0.5, 0, 1.22, 0.52, 0.29], [8, 0, 0.3, 0.2, 0.68, 0.74, 0.24]],
+    [[1, -0.7], [1, -0.14], [0.6, 0.02], [0.36, 0.3], [0.3, 0.5], [0.34, 0.75], [0.001, 0.75]]));
+  // and a small lotus bud under every jet in the pool and the channels
+  const bud = (x, z) => B.add('marble', lotusGeo([[6, 0, 0.05, -0.12, 0.24, 0.05, 0.1]], [[0.1, -0.5], [0.1, -0.1], [0.05, 0.04], [0.001, 0.04]]), M4().makeTranslation(x, 0, z));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) bud(sx * 4.2, sz * 4.2);
+  for (let q = 14; q < 56; q += 8) { bud(0, q); bud(q, 0); bud(-q, 0); if (q < 52) bud(0, -q); }
   // quadrant pools (octagonal)
   for (const [qx, qz] of QF) {
     const m = M4().makeTranslation(qx, 0, qz);
     B.add('marble', new THREE.CylinderGeometry(3.95, 3.95, 0.4, 8, 1).translate(0, -0.17, 0).rotateY(Math.PI / 8), m.clone());
     B.add('pave', laid(new THREE.CylinderGeometry(3.6, 3.6, 0.42, 8, 1).translate(0, -0.16, 0).rotateY(Math.PI / 8).applyMatrix4(m)));
     B.add('marble', new THREE.CylinderGeometry(2.3, 2.3, 0.4, 8, 1, true).translate(0, 0.15, 0).rotateY(Math.PI / 8), m.clone());
-    B.add('marble', new THREE.CylinderGeometry(0.35, 0.5, 0.6, 8).translate(0, 0.1, 0), m.clone());
+    B.add('marble', lotusGeo([[10, 0, 0.26, 0.23, 0.82, 0.38, 0.2], [8, 0.5, 0.2, 0.27, 0.5, 0.52, 0.16]], [[0.45, -0.1], [0.45, 0.23], [0.24, 0.3], [0.15, 0.47], [0.001, 0.47]]), m.clone());
   }
 
   // ---- terrace ----

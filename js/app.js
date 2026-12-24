@@ -257,6 +257,7 @@ const tags = PLACES.map((pl) => {
 });
 const tmpV = new THREE.Vector3();
 const placed = [];
+const TAG_RANK = ['tomb', 'pool', 'beds', 'gate', 'qfountain', 'channel', 'cypress', 'terrace', 'wall'];
 function updateTags() {
   const show = mode === 'overview' || mode === 'walk';
   placed.length = 0;
@@ -265,7 +266,9 @@ function updateTags() {
   // keep tags clear of the hint pill when it is showing
   const tagTop = hintShown && mode !== 'tour' ? $('#hint').getBoundingClientRect().bottom + 6 : 64;
   for (const t of tags) t.d = camera.position.distanceTo(t.v);
-  for (const t of [...tags].sort((a, b) => a.d - b.d)) {
+  // walking: the nearest first. From above: the most important first, so the pool and the tomb never lose their label to a row of trees
+  const byRank = mode === 'overview';
+  for (const t of [...tags].sort((a, b) => byRank ? TAG_RANK.indexOf(a.pl.id) - TAG_RANK.indexOf(b.pl.id) : a.d - b.d)) {
     tmpV.copy(t.v).project(camera);
     const d = t.d;
     const vis = show && tmpV.z < 1 && Math.abs(tmpV.x) < 1.05 && Math.abs(tmpV.y) < 1.05 && d < (mode === 'walk' ? 70 : 400) && d > 3;
