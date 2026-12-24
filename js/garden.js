@@ -1175,7 +1175,7 @@ export function createGarden(canvas, opts = {}) {
   const FULL = lowPower ? 20 : 30, GRASS = lowPower ? 34 : 48; // metres
   const flowerMats = [];
   const flowerMat = swayMaterial({ side: THREE.DoubleSide, vertexColors: true }, 0.06);
-  for (const f of flowers) { dummy.position.set(f.x, -0.35, f.z); dummy.scale.setScalar(f.s * (0.85 + r() * 0.25)); dummy.rotation.set((r() - 0.5) * 0.35, r() * 6.3, (r() - 0.5) * 0.35); dummy.updateMatrix(); flowerMats.push(dummy.matrix.clone()); }
+  for (const f of flowers) { dummy.position.set(f.x, -0.35, f.z); dummy.scale.setScalar(f.s * (0.85 + r() * 0.25)); dummy.rotation.set((r() - 0.5) * 0.35, r() * 6.3, (r() - 0.5) * 0.35); dummy.updateMatrix(); flowerMats.push(dummy.matrix.clone()); f.head = new THREE.Vector3(0, 0.42, 0).applyMatrix4(dummy.matrix); }
   for (const kind of Object.keys(BLOOMS)) {
     const idx = []; flowers.forEach((f, i) => { if ((SPECIES[f.c] || 'rose') === kind) idx.push(i); });
     if (idx.length) splitByBed(im(BLOOMS[kind], flowerMat, idx.length, (j, d, m) => { d.matrix.copy(flowerMats[idx[j]]); m.setColorAt(j, col.set(flowers[idx[j]].c)); }, false), { to: FULL });
@@ -1445,7 +1445,22 @@ export function createGarden(canvas, opts = {}) {
     return best;
   }
   // say what a tap landed on: returns an id from content.js, or 'path' / 'ground' for places to walk
-  function identify(hit) {
+  // the blossom under the finger: tested against the flower heads themselves, not the ground behind them
+  function flowerOn(ray, maxDist) {
+    const { origin: o, direction: d } = ray; let best = null, bk = 1;
+    for (const f of flowers) {
+      const x = f.head.x - o.x, y = f.head.y - o.y, z = f.head.z - o.z, along = x * d.x + y * d.y + z * d.z;
+      if (along < 0.2 || along > Math.min(16, maxDist + 0.3)) continue;
+      const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - along * along)) / (0.12 + along * 0.02); // a little more give further away
+      if (off < bk) { bk = off; best = f; }
+    }
+    return best;
+  }
+  function identify(hit, ray) {
+    if (ray && hit.distance < 60) {
+      const f = flowerOn(ray, hit.distance);
+      if (f) { hit.point.set(f.x, -0.34, f.z); return SPECIES[f.c] || 'rose'; }
+    }
     const o = hit.object, p = hit.point;
     if (o.userData.what) return o.userData.what(hit.instanceId);
     if (o === outside) return 'countryside';
@@ -1467,7 +1482,7 @@ export function createGarden(canvas, opts = {}) {
     for (const [qx, qz] of QF) if (Math.hypot(x - qx, z - qz) < 2.6) return 'qfountain';
     if (o === waterMesh || (ax < 1.6 && Math.abs(z) < 58) || (Math.abs(z) < 1.6 && ax < 58)) return 'channel';
     for (const [x0, x1, z0, z1] of BEDS) if (x > x0 && x < x1 && z > z0 && z < z1 && !paved(x, z)) {
-      const f = nearestFlower(x, z, 0.75);
+      const f = ray && hit.distance < 25 ? null : nearestFlower(x, z, 0.75);
       if (f) return SPECIES[f.c] || 'rose';
       return (x - x0 < 2.3 || x1 - x < 2.3 || z - z0 < 2.3 || z1 - z < 2.3) ? 'shrub' : 'lawn';
     }

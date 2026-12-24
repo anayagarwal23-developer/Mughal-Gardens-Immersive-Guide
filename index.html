@@ -58,7 +58,7 @@
   <button id="btnTour" class="tab gold"><svg><use href="#i-tour"/></svg><span>Tour</span></button>
   <button id="btnView" class="tab"><svg><use href="#i-walk"/></svg><span>Walk in</span></button>
   <button id="btnPlan" class="tab"><svg><use href="#i-map"/></svg><span>Plan</span></button>
-  <button id="btnFlora" class="tab"><svg><use href="#i-flower"/></svg><span>Plants</span></button>
+  <button id="btnFlora" class="tab"><svg><use href="#i-flower"/></svg><span>Plants</span><i id="huntPip" class="pip" hidden></i></button>
 </nav>
 
 <!-- first screen -->
@@ -116,6 +116,18 @@
   </div>
 </section>
 
+<section id="allFound" class="sheet small" aria-label="All plants found">
+  <div class="sheetbody center">
+    <svg class="seal" viewBox="0 0 120 120" aria-hidden="true"></svg>
+    <h2 class="display">You found all ten plants</h2>
+    <p>Your postcards now carry the gold seal of the garden.</p>
+    <div class="stack">
+      <button id="sealSnap" class="btn primary wide">Make a postcard</button>
+      <button class="btn ghost wide close">Back to the garden</button>
+    </div>
+  </div>
+</section>
+
 <section id="photo" class="sheet small" aria-label="Your postcard">
   <div class="sheetbody center">
     <img id="photoImg" alt="Your postcard of the garden">
@@ -140,6 +152,7 @@
   <div class="sheethead"><div><span class="kicker">In the beds</span><h2 class="display">Flowers &amp; trees</h2></div><button class="round close" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
   <div class="sheetbody">
     <p class="lead">Plants the Mughals loved and planted in their gardens. The word in italics is the name used in Persian or Hindi.</p>
+    <div id="hunt" class="hunt"></div>
     <div id="floraGrid" class="floragrid"></div>
   </div>
 </section>
@@ -153,6 +166,7 @@
       <li><b>Tour</b> plays a narrated walk through 12 stops. The words also appear on screen, so you can follow along without earphones.</li>
       <li><b>Drag</b> to look around. <b>Tap</b> anywhere on the ground to walk there.</li>
       <li>Tap a <b>name tag</b> to read about a place.</li>
+      <li>Tap flowers and trees to <b>find all ten plants</b>. Your count is in the Plants panel.</li>
       <li>The <b>camera</b> makes a postcard of what you see, to save or share. The <b>moon</b> shows the garden at night.</li>
       <li><b>Above</b> shows the whole garden; pinch to zoom.</li>
     </ul>
