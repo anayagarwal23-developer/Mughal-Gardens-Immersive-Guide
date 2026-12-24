@@ -1262,6 +1262,43 @@ export function createGarden(canvas, opts = {}) {
       bloomPart(new THREE.CylinderGeometry(0.012, 0.008, 0.05, 4, 1, true).translate(0, -0.02, 0), () => [0.85, 0.9, 0.75]),
     ]),
   };
+  // the same flowers for the bed right in front of you, with rounded, cupped petals.
+  // A petal is four rows from base to tip: R = distance from the flower's middle, Y = height, W = half its width
+  const cupPetal = (a, R, Y, W, shade, mark) => {
+    const pos = [], c = [], idx = [];
+    for (let i = 0; i < 4; i++) for (const v of [-1, 0, 1]) {
+      const th = a + v * W[i] / Math.max(R[i], W[i] * 0.9), lift = v ? 0.12 * W[i] : 0, k = shade[0] + (shade[1] - shade[0]) * i / 3;
+      pos.push(Math.cos(th) * R[i], Y[i] + lift, Math.sin(th) * R[i]);
+      c.push(...(mark && !v && i < 3 ? mark : [k * (v ? 1 : 0.92), k * (v ? 1 : 0.92), k * (v ? 1 : 0.92)]));
+    }
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const q = i * 3 + j; idx.push(q, q + 3, q + 1, q + 1, q + 3, q + 4); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx); return g;
+  };
+  const whorl = (n, off, ...a) => Array.from({ length: n }, (_, i) => cupPetal((i + off) / n * Math.PI * 2, ...a));
+  const NEAR_BLOOMS = {
+    rose: finish([
+      ...whorl(5, 0, [0.015, 0.08, 0.128, 0.142], [0, 0.012, 0.038, 0.026], [0.02, 0.062, 0.078, 0.045], [0.6, 1.08]),
+      ...whorl(5, 0.5, [0.01, 0.058, 0.088, 0.094], [0.005, 0.03, 0.076, 0.09], [0.015, 0.046, 0.058, 0.034], [0.5, 1]),
+      ...whorl(4, 0.2, [0.008, 0.036, 0.052, 0.046], [0.01, 0.04, 0.09, 0.112], [0.01, 0.036, 0.042, 0.024], [0.42, 0.9]),
+      ...whorl(3, 0.6, [0.004, 0.018, 0.024, 0.014], [0.02, 0.06, 0.1, 0.12], [0.008, 0.02, 0.022, 0.012], [0.35, 0.75]),
+    ]),
+    tulip: finish([
+      ...whorl(3, 0, [0.012, 0.078, 0.092, 0.074], [-0.01, 0.03, 0.125, 0.215], [0.012, 0.07, 0.074, 0.01], [0.62, 1.08]),
+      ...whorl(3, 0.5, [0.01, 0.07, 0.084, 0.06], [-0.01, 0.03, 0.125, 0.205], [0.012, 0.066, 0.07, 0.01], [0.52, 0.98]),
+    ]),
+    iris: finish([
+      ...whorl(3, 0, [0.01, 0.07, 0.13, 0.148], [0.02, 0.036, 0.004, -0.075], [0.012, 0.036, 0.06, 0.03], [0.7, 1.08], [2.0, 2.4, 0.35]),
+      ...whorl(3, 0.5, [0.01, 0.042, 0.052, 0.022], [0.02, 0.07, 0.14, 0.19], [0.012, 0.036, 0.046, 0.018], [0.7, 1.12]),
+    ]),
+    narcissus: finish([
+      ...whorl(6, 0, [0.018, 0.068, 0.108, 0.136], [0, 0.008, 0.012, -0.002], [0.014, 0.034, 0.032, 0.004], [0.88, 1.06]),
+      bloomPart(new THREE.CylinderGeometry(0.05, 0.026, 0.06, 11, 1, true).translate(0, 0.032, 0), (x, y) => y > 0.03 ? [1.05, 0.66, 0.2] : [0.85, 0.42, 0.12]),
+    ]),
+    jasmine: finish([
+      ...whorl(5, 0, [0.008, 0.042, 0.08, 0.102], [0, 0.006, 0.01, 0.002], [0.007, 0.026, 0.035, 0.012], [0.82, 1.05]),
+      bloomPart(new THREE.CylinderGeometry(0.012, 0.008, 0.05, 5, 1, true).translate(0, -0.02, 0), () => [0.85, 0.9, 0.7]),
+    ]),
+  };
   // green stems and a pair of leaves, drawn as their own mesh so white and coloured flowers all get green stems
   const stemGeo = (() => {
     const st = new THREE.CylinderGeometry(0.01, 0.014, 0.37, 4, 1, true).translate(0, 0.185, 0).toNonIndexed();
@@ -1302,13 +1339,13 @@ export function createGarden(canvas, opts = {}) {
       for (const q of bedParts[bi]) q.part.visible = d >= q.from && d < q.to;
     });
   };
-  const FULL = lowPower ? 20 : 30, GRASS = lowPower ? 34 : 48; // metres
+  const CLOSE = lowPower ? 5 : 8, FULL = lowPower ? 20 : 30, GRASS = lowPower ? 34 : 48; // metres
   const flowerMats = [];
   const flowerMat = swayMaterial({ side: THREE.DoubleSide, vertexColors: true }, 0.06);
   for (const f of flowers) { dummy.position.set(f.x, -0.35, f.z); dummy.scale.setScalar(f.s * (0.85 + r() * 0.25)); dummy.rotation.set((r() - 0.5) * 0.35, r() * 6.3, (r() - 0.5) * 0.35); dummy.updateMatrix(); flowerMats.push(dummy.matrix.clone()); f.head = new THREE.Vector3(0, 0.42, 0).applyMatrix4(dummy.matrix); }
   for (const kind of Object.keys(BLOOMS)) {
     const idx = []; flowers.forEach((f, i) => { if ((SPECIES[f.c] || 'rose') === kind) idx.push(i); });
-    if (idx.length) splitByBed(im(BLOOMS[kind], flowerMat, idx.length, (j, d, m) => { d.matrix.copy(flowerMats[idx[j]]); m.setColorAt(j, col.set(flowers[idx[j]].c)); }, false), { to: FULL });
+    if (idx.length) splitByBed(im(BLOOMS[kind], flowerMat, idx.length, (j, d, m) => { d.matrix.copy(flowerMats[idx[j]]); m.setColorAt(j, col.set(flowers[idx[j]].c)); }, false), { geo: NEAR_BLOOMS[kind], to: CLOSE }, { geo: BLOOMS[kind], from: CLOSE, to: FULL });
   }
   splitByBed(im(stemGeo, swayMaterial({ color: '#4d7a2c', side: THREE.DoubleSide }, 0.06), flowers.length, (i, d) => { d.matrix.copy(flowerMats[i]); }, false), { to: FULL });
   // far away a flower is a little open cup of colour
@@ -1570,8 +1607,8 @@ export function createGarden(canvas, opts = {}) {
     return best;
   }
   function findPlant(id, x, z) {
-    let best = null, bd = Infinity;
-    const consider = (px, pz, y, stand, extra = 0) => { const d = Math.hypot(px - x, pz - z) + extra; if (d < bd) { bd = d; best = new THREE.Vector3(px, y, pz); best.stand = stand; } };
+    const found = [];
+    const consider = (px, pz, y, stand, extra) => { const v = new THREE.Vector3(px, y, pz); v.stand = stand; v.d = Math.hypot(px - x, pz - z) + extra; found.push(v); };
     const bedOf = (px, pz) => BEDS.find(([x0, x1, z0, z1]) => px > x0 && px < x1 && pz > z0 && pz < z1);
     // a spot on the path just outside a bed's nearest edge, `out` metres beyond the edge
     const outside = (px, pz, b, out) => {
@@ -1586,6 +1623,10 @@ export function createGarden(canvas, opts = {}) {
       const o = outside(f.x, f.z, b, 1.1);
       if (o.edge < 1.4) consider(f.x, f.z, 0.1, o.at, o.sunny ? 0 : 15);
     }
+    found.sort((p, q) => p.d - q.d);
+    // the nearest one with no other flower standing in front of it
+    const clear = (v) => { const [sx, sz] = v.stand, dx = v.x - sx, dz = v.z - sz, L = Math.hypot(dx, dz); return !flowers.some((f) => { const a = ((f.x - sx) * dx + (f.z - sz) * dz) / L; return a > 0 && a < L - 0.05 && Math.abs((f.x - sx) * dz - (f.z - sz) * dx) / L < 0.3; }); };
+    const best = found.slice(0, 60).find(clear) || found[0];
     if (best) best.span = { low: -0.35, high: 0.35, r: 0.55 };
     return best;
   }

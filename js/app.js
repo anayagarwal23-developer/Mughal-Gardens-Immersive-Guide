@@ -169,6 +169,7 @@ function onTap(cx, cy) {
   const gx = hit.point.x, gz = hit.point.z;
   const groundY = hit.point.y < 2 ? hit.point.y : heightAt(gx, gz);
   picked.position.set(gx, groundY + 0.08, gz); picked.material.opacity = 1; picked.userData.t = 0;
+  picked.material.depthTest = false;
   picked.scale.setScalar(Math.max(0.6, Math.min(4, camera.position.distanceTo(hit.point) / 14)));
   openCard(info, { point: hit.point.clone(), id });
 }
@@ -368,7 +369,7 @@ function seePlant(id, near) {
   closeAll();
   const flower = pt.span.r < 1;
   goTo(pt.stand[0], pt.stand[1], pt, () => {
-    picked.position.set(pt.x, (flower ? pt.y : heightAt(pt.x, pt.z)) + 0.08, pt.z); picked.material.opacity = 1; picked.userData.t = 0; picked.scale.setScalar(flower ? 0.4 : 1.2);
+    picked.position.set(pt.x, flower ? -0.29 : heightAt(pt.x, pt.z) + 0.08, pt.z); picked.material.opacity = 1; picked.userData.t = 0; picked.scale.setScalar(flower ? 0.32 : 1.2); picked.material.depthTest = flower;
     present = pt; walk.facing = null;
     openCard(describe(id), { point: pt, id, arrived: true });
   });
