@@ -54,7 +54,7 @@ export const TOUR = [
     title: 'Flowers',
     text: 'The beds were planted with roses, tulips, narcissus, irises, carnations and sweet-smelling jasmine. The emperor Babur, who founded the Mughal dynasty, loved flowers. He wrote that in the hills near Kabul he once had thirty-two or thirty-three different kinds of tulip counted.',
     cues: [0, 7.85, 12.32], len: 18.6,
-    pos: [19, 1.2, -3.4], look: [16, -0.3, -7.2],
+    pos: [-27.8, 0.8, 20], look: [-25.6, -0.1, 14],
   },
   {
     title: 'The tomb',
