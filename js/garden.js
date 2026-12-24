@@ -1548,26 +1548,33 @@ export function createGarden(canvas, opts = {}) {
   // ---- butterflies near flowers ----
   const bfN = lowPower ? 24 : 48;
   const bfGeo = (() => {
-    const w = [];
-    for (const sx of [-1, 1]) {
-      // forewing and hindwing on each side of the body (body runs along z)
-      w.push(0, 0, 0.02, sx * 0.13, 0, 0.07, sx * 0.12, 0, -0.01);
-      w.push(0, 0, 0.0, sx * 0.1, 0, -0.03, sx * 0.05, 0, -0.08);
+    // a wing is its outline, drawn once in black and once a little smaller in the butterfly's own colour, with pale spots on the edge
+    const fore = [[0.004, 0.012], [0.05, 0.075], [0.1, 0.105], [0.135, 0.1], [0.14, 0.07], [0.125, 0.03], [0.1, 0.004], [0.05, -0.008], [0.004, -0.006]];
+    const hind = [[0.004, 0], [0.06, -0.006], [0.098, -0.02], [0.108, -0.05], [0.088, -0.082], [0.055, -0.095], [0.028, -0.075], [0.004, -0.03]];
+    const pos = [], cl = [];
+    const fan = (pts, y, c, sx) => { for (let i = 1; i < pts.length - 1; i++) for (const q of [0, i, i + 1]) { pos.push(sx * pts[q][0], y, pts[q][1]); cl.push(...c); } };
+    const shrink = (pts, k) => { const cx = pts.reduce((a, q) => a + q[0], 0) / pts.length * 0.85, cz = pts.reduce((a, q) => a + q[1], 0) / pts.length; return pts.map(([x, z]) => [cx + (x - cx) * k, cz + (z - cz) * k]); };
+    for (const sx of [-1, 1]) for (const w of [hind, fore]) {
+      const lift = w === fore ? 0.002 : 0;
+      fan(w, lift, [0.035, 0.028, 0.025], sx);
+      for (const d of [0.0012, -0.0012]) fan(shrink(w, 0.76), lift + d, [0.95, 0.95, 0.95], sx);
+      for (const [px, pz] of w === fore ? [[0.128, 0.085], [0.127, 0.06]] : [[0.096, -0.055], [0.08, -0.077]]) for (const d of [0.0016, -0.0016]) fan([[px - 0.005, pz], [px, pz + 0.006], [px + 0.005, pz], [px, pz - 0.006]], lift + d, [1, 1, 1], sx);
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(w, 3)); g.computeVertexNormals(); return g;
+    fan([[0, 0.05], [0.006, 0.03], [0.007, 0], [0.004, -0.05], [0, -0.06]], 0.004, [0.05, 0.035, 0.03], 1); fan([[0, 0.05], [0.006, 0.03], [0.007, 0], [0.004, -0.05], [0, -0.06]], 0.004, [0.05, 0.035, 0.03], -1);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); return g;
   })();
-  const bfMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  const bfMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, vertexColors: true, color: '#e4dccb' }); // thin wings glow in the sun from both sides
   bfMat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = shared.uTime;
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       float flap = sin(uTime * 26.0 + instanceMatrix[3].x * 7.0 + instanceMatrix[3].z * 3.0) * 0.9 + 0.35;
       float ax = abs(position.x);
-      transformed.x = sign(position.x) * ax * cos(flap);
-      transformed.y = ax * sin(flap);`);
+      transformed.x = sign(position.x) * ax * cos(flap) - sign(position.x) * position.y * sin(flap);
+      transformed.y = ax * sin(flap) + position.y * cos(flap);`);
   };
   const bfMesh = new THREE.InstancedMesh(bfGeo, bfMat, bfN);
   const bfs = [];
-  const bfCols = ['#f2c230', '#ffffff', '#e8782a', '#8fb6e8'];
+  const bfCols = ['#f7d23a', '#fffdf2', '#f0761e', '#6fa8ee']; // yellow, white, tiger orange, blue
   for (let i = 0; i < bfN; i++) {
     const b = BEDS[(r() * BEDS.length) | 0];
     let bx = b[0] + 1 + r() * (b[1] - b[0] - 2), bz = b[2] + 1 + r() * (b[3] - b[2] - 2);
@@ -1853,7 +1860,7 @@ export function createGarden(canvas, opts = {}) {
     for (let i = 0; i < bfN; i++) {
       const b = bfs[i], tt = t * b.sp + b.ph;
       dummy.position.set(b.x + Math.sin(tt * 0.7) * 2.2 + Math.sin(tt * 2.3) * 0.4, 0.4 + Math.abs(Math.sin(tt * 1.9)) * 0.7, b.z + Math.cos(tt * 0.5) * 2.2);
-      dummy.rotation.set(0, tt, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+      dummy.rotation.set(0, Math.atan2((Math.cos(tt * 0.7) * 1.54 + Math.cos(tt * 2.3) * 0.92) * Math.sign(b.sp), -Math.sin(tt * 0.5) * 1.1 * Math.sign(b.sp)), 0); dummy.scale.setScalar(1); dummy.updateMatrix(); // facing the way it flies
       bfMesh.setMatrixAt(i, dummy.matrix);
     }
     bfMesh.instanceMatrix.needsUpdate = true;
