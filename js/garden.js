@@ -1797,7 +1797,29 @@ export function createGarden(canvas, opts = {}) {
 
   // everything that changes between day and moonlight, blended by one number (0 = day, 1 = night)
   let night = 0, nightTo = 0, hall = 0; // hall: 0 outside, 1 standing in the tomb
-  const LAMPLIT = new THREE.Color('#ffd2a0'), LAMPFLOOR = new THREE.Color('#94623c');
+  // the tomb's hall at night is lit by its hanging lamp: brightest near it, fading into the corners,
+  // with the soft spots of light that pierced brass throws on the walls
+  const uLamp = { value: 0 }, lampLit = (sh) => {
+    sh.uniforms.uLamp = uLamp;
+    sh.vertexShader = 'varying vec3 vHall;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHall = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vHall; uniform float uLamp;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+      if (uLamp > 0.0) {
+        const vec3 L0 = vec3(0.0, ${(TERRACE.h + 7.6).toFixed(2)}, ${TOMB.z.toFixed(1)});
+        vec3 hq = abs(vHall - L0);
+        float room = (1.0 - smoothstep(${(TOMB.half - TOMB.wall + 0.1).toFixed(2)}, ${(TOMB.half - TOMB.wall + 0.7).toFixed(2)}, max(hq.x, hq.z))) * step(${(TERRACE.h + 0.1).toFixed(2)}, vHall.y) * step(vHall.y, ${(TERRACE.h + 12.9).toFixed(2)});
+        if (room > 0.0) {
+          vec3 dirW = normalize(vHall - L0), toL = (viewMatrix * vec4(L0, 1.0)).xyz + vViewPosition;
+          float dl = length(toL), lam = max(dot(normal, toL / dl), 0.0);
+          vec2 c = vec2(atan(dirW.z, dirW.x) * 5.0930, asin(dirW.y) * 5.4); c.x += 0.5 * mod(floor(c.y), 2.0); c = fract(c) - 0.5;
+          float spot = smoothstep(0.40, 0.17, length(c) * (1.0 - 0.2 * cos(atan(c.y, c.x) * 6.0))) * (1.0 - smoothstep(0.55, 0.9, abs(dirW.y)));
+          float lit = (0.34 + 0.66 * lam) * (0.8 + 0.7 * spot) * 2.3 / (1.0 + dl * dl * 0.024);
+          outgoingLight = mix(outgoingLight, outgoingLight * 0.3 + diffuseColor.rgb * vec3(1.0, 0.71, 0.41) * lit * 0.64, room * uLamp);
+        }
+      }
+      #include <opaque_fragment>`);
+  };
+  for (const k of ['marble', 'sand', 'floor', 'inlay', 'frieze', 'ceiling', 'gold']) mats[k].onBeforeCompile = lampLit;
+  for (const o of solids) if (o.material.isMeshStandardMaterial && o.material.onBeforeCompile !== lampLit && o.material !== mats.lamp && o.material !== mats.jali) o.material.onBeforeCompile = lampLit;
   const glowing = new Set(), DAY = { fog: horizon.clone(), sun: sun.color.clone(), sunI: sun.intensity, sky: hemi.color.clone(), gnd: hemi.groundColor.clone(), hemi: hemi.intensity, env: scene.environmentIntensity, far: farHills.color.clone() };
   const NIGHT = { fog: new THREE.Color().setRGB(0.045, 0.062, 0.125), sun: new THREE.Color('#a4bcff'), sunI: 2.3, sky: new THREE.Color('#6f8fdc'), gnd: new THREE.Color('#263052'), hemi: 0.95, env: 0.045, far: new THREE.Color().setRGB(0.03, 0.042, 0.09) };
   scene.traverse((o) => { const m = o.material; if (m?.emissive && (m.emissive.r + m.emissive.g + m.emissive.b > 0)) { m.userData.day = m.emissiveIntensity; glowing.add(m); } });
@@ -1805,7 +1827,7 @@ export function createGarden(canvas, opts = {}) {
     const n = THREE.MathUtils.smoothstep(night, 0, 1), L = THREE.MathUtils.lerp;
     horizon.lerpColors(DAY.fog, NIGHT.fog, n); sun.color.lerpColors(DAY.sun, NIGHT.sun, n); sun.intensity = L(DAY.sunI, NIGHT.sunI, n);
     hemi.color.lerpColors(DAY.sky, NIGHT.sky, n); hemi.groundColor.lerpColors(DAY.gnd, NIGHT.gnd, n); hemi.intensity = L(DAY.hemi, NIGHT.hemi, n);
-    if (hall > 0) { hemi.color.lerp(LAMPLIT, hall * n); hemi.groundColor.lerp(LAMPFLOOR, hall * n); hemi.intensity = L(hemi.intensity, 1.15, hall * n); } // inside the tomb the lamp, not the moon, lights the room
+    uLamp.value = n;
     scene.environmentIntensity = L(DAY.env, NIGHT.env, n); farHills.color.lerpColors(DAY.far, NIGHT.far, n); scene.fog.color.copy(horizon);
     for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? m.userData.day * 0.32, n);
     for (const m of [skyMat, water, fmat, lampMat]) m.uniforms.uNight.value = n;
