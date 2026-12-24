@@ -191,6 +191,10 @@ body.touring .tour { transform: none; }
 .flora h3 { margin: 2px 0 0; font-family: var(--display); font-size: 24px; line-height: 1.05; }
 .flora .local { margin: 0 0 6px; font-style: italic; color: var(--sand); font-family: var(--display); font-size: 17px; }
 .flora p { margin: 0; line-height: 1.5; font-size: 14.5px; color: var(--ink2); }
+.flora .seeit { display: inline-flex; align-items: center; gap: 7px; margin: 10px 0 0 -2px; min-height: 40px; padding: 0 15px 0 11px; border-radius: 14px; background: rgba(181, 85, 47, .1); color: var(--sand-d); font-weight: 650; font-size: 14.5px; transition: transform .15s, background .2s; }
+.flora .seeit svg { width: 18px; height: 18px; }
+.flora .seeit:active { transform: scale(.97); background: rgba(181, 85, 47, .18); }
+@media (hover: hover) { .flora .seeit:hover { background: rgba(181, 85, 47, .16); } }
 
 /* loading */
 .loading { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; text-align: center; background: radial-gradient(circle at 50% 40%, #4a2c1e, #160d08); color: #fdf6ea; font-family: var(--display); font-size: 21px; transition: opacity .7s; padding: 24px; }

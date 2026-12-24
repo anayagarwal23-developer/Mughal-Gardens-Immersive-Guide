@@ -173,7 +173,7 @@ function onTap(cx, cy) {
 }
 
 // walk (or fly down) to a spot; optionally turn to face something when you get there
-function goTo(x, z, face) {
+function goTo(x, z, face, onArrive) {
   if (x < WALL_IN.x0 - 5 || x > WALL_IN.x1 + 5 || z < WALL_IN.z0 - 5 || z > WALL_IN.z1 + 12) { toast('That is outside the garden walls'); return; }
   [x, z] = clampWalk(x, z);
   if (mode === 'overview') {
@@ -181,13 +181,13 @@ function goTo(x, z, face) {
     if (face) look = [face.x, Math.max(face.y, heightAt(x, z) + EYE - 1), face.z];
     else { const back = new THREE.Vector3(camera.position.x - x, 0, camera.position.z - z).normalize(); look = [x - back.x * 20, heightAt(x, z) + EYE + 0.6, z - back.z * 20]; }
     const p = [x, heightAt(x, z) + EYE, z];
-    setMode('fly'); flyTo(p, look, 2.6, () => enterWalk(p, look));
+    setMode('fly'); flyTo(p, look, 2.6, () => { enterWalk(p, look); onArrive?.(); });
     return;
   }
   // into or out of the tomb: go by way of a doorway
   const route = tombRoute(walk.x, walk.z, x, z);
   [walk.tx, walk.tz] = route.shift(); walk.route = route;
-  walk.face = face || null; walk.autoTurn = true;
+  walk.face = face || null; walk.autoTurn = true; walk.arrive = onArrive || null;
   hoverMark = false; marker.position.set(x, heightAt(x, z) + 0.06, z); marker.material.opacity = 0.95; marker.scale.setScalar(1);
   Sound.click();
 }
@@ -295,7 +295,7 @@ function openCard(info, opts = {}) {
   if (info.plant) { pic.innerHTML = floraSVG(info.id); pic.hidden = false; } else { pic.innerHTML = ''; pic.hidden = true; }
   const go = $('#cardGo');
   go.hidden = false;
-  if (opts.point && mode === 'walk' && camera.position.distanceTo(opts.point) < (STAND[opts.id] ?? 4) + 3) {
+  if (opts.arrived || opts.point && mode === 'walk' && camera.position.distanceTo(opts.point) < (STAND[opts.id] ?? 4) + 3) {
     go.hidden = true; // already standing in front of it
   } else if (opts.point) {
     go.querySelector('span').textContent = mode === 'overview' ? 'Go and see it' : 'Walk closer';
@@ -354,7 +354,22 @@ function showPlanInfo(pl) {
   $('#planInfo').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-$('#floraGrid').innerHTML = FLORA.map(f => `<article class="flora"><div class="pic">${floraSVG(f.id)}</div><div><h3>${f.name}</h3><p class="local">${f.local}</p><p>${f.text}</p></div></article>`).join('');
+$('#floraGrid').innerHTML = FLORA.map(f => `<article class="flora"><div class="pic">${floraSVG(f.id)}</div><div><h3>${f.name}</h3><p class="local">${f.local}</p><p>${f.text}</p><button class="seeit" data-plant="${f.id}"><svg aria-hidden="true"><use href="#i-walk"/></svg>See it in the garden</button></div></article>`).join('');
+// walk to the nearest real one, then show its card there
+for (const b of document.querySelectorAll('#floraGrid .seeit')) b.onclick = () => seePlant(b.dataset.plant);
+function seePlant(id) {
+  if (mode === 'tour') endTour(true);
+  // walking: the nearest one to you; from above: the nearest to the middle of the view
+  const from = mode === 'walk' ? [walk.x, walk.z] : [orbit.target.x, orbit.target.z];
+  const pt = G.findPlant(id, from[0], from[1]);
+  if (!pt) return;
+  closeAll();
+  const flower = pt.y < 1;
+  goTo(pt.stand[0], pt.stand[1], pt, () => {
+    picked.position.set(pt.x, (flower ? pt.y : heightAt(pt.x, pt.z)) + 0.08, pt.z); picked.material.opacity = 1; picked.userData.t = 0; picked.scale.setScalar(flower ? 0.6 : 1.2);
+    openCard(describe(id), { point: pt, id, arrived: true });
+  });
+}
 
 $('#btnPlan').onclick = () => openSheet('#plan');
 $('#btnFlora').onclick = () => openSheet('#flora');
@@ -697,7 +712,7 @@ function loop(now) {
       const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
       walk.yaw += turn * dt * 1.6;
       if (fwd || side) {
-        walk.tx = walk.tz = null;
+        walk.tx = walk.tz = null; walk.arrive = null;
         const sp = 4.2 * dt, sy = Math.sin(walk.yaw), cy = Math.cos(walk.yaw);
         const [nx, nz] = clampWalk(walk.x + (-sy * fwd + cy * side) * sp, walk.z + (-cy * fwd - sy * side) * sp);
         stepAcc += Math.hypot(nx - walk.x, nz - walk.z); walk.x = nx; walk.z = nz;
@@ -709,7 +724,7 @@ function loop(now) {
     if (walk.tx !== null) {
       const dx = walk.tx - walk.x, dz = walk.tz - walk.z, d = Math.hypot(dx, dz);
       const sp = Math.max(4.2, Math.min(14, d * 0.9));
-      if (d < 0.15) { if (walk.route?.length) [walk.tx, walk.tz] = walk.route.shift(); else walk.tx = walk.tz = null; }
+      if (d < 0.15) { if (walk.route?.length) [walk.tx, walk.tz] = walk.route.shift(); else { walk.tx = walk.tz = null; const a = walk.arrive; walk.arrive = null; if (a) setTimeout(a, 350); } }
       if (walk.tx === null && walk.face) walk.facing = walk.face;
       else {
         const s = Math.min(d, sp * dt * Math.min(1, d / 1.2 + 0.35));

@@ -1147,6 +1147,37 @@ export function createGarden(canvas, opts = {}) {
     for (const f of flowers) { const d = (f.x - x) ** 2 + (f.z - z) ** 2; if (d < bd) { bd = d; best = f; } }
     return best;
   }
+  // the specimen of a plant nearest to a point, for "See it in the garden" (null if there is none)
+  function findPlant(id, x, z) {
+    let best = null, bd = Infinity;
+    const consider = (px, pz, y, stand) => { const d = (px - x) ** 2 + (pz - z) ** 2; if (d < bd) { bd = d; best = new THREE.Vector3(px, y, pz); best.stand = stand; } };
+    const bedOf = (px, pz) => BEDS.find(([x0, x1, z0, z1]) => px > x0 && px < x1 && pz > z0 && pz < z1);
+    // a spot on the path just outside a bed's nearest edge, `out` metres beyond the edge
+    const outside = (px, pz, b, out) => {
+      const [x0, x1, z0, z1] = b, e = [px - x0, x1 - px, pz - z0, z1 - pz], j = e.indexOf(Math.min(...e)), m = e[j] + out;
+      return { edge: e[j], sunny: j === 0 || j === 3, at: j === 0 ? [px - m, pz] : j === 1 ? [px + m, pz] : j === 2 ? [px, pz - m] : [px, pz + m] };
+    };
+    if (id === 'cypress') for (const [px, pz] of cyp) {
+      // stand on the walkway beside the channel, a little along, so the whole tree is in view
+      const st = Math.abs(px) < 8 ? [Math.sign(px) * 2.8, pz - Math.sign(pz) * 3.5] : pz < -50 ? [px + 3.5, -52] : [px - Math.sign(px) * 3.5, Math.sign(pz) * 2.8];
+      consider(px, pz, heightAt(px, pz) + 4, st);
+    }
+    const k = ['orange', 'mango', 'pomegranate', 'chinar'].indexOf(id);
+    if (k === 3) for (const t of fruitTrees) if (t.kind === 3 && t.x > 0) consider(t.x, t.z, heightAt(t.x, t.z) + 6, [t.x - 13, Math.min(t.z + 5, 58.5)]); // from the sunny side
+    // fruit trees: only those in a bed's outer row, seen from the path on the sunny (west or south) side
+    if (k >= 0 && k < 3) for (const t of fruitTrees) if (t.kind === k) {
+      const b = bedOf(t.x, t.z); if (!b) continue;
+      const o = outside(t.x, t.z, b, 2.4);
+      if (o.sunny && o.edge < 7.5) consider(t.x, t.z, heightAt(t.x, t.z) + t.s * 0.8, o.at);
+    }
+    // flowers: only ones in the outer rows of a bed, so you can stand on the path right beside them
+    if (k < 0 && id !== 'cypress') for (const f of flowers) if ((SPECIES[f.c] || 'rose') === id) {
+      const b = bedOf(f.x, f.z); if (!b) continue;
+      const o = outside(f.x, f.z, b, 1.1);
+      if (o.edge < 1.4) consider(f.x, f.z, 0.1, o.at);
+    }
+    return best;
+  }
   // say what a tap landed on: returns an id from content.js, or 'path' / 'ground' for places to walk
   function identify(hit) {
     const o = hit.object, p = hit.point;
@@ -1203,5 +1234,5 @@ export function createGarden(canvas, opts = {}) {
     bfMesh.instanceMatrix.needsUpdate = true;
   }
 
-  return { renderer, scene, camera, update, pickables, identify, sun };
+  return { renderer, scene, camera, update, pickables, identify, findPlant, sun };
 }
