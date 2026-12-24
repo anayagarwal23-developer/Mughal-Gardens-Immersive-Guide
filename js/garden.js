@@ -127,11 +127,27 @@ function makeTextures(maxAniso) {
     g.strokeStyle = 'rgba(240,190,150,0.18)'; g.lineWidth = 1.2;
     for (let y = 2; y <= s; y += 128) { g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); }
   });
-  const paving = canvasTex(256, (g, s) => {
-    g.fillStyle = '#c98e68'; g.fillRect(0, 0, s, s);
-    noise(g, s, 2500, ['#bf805b', '#d49f7b', '#b87757', '#dcae8a'], 1, 3.5, 0.3, r);
-    g.strokeStyle = 'rgba(90,45,25,0.3)'; g.lineWidth = 2;
-    for (let i = 0; i <= s; i += 64) { g.beginPath(); g.moveTo(0, i); g.lineTo(s, i); g.stroke(); g.beginPath(); g.moveTo(i, 0); g.lineTo(i, s); g.stroke(); }
+  // walkways: eight-point stars and crosses cut from two shades of sandstone, a metre to each star, as laid in Mughal forecourts
+  const paving = canvasTex(1024, (g, s) => {
+    const q = rng(21), n = 4, c = s / n, R = c / 2;
+    const starPath = (cx, cy, k = 1) => { g.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, rr = (i % 2 ? R * 0.7654 : R) * k; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.closePath(); };
+    const tone = (a) => { g.fillStyle = q() < 0.5 ? `rgba(84,38,20,${q() * a})` : `rgba(250,205,165,${q() * a})`; };
+    g.fillStyle = '#d3a17b'; g.fillRect(0, 0, s, s);
+    // every cross its own shade (drawn as the square round it; the stars then cover the corners)
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { tone(0.16); g.fillRect(x * c, y * c, c, c); }
+    // stars sit on the corners of that grid; the ones on the edge are drawn on both sides so the pattern runs on
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const t1 = q(), t2 = q() * 0.17;
+      for (const ox of x ? [0] : [0, s]) for (const oy of y ? [0] : [0, s]) {
+        const cx = x * c + ox, cy = y * c + oy;
+        starPath(cx, cy); g.fillStyle = '#bb7753'; g.fill(); g.fillStyle = t1 < 0.5 ? `rgba(84,38,20,${t2})` : `rgba(245,190,150,${t2})`; g.fill();
+        g.lineJoin = 'round'; g.lineWidth = 5; g.strokeStyle = 'rgba(82,42,24,0.5)'; g.stroke();
+        g.save(); g.translate(1.5, 2.5); starPath(cx, cy, 0.965); g.lineWidth = 2; g.strokeStyle = 'rgba(255,222,190,0.2)'; g.stroke(); g.restore();
+      }
+    }
+    noise(g, s, 9000, ['#a9684a', '#dcae8a', '#b87757', '#e6bf9d', '#8f5438'], 0.8, 3, 0.26, q);
+    // worn, darker patches here and there
+    for (let i = 0; i < 26; i++) { const x = q() * s, y = q() * s, rr = 40 + q() * 90, gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, `rgba(80,42,26,${0.04 + q() * 0.07})`); gr.addColorStop(1, 'rgba(80,42,26,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
   });
   const marble = canvasTex(256, (g, s) => {
     g.fillStyle = '#f2ede4'; g.fillRect(0, 0, s, s);
@@ -599,7 +615,9 @@ export function createGarden(canvas, opts = {}) {
   forecourt.receiveShadow = true; scene.add(forecourt);
 
   // ---- paths (top at y=0) ----
-  const P = (x0, x1, z0, z1, y0 = -0.36, y1 = 0) => B.add('pave', boxFrom(x0, x1, y0, y1, z0, z1));
+  // the pattern is laid out from the middle of the garden, so it runs unbroken from one walkway into the next
+  const laid = (g) => { const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) if (n.getY(i) > 0.5) uv.setXY(i, p.getX(i) / TILE, -p.getZ(i) / TILE); return g; };
+  const P = (x0, x1, z0, z1, y0 = -0.36, y1 = 0) => B.add('pave', laid(boxFrom(x0, x1, y0, y1, z0, z1)));
   // main north-south, both sides of channel, skipping the pool
   for (const s of [-1, 1]) {
     const a = s < 0 ? -5 : 1.2, b = s < 0 ? -1.2 : 5;
@@ -664,7 +682,7 @@ export function createGarden(canvas, opts = {}) {
   for (const [qx, qz] of QF) {
     const m = M4().makeTranslation(qx, 0, qz);
     B.add('marble', new THREE.CylinderGeometry(3.95, 3.95, 0.4, 8, 1).translate(0, -0.17, 0).rotateY(Math.PI / 8), m.clone());
-    B.add('pave', new THREE.CylinderGeometry(3.6, 3.6, 0.42, 8, 1).translate(0, -0.16, 0).rotateY(Math.PI / 8), m.clone());
+    B.add('pave', laid(new THREE.CylinderGeometry(3.6, 3.6, 0.42, 8, 1).translate(0, -0.16, 0).rotateY(Math.PI / 8).applyMatrix4(m)));
     B.add('marble', new THREE.CylinderGeometry(2.3, 2.3, 0.4, 8, 1, true).translate(0, 0.15, 0).rotateY(Math.PI / 8), m.clone());
     B.add('marble', new THREE.CylinderGeometry(0.35, 0.5, 0.6, 8).translate(0, 0.1, 0), m.clone());
   }
