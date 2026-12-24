@@ -107,6 +107,12 @@ export function heightAt(x, z) {
   return inBed(x, z) ? -0.35 : 0;
 }
 
+// the surface you see underfoot: the paving on the terrace, and each separate tread of the steps (for marks drawn on the ground)
+export function floorAt(x, z) {
+  if (Math.abs(x) < 5 && z >= TERRACE.z1 && z < TERRACE.z1 + 6) return (Math.floor((TERRACE.z1 + 6 - z) / (6 / 9)) + 1) * TERRACE.h / 9;
+  const h = heightAt(x, z); return h > 1 ? h + 0.22 : h;
+}
+
 // keeps a walking target out of solid things
 // trees in the garden, as [x, z, radius]: you walk round them, not into their crowns
 const TREES = [];

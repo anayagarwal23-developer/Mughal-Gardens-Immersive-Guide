@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createGarden, heightAt, clampWalk, avoidTrees, WALL_IN, TOMB, walkRoute, stepWalk } from './garden.js';
+import { createGarden, heightAt, floorAt, clampWalk, avoidTrees, WALL_IN, TOMB, walkRoute, stepWalk } from './garden.js';
 import { TOUR, PLACES, FLORA, describe } from './content.js';
 import { planSVG, floraSVG } from './drawings.js';
 
@@ -118,6 +118,23 @@ const marker = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.62, 40).rotateX(-Ma
 const picked = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0, depthWrite: false, depthTest: false }));
 picked.renderOrder = 5;
 scene.add(marker, picked);
+// a faint line of dots showing the way you are about to walk. The nearest dot is the last one, so passing it just means drawing one fewer.
+const trail = new THREE.InstancedMesh(new THREE.CircleGeometry(0.085, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff6dc', transparent: true, opacity: 0.8, depthWrite: false }), 140);
+trail.count = 0; trail.frustumCulled = false; scene.add(trail);
+const trailAt = [];
+function layTrail(points) {
+  trailAt.length = 0;
+  let [px, pz] = [walk.x, walk.z], next = 2.4, gone = 0; // the first dot sits a little ahead of your feet
+  for (const [qx, qz] of points) {
+    const d = Math.hypot(qx - px, qz - pz);
+    for (; next < gone + d; next += 1.15) { const k = (next - gone) / d; trailAt.push([px + (qx - px) * k, pz + (qz - pz) * k]); }
+    gone += d; px = qx; pz = qz;
+  }
+  while (trailAt.length && Math.hypot(trailAt.at(-1)[0] - px, trailAt.at(-1)[1] - pz) < 0.9) trailAt.pop(); // leave the ring clear
+  trailAt.length = Math.min(trailAt.length, 140); trailAt.reverse();
+  const m = new THREE.Matrix4(); trailAt.forEach(([x, z], i) => trail.setMatrixAt(i, m.makeTranslation(x, floorAt(x, z) + 0.05, z)));
+  trail.count = trailAt.length; trail.instanceMatrix.needsUpdate = true;
+}
 
 const WALKABLE = new Set(['path', 'lawn', 'tomb-floor', 'steps']);
 // the walk hint comes back each time you start walking (and after an info card closes) until you have walked twice by tapping
@@ -188,9 +205,10 @@ function goTo(x, z, face, onArrive) {
   }
   // round the pools and buildings, up the steps, through the doorways
   const route = walkRoute(walk.x, walk.z, x, z);
+  layTrail(route);
   [walk.tx, walk.tz] = route.shift(); walk.route = route;
   walk.face = face || null; walk.autoTurn = true; walk.arrive = onArrive || null;
-  hoverMark = false; marker.position.set(x, heightAt(x, z) + 0.06, z); marker.material.opacity = 0.95; marker.scale.setScalar(1);
+  hoverMark = false; marker.position.set(x, floorAt(x, z) + 0.06, z); marker.material.opacity = 0.95; marker.scale.setScalar(1);
   Sound.click();
 }
 // a good spot to stand to look at something that was tapped
@@ -487,7 +505,7 @@ async function takePostcard() {
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   g.fillStyle = '#fbf5ea'; g.fillRect(0, 0, W, H);
   // everything up to drawImage has to happen in one go, before the browser clears the 3D picture
-  const hid = [marker, picked].map((o) => [o, o.visible]); for (const [o] of hid) o.visible = false;
+  const hid = [marker, picked, trail].map((o) => [o, o.visible]); for (const [o] of hid) o.visible = false;
   renderer.setPixelRatio(1); renderer.setSize(pw, ph, false);
   camera.clearViewOffset(); camera.aspect = pw / ph; camera.zoom = 1; camera.fov = 58; camera.updateProjectionMatrix();
   G.update(0, clockT); renderer.render(scene, camera);
@@ -927,6 +945,10 @@ function loop(now) {
     picked.userData.t += dt;
     picked.material.opacity = Math.max(0, 1 - Math.max(0, picked.userData.t - 1.6) * 1.5);
     picked.rotation.y += dt;
+  }
+  if (trail.count) {
+    if (mode !== 'walk' || walk.tx === null) trail.count = 0;
+    else for (let i = trail.count - 1; i >= Math.max(0, trail.count - 4); i--) if (Math.hypot(trailAt[i][0] - walk.x, trailAt[i][1] - walk.z) < 1.5) { trail.count = i; break; }
   }
   if (marker.material.opacity > 0) {
     marker.material.opacity = walk.tx !== null ? 0.9 : hoverMark ? 0.45 : Math.max(0, marker.material.opacity - dt * 2);
