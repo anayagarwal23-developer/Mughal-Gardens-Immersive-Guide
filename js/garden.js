@@ -1249,7 +1249,7 @@ export function createGarden(canvas, opts = {}) {
     for (let k = 0; k < 19; k++) {
       // the later ones hang round the sides at eye level, where people on the paths see them
       const more = k >= 9, az = ((more ? (k - 9 + fr()) / 10 : r()) - 0.5) * Math.PI * 2, el = more ? -0.45 + fr() * 0.85 : -0.35 + r() * 1.25;
-      const d = reach[bin(az, el)] + 0.13;
+      const d = reach[bin(az, el)] + 0.09;
       const lx = Math.cos(az) * Math.cos(el) * d, ly = C0 + Math.sin(el) * d, lz = Math.sin(az) * Math.cos(el) * d;
       // same turn, stretch and position as the crown instance
       const wx = (lx * cr + lz * sr) * t.s, wz = (-lx * sr + lz * cr) * t.s;
@@ -1511,23 +1511,36 @@ export function createGarden(canvas, opts = {}) {
 
   // ---- birds (kites circling) ----
   const birds = [];
-  const birdMat = new THREE.MeshLambertMaterial({ color: '#3b2c22', side: THREE.DoubleSide });
-  const wingGeo = new THREE.BufferGeometry();
-  wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.35, 0, 0, 0.45, 1.3, 0, 0.05], 3)); wingGeo.computeVertexNormals();
+  const birdMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#2e2418' });
+  // Flat bird parts are outlines [x, z] fanned from their first point; a bird flies towards +z.
+  const tinted = (g, col) => { if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv'); const p = g.attributes.position, out = [], c = new THREE.Color(); for (let i = 0; i < p.count; i++) { c.set(col(p.getX(i), p.getZ(i))); out.push(c.r, c.g, c.b); } g.setAttribute('color', new THREE.Float32BufferAttribute(out, 3)); return g; };
+  const flat = (pts, lift, col) => {
+    const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, lift(p.getX(i)));
+    g.computeVertexNormals(); return tinted(g, col);
+  };
+  const birdBody = (prof, col) => tinted(lathe(prof, 8).rotateX(Math.PI / 2), col);
+  // black kite: long wings bent at the wrist, spread "fingers" at the tips, a forked tail
+  const kiteWing = flat([[0.05, 0.3], [0.42, 0.4], [0.8, 0.46], [1.2, 0.3], [1.52, 0.12], [1.24, 0.13], [1.56, -0.04], [1.22, 0.02], [1.5, -0.2], [1.14, -0.08], [1.36, -0.32], [0.98, -0.14], [0.6, -0.16], [0.3, -0.22], [0.05, -0.24]], (x) => 0.12 * Math.sin(Math.min(1, x) * 1.6), (x) => x > 1.1 ? '#1d1511' : x > 0.8 ? '#7d6650' : '#4a372a');
+  const kiteBody = mergeGeometries([
+    birdBody([[0.001, -0.55], [0.07, -0.45], [0.13, -0.1], [0.14, 0.2], [0.09, 0.42], [0.095, 0.52], [0.06, 0.62], [0.001, 0.72]], (x, z) => z > 0.6 ? '#caa23c' : z > 0.38 ? '#8a7560' : '#4d3a2c'),
+    flat([[0, -0.4], [0.07, -0.4], [0.26, -1.05], [0, -0.92], [-0.26, -1.05], [-0.07, -0.4]], () => 0, () => '#54402f')]);
   for (let i = 0; i < 7; i++) {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.0, 5).rotateX(Math.PI / 2), birdMat);
-    const wl = new THREE.Mesh(wingGeo, birdMat), wr = new THREE.Mesh(wingGeo, birdMat); wr.scale.x = -1;
+    const body = new THREE.Mesh(kiteBody, birdMat), wl = new THREE.Mesh(kiteWing, birdMat), wr = new THREE.Mesh(kiteWing, birdMat); wr.scale.x = -1;
     g.add(body, wl, wr); scene.add(g);
     birds.push({ g, wl, wr, cx: (r() - 0.5) * 80, cz: (r() - 0.5) * 100 - 15, rad: 25 + r() * 40, h: 35 + r() * 30, sp: (0.08 + r() * 0.06) * (r() < 0.5 ? 1 : -1), ph: r() * 6 });
   }
 
-  const parrotMat = new THREE.MeshLambertMaterial({ color: '#4caf3c', side: THREE.DoubleSide });
+  // rose-ringed parakeets: pointed wings, a long thin tail, a red beak and a dark ring round the neck
+  const parrotWing = flat([[0.04, 0.24], [0.5, 0.3], [0.95, 0.1], [1.2, -0.16], [0.7, -0.14], [0.3, -0.2], [0.04, -0.2]], (x) => 0.1 * x, (x) => x > 0.6 ? '#2f7a3a' : '#5dbb3f');
+  const parrotBody = mergeGeometries([
+    birdBody([[0.001, -0.4], [0.07, -0.25], [0.12, 0.05], [0.1, 0.28], [0.115, 0.36], [0.1, 0.5], [0.045, 0.56], [0.001, 0.64]], (x, z) => z > 0.53 ? '#c8242a' : z > 0.27 && z < 0.31 ? '#3a2430' : '#6cc648'),
+    flat([[0, -0.25], [0.07, -0.3], [0.05, -0.8], [0, -1.35], [-0.05, -0.8], [-0.07, -0.3]], () => 0, (x, z) => z < -0.7 ? '#4f9fb0' : '#58b244')]);
   const parrots = [];
   for (let i = 0; i < 9; i++) {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.7, 5).rotateX(Math.PI / 2), parrotMat);
-    const wl = new THREE.Mesh(wingGeo, parrotMat), wr = new THREE.Mesh(wingGeo, parrotMat); wr.scale.x = -1;
+    const body = new THREE.Mesh(parrotBody, birdMat), wl = new THREE.Mesh(parrotWing, birdMat), wr = new THREE.Mesh(parrotWing, birdMat); wr.scale.x = -1;
     g.scale.setScalar(0.5); g.add(body, wl, wr); scene.add(g);
     parrots.push({ g, wl, wr, ox: (r() - 0.5) * 8, oy: (r() - 0.5) * 3, oz: (r() - 0.5) * 8, ph: r() * 6 });
   }
@@ -1762,7 +1775,25 @@ export function createGarden(canvas, opts = {}) {
   const mirrorCam = new THREE.PerspectiveCamera(), mirrorV = new THREE.Vector4(), mirrorP = new THREE.Plane(), mirrorQ = new THREE.Vector4();
   const mirrorRT = new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType, samples: 0 });
   water.uniforms.uMirror.value = mirrorRT.texture;
-  const mirrored = [skyMesh, hillsNear, hillsFar, ...solids, cypMesh, crownMesh, ...(lowPower ? [] : [farCrownMesh, trunkMesh]), lamps, sun, hemi];
+  // Trees are drawn in groups of neighbours, so whole groups behind you or off to the side cost nothing.
+  // The full meshes leave the scene but still answer taps.
+  const grouped = (mesh) => {
+    const cells = new Map(), a = mesh.instanceMatrix.array, m4 = new THREE.Matrix4(), c = new THREE.Color();
+    for (let i = 0; i < mesh.count; i++) {
+      const x = a[i * 16 + 12], z = a[i * 16 + 14], out = Math.abs(x) > 60 || z > 62 || z < -92;
+      const key = out ? 'far' + Math.floor((Math.atan2(z + 15, x) / Math.PI + 1) * 4) : Math.floor((x + 60) / 30) + ',' + Math.floor((z + 92) / 31);
+      if (!cells.has(key)) cells.set(key, []); cells.get(key).push(i);
+    }
+    scene.remove(mesh);
+    return [...cells.values()].map((list) => {
+      const g = new THREE.InstancedMesh(mesh.geometry, mesh.material, list.length); g.castShadow = mesh.castShadow; g.receiveShadow = true;
+      list.forEach((i, k) => { mesh.getMatrixAt(i, m4); g.setMatrixAt(k, m4); if (mesh.instanceColor) { mesh.getColorAt(i, c); g.setColorAt(k, c); } });
+      g.computeBoundingSphere(); g.boundingSphere.radius += 1; // room for swaying
+      scene.add(g); return g;
+    });
+  };
+  const cypG = grouped(cypMesh), crownG = grouped(crownMesh), farG = grouped(farCrownMesh), trunkG = grouped(trunkMesh); grouped(fruitMesh);
+  const mirrored = [skyMesh, hillsNear, hillsFar, ...solids, ...cypG, ...crownG, ...(lowPower ? [] : [...farG, ...trunkG]), lamps, sun, hemi];
   for (const o of mirrored) o.layers.enable(1);
   mirrorCam.layers.set(1); mirrorCam.matrixAutoUpdate = false;
   const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
