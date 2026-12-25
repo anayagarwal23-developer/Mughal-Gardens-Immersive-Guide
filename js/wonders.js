@@ -225,3 +225,31 @@ export function createFireworks(scene, uTime, uScale, low) {
     },
   };
 }
+
+// ---------- lamps set afloat ----------
+// at night, leaf cups holding a flame and marigold petals drift down the channels
+export function createFloats(scene, lampMat, level) {
+  const petals = Array.from({ length: 9 }, (_, i) => { const a = i / 9 * Math.PI * 2; return ball(Math.cos(a) * 0.075, 0.03, Math.sin(a) * 0.075, 0.03, 0.014, 0.03, i % 3 ? '#f08a12' : '#c8243a', 6, 4); });
+  const geo = mergeGeometries([tube([[0, 0, -0.17, 0.004, 0.004, '#3f6a2a'], [0, 0.012, -0.1, 0.1, 0.012, '#3f6a2a'], [0, 0.012, 0, 0.13, 0.014, '#4d7a33'], [0, 0.012, 0.1, 0.1, 0.012, '#3f6a2a'], [0, 0, 0.17, 0.004, 0.004, '#3f6a2a']], 8), ...petals, ball(0, 0.03, 0, 0.035, 0.022, 0.035, '#a8552e', 8, 5)]);
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, emissive: '#ff8a30', emissiveIntensity: 0.12, side: THREE.DoubleSide });
+  // [line across the channel, start, end, runs along z?]: the water flows out from the pool to the gate, the tomb and the side walls
+  const RUNS = [[9.5, 56, true], [-9.5, -50, true], [9.5, 54, false], [-9.5, -54, false]], list = [];
+  RUNS.forEach(([a, b, alongZ], k) => { const n = k < 2 ? 13 : 9; for (let i = 0; i < n; i++) list.push({ a, b, alongZ, u: (i + 0.5 * ((k * 0.37) % 1)) / n, side: (i % 2 ? 1 : -1) * (0.55 + 0.16 * Math.sin(i * 4.1 + k)), ph: i * 2.3 + k }); });
+  const mesh = new THREE.InstancedMesh(geo, mat, list.length), at = new Float32Array(list.length * 3), pg = new THREE.BufferGeometry(); mesh.frustumCulled = false;
+  pg.setAttribute('position', new THREE.BufferAttribute(at, 3)); pg.setAttribute('aSize', new THREE.Float32BufferAttribute(list.map(() => 0.62), 1));
+  const lights = new THREE.Points(pg, lampMat); lights.frustumCulled = false; lights.renderOrder = 3; mesh.visible = lights.visible = false; scene.add(mesh, lights);
+  const o = new THREE.Object3D();
+  return {
+    mesh, lights,
+    show(on) { mesh.visible = lights.visible = on; },
+    update(t) {
+      if (!mesh.visible) return;
+      list.forEach((q, i) => {
+        const u = (q.u + t * 0.16 / Math.abs(q.b - q.a)) % 1, end = Math.min(1, u * 30, (1 - u) * 30), l = q.a + (q.b - q.a) * u, s = q.side + Math.sin(t * 0.23 + q.ph) * 0.12, y = level + Math.sin(t * 1.3 + q.ph) * 0.008;
+        o.position.set(q.alongZ ? s : l, y, q.alongZ ? l : s); o.rotation.set(Math.sin(t + q.ph) * 0.04, q.ph + t * 0.05, Math.cos(t * 0.8 + q.ph) * 0.04); o.scale.setScalar(Math.max(0.001, end)); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
+        at[i * 3] = o.position.x; at[i * 3 + 1] = end < 0.5 ? -5 : y - 0.01; at[i * 3 + 2] = o.position.z;
+      });
+      mesh.instanceMatrix.needsUpdate = true; pg.attributes.position.needsUpdate = true;
+    },
+  };
+}

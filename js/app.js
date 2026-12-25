@@ -33,6 +33,12 @@ function placeOrbit() {
   camera.position.set(target.x + Math.sin(yaw) * Math.cos(pitch) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(yaw) * Math.cos(pitch) * dist);
   camera.lookAt(target);
 }
+// the opening picture: standing inside the gate, looking down the water to the tomb, drifting slowly forward
+let openT = 0;
+function placeOpening(dt) {
+  openT += dt; const k = calm.matches ? 0 : 1 - Math.exp(-openT / 22);
+  camera.position.set(Math.sin(openT * 0.13) * 0.5 * (calm.matches ? 0 : 1), 2.5 - 0.5 * k, 56 - 13 * k); camera.lookAt(0, 9.5, -75);
+}
 function placeWalk() {
   camera.position.set(walk.x, walk.y, walk.z);
   camera.rotation.set(walk.pitch, walk.yaw, 0, 'YXZ');
@@ -144,6 +150,7 @@ const WALK_HINT = finePointer
   ? '<b>Click anywhere</b> to walk there&ensp;·&ensp;<b>Drag</b> to look&ensp;·&ensp;<b>Arrow keys</b> move'
   : '<b>Tap anywhere</b> to walk there&ensp;·&ensp;<b>Drag</b> to look around';
 if (finePointer) $('#hint').innerHTML = '<b>Drag</b> to look&ensp;·&ensp;<b>Scroll</b> to zoom&ensp;·&ensp;<b>Click</b> anything to learn about it';
+const LOOK_HINT = $('#hint').innerHTML;
 // how far back to stand to look at each kind of thing
 const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, fountain: 6, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4, peacock: 4.2 };
 
@@ -428,7 +435,7 @@ function framePlant(dt) {
 $('#btnPlan').onclick = () => openSheet('#plan');
 $('#btnFlora').onclick = () => openSheet('#flora');
 $('#btnAbout').onclick = () => openSheet('#about');
-$('#btnView').onclick = () => { closeAll(); Sound.start(); if (mode === 'overview') goToPlace({ walk: [0, 55], at: [0, 9, -75] }); else if (mode === 'walk' || mode === 'fly') { fly = null; enterOverview(); } };
+$('#btnView').onclick = () => { closeAll(); Sound.start(); if (mode === 'overview') goToPlace({ walk: [0, 55], at: [0, 9, -75] }); else if (mode === 'walk' || mode === 'fly') { fly = null;  enterOverview(); } };
 
 // ---------------- sound ----------------
 const Sound = (() => {
@@ -568,9 +575,9 @@ $('#btnNight').onclick = () => {
   const b = $('#btnNight'); b.querySelector('use').setAttribute('href', night ? '#i-sun' : '#i-moon'); b.setAttribute('aria-label', night ? 'Back to daylight' : 'See the garden by moonlight');
   clearTimeout(skyHint);
   if (night) {
-    if (!calm) G.fireworks.show(6.8); // after the sunset, a display over the tomb
+    if (!calm.matches) G.fireworks.show(6.8); // after the sunset, a display over the tomb
     if (!nightTold) { nightTold = true; toast('Some Mughal gardens were planted to be enjoyed by moonlight', 4200); }
-    skyHint = setTimeout(() => { if (night && mode !== 'tour') toast('Tap the sky for fireworks', 4200); }, calm ? 6000 : 17000);
+    skyHint = setTimeout(() => { if (night && mode !== 'tour') toast('Tap the sky for fireworks', 4200); }, calm.matches ? 6000 : 17000);
   } else G.fireworks.stop();
 };
 let skyHint = 0;
@@ -743,7 +750,11 @@ $('#btnTour').onclick = () => startTour(0);
 // first screen
 function leaveWelcome() { $('#welcome').classList.add('gone'); document.body.classList.remove('welcoming'); Sound.start(); }
 $('#welcomeTour').onclick = () => { leaveWelcome(); startTour(0); };
-$('#welcomeExplore').onclick = () => { leaveWelcome(); Sound.click(); setTimeout(() => { if (mode === 'overview') hideHint(); }, 8000); };
+$('#welcomeExplore').onclick = () => { leaveWelcome(); Sound.click();
+  // rise from the gate until the whole plan lies below
+  const { yaw, pitch, dist, target } = orbit;
+  setMode('fly'); flyTo([target.x + Math.sin(yaw) * Math.cos(pitch) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(yaw) * Math.cos(pitch) * dist], target.toArray(), calm.matches ? 0.01 : 4.2, () => { lastInput = performance.now(); setMode('overview'); showHint(LOOK_HINT); setTimeout(() => { if (mode === 'overview') hideHint(); }, 8000); });
+};
 // one segment per stop: shows how far along you are, and tapping one jumps straight to that stop
 const segs = TOUR.map((st, j) => {
   const b = document.createElement('button'); b.className = 'seg'; b.setAttribute('aria-label', `Stop ${j + 1}: ${st.title}`); b.title = st.title;
@@ -948,8 +959,8 @@ function loop(now) {
     if (fly.t >= 1) { const d = fly.done; fly = null; d && d(); }
   } else if (mode === 'tour') placeTour(dt);
   else if (mode === 'overview') {
-    if (now - lastInput > 4000) orbit.yaw += dt * 0.035;
-    placeOrbit();
+    if (document.body.classList.contains('welcoming')) placeOpening(dt);
+    else { if (now - lastInput > 4000) orbit.yaw += dt * 0.035; placeOrbit(); }
   } else if (mode === 'walk') {
     // keyboard walking
     if (keys.size) {
@@ -1059,6 +1070,7 @@ function loop(now) {
 }
 // build the shaders, render shadows once things are in place, then start
 await G.prepare();
+if (!calm.matches) G.sunrise();
 renderer.render(scene, camera);
 requestAnimationFrame((n) => { last = qualityLast = n; loop(n); });
 setTimeout(() => { $('#loading').classList.add('open'); setTimeout(() => $('#loading').remove(), 1200); }, 150); // the gate doors swing open

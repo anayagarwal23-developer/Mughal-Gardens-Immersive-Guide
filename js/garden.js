@@ -1,7 +1,7 @@
 // Builds the 3D Mughal garden with three.js.
 import * as THREE from 'three';
 import { mergeGeometries } from './BufferGeometryUtils.js';
-import { createPeacocks, createFireworks } from './wonders.js';
+import { createPeacocks, createFireworks, createFloats } from './wonders.js';
 
 // ---------- layout (metres) ----------
 export const WALL_IN = { x0: -58.4, x1: 58.4, z0: -90.4, z1: 60.4 };
@@ -1828,6 +1828,7 @@ export function createGarden(canvas, opts = {}) {
   const NIGHT = { fog: new THREE.Color().setRGB(0.045, 0.062, 0.125), sun: new THREE.Color('#a4bcff'), sunI: 2.3, sky: new THREE.Color('#6f8fdc'), gnd: new THREE.Color('#263052'), hemi: 0.95, env: 0.045, far: new THREE.Color().setRGB(0.03, 0.042, 0.09) };
   scene.traverse((o) => { const m = o.material; if (m?.emissive && (m.emissive.r + m.emissive.g + m.emissive.b > 0)) { m.userData.day = m.emissiveIntensity; glowing.add(m); } });
   let hemiNow = hemi.intensity; const skyNow = hemi.color.clone(), EMBER = new THREE.Color('#ffb469'), DUSK = new THREE.Color('#ff8038'), ROSE = new THREE.Color('#d98a94'), DUSKHILL = new THREE.Color('#a8707c'), HAZE = new THREE.Color().setRGB(0.80, 0.34, 0.17);
+  let floats = null;
   function applyNight() {
     const n = THREE.MathUtils.smoothstep(night, 0, 1), L = THREE.MathUtils.lerp;
     horizon.lerpColors(DAY.fog, NIGHT.fog, n); sun.color.lerpColors(DAY.sun, NIGHT.sun, n); sun.intensity = L(DAY.sunI, NIGHT.sunI, n);
@@ -1840,15 +1841,17 @@ export function createGarden(canvas, opts = {}) {
     for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? m.userData.day * 0.32, n);
     for (const m of [skyMat, water, fmat, lampMat]) m.uniforms.uNight.value = n;
     sun.shadow.intensity = L(L(0.88, 0.62, n), 1, hall * n); // moonlight filters softly under the trees
-    glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02;
+    glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02; floats?.show(n > 0.02);
     // day creatures go to roost
     bfMesh.visible = n < 0.5; for (const b of [...birds, ...parrots]) b.g.visible = n < 0.5; peacocks.setAwake(n < 0.5);
     hemiNow = hemi.intensity; skyNow.copy(hemi.color);
   }
+  const sunrise = () => { night = 0.62; applyNight(); }; // begins in dawn light and brightens into day
   const setNight = (on, now) => { nightTo = on ? 1 : 0; if (now) { night = nightTo; applyNight(); } };
 
   // peacocks on the walkways by day, fireworks over the tomb by night
   const peacocks = createPeacocks(scene, heightAt), fireworks = createFireworks(scene, shared.uTime, fmat.uniforms.uScale, lowPower);
+  floats = createFloats(scene, lampMat, -0.1);
 
   // things a tap can land on (tiny things such as flowers and grass are found by distance instead)
   const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, farCrownMesh, trunkMesh, fruitMesh, ...peacocks.hits];
@@ -1985,7 +1988,7 @@ export function createGarden(canvas, opts = {}) {
     });
   };
   const cypG = grouped(cypMesh), crownG = grouped(crownMesh), farG = grouped(farCrownMesh), trunkG = grouped(trunkMesh); grouped(fruitMesh);
-  const mirrored = [skyMesh, hillsNear, hillsFar, ...solids, ...cypG, ...crownG, ...(lowPower ? [] : [...farG, ...trunkG]), lamps, fireworks.mesh, sun, hemi];
+  const mirrored = [skyMesh, hillsNear, hillsFar, ...solids, ...cypG, ...crownG, ...(lowPower ? [] : [...farG, ...trunkG]), lamps, floats.lights, fireworks.mesh, sun, hemi];
   for (const o of mirrored) o.layers.enable(1);
   mirrorCam.layers.set(1); mirrorCam.matrixAutoUpdate = false;
   const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
@@ -2030,6 +2033,7 @@ export function createGarden(canvas, opts = {}) {
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     peacocks.update(dt, t, camera.position); const lit = fireworks.update(t); hemi.intensity = hemiNow + lit * 1.5; hemi.color.copy(skyNow).lerp(EMBER, Math.min(0.75, lit * 0.6));
+    floats.update(t);
     for (const b of birds) {
       const a = t * b.sp + b.ph;
       b.g.position.set(b.cx + Math.cos(a) * b.rad, b.h + Math.sin(t * 0.3 + b.ph) * 2, b.cz + Math.sin(a) * b.rad);
@@ -2067,5 +2071,5 @@ export function createGarden(canvas, opts = {}) {
     renderer.setRenderTarget(null); reflect(true);
   }
 
-  return { renderer, scene, camera, peacocks, fireworks, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
+  return { renderer, scene, camera, peacocks, fireworks, sunrise, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
 }
