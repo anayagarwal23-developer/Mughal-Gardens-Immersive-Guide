@@ -60,19 +60,22 @@ export const TOUR = [
     title: 'The tomb',
     text: 'At the end of the main axis, on a high terrace, stands a tomb of red sandstone and white marble. Great Mughal tombs, such as Humayun\'s Tomb in Delhi and the Taj Mahal in Agra, were built inside gardens like this one, so that the person buried there would rest in a garden of paradise.',
     cues: [0, 6.73], len: 18.6,
+    light: 0.36, // 0 day, 0.4 sunset, 1 night
     pos: [0, 3.6, -18], look: [0, 13, -75], phone: { pos: [0, 3.2, -4], look: [0, 15, -75] },
   },
   {
     title: 'Babur, the first gardener',
     text: 'Babur came to India from Kabul in 1526. He complained in his memoirs that the plains of Hindustan had no running water and no gardens. So he started building them. One of the first, in Agra, is still known today as the Ram Bagh. Every Mughal emperor after him built gardens of his own.',
     cues: [0, 4.84, 10.45, 12.41, 17.09], len: 20.7,
+    light: 0.5, // 0 day, 0.4 sunset, 1 night
     pos: [-58, 42, 55], look: [0, 4, -30],
   },
   {
     title: 'Gardens across the empire',
     text: 'You can still visit Mughal gardens today: the Shalimar Bagh and Nishat Bagh beside Dal Lake in Kashmir, the Shalimar Gardens in Lahore, Humayun\'s Tomb in Delhi and the Taj Mahal in Agra. Thank you for walking through this garden. You can now explore it on your own.',
     cues: [0, 12.87, 14.96], len: 17.1,
-    pos: [0, 55, 115], look: [0, 6, -30],
+    light: 1, // 0 day, 0.4 sunset, 1 night
+    pos: [0, 15, 50], look: [0, 25, -75], phone: { pos: [0, 13, 50], look: [0, 30, -75] },
   },
 ];
 

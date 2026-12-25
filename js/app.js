@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createGarden, heightAt, floorAt, clampWalk, avoidTrees, WALL_IN, TOMB, walkRoute, stepWalk } from './garden.js';
 import { TOUR, PLACES, FLORA, describe } from './content.js';
+import { PAGE, drawPage } from './postcard.js';
 import { planSVG, floraSVG } from './drawings.js';
 
 const $ = (s) => document.querySelector(s);
@@ -523,31 +524,23 @@ function placeInView() {
   let best = null, bd = 70;
   for (const pl of PLACES) {
     if (pl.id === 'view') continue; // a place to look from, not at
-    const v = tmpV.set(...pl.at), d = v.distanceTo(camera.position) * (pl.id === 'tomb' ? 0.4 : 1); v.project(camera); // the tomb outranks the steps in front of it
+    const v = tmpV.set(...pl.at), d = v.distanceTo(camera.position) * (pl.id === 'tomb' ? 0.15 : 1); v.project(camera); // the tomb outranks the steps in front of it
     if (v.z < 1 && Math.abs(v.x) < 0.75 && Math.abs(v.y) < 0.95 && d < bd) { bd = d; best = pl; }
   }
   return best ? best.name : 'In the garden';
 }
 async function takePostcard() {
-  const W = 1200, H = 1500, m = 54, pw = W - m * 2, ph = 1140, place = placeInView(), pr = renderer.getPixelRatio();
+  const { W, H, x: px, y: py, w: pw, h: ph } = PAGE, place = placeInView(), pr = renderer.getPixelRatio();
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
-  g.fillStyle = '#fbf5ea'; g.fillRect(0, 0, W, H);
   // everything up to drawImage has to happen in one go, before the browser clears the 3D picture
   const hid = [marker, picked, trail].map((o) => [o, o.visible]); for (const [o] of hid) o.visible = false;
   renderer.setPixelRatio(1); renderer.setSize(pw, ph, false);
   camera.clearViewOffset(); camera.aspect = pw / ph; camera.zoom = 1; camera.fov = 58; camera.updateProjectionMatrix();
   G.update(0, clockT); renderer.render(scene, camera);
-  g.drawImage(renderer.domElement, m, m, pw, ph);
+  g.drawImage(renderer.domElement, px, py, pw, ph);
   for (const [o, v] of hid) o.visible = v;
   viewOff = 0; renderer.setPixelRatio(pr); resize(); renderer.render(scene, camera);
-  // sandstone band with gold ticks, as on the panels
-  const by = m + ph;
-  g.fillStyle = '#b5552f'; g.fillRect(m, by, pw, 14); g.fillStyle = '#d9b25a'; for (let x = m + 10; x < m + pw; x += 24) g.fillRect(x, by, 5, 14);
-  g.strokeStyle = 'rgba(146,63,33,.45)'; g.lineWidth = 2; g.strokeRect(m - 16, m - 16, pw + 32, H - m * 2 + 32);
-  await Promise.all([document.fonts.load('600 92px Cormorant'), document.fonts.load('500 46px Cormorant')]).catch(() => {});
-  g.textAlign = 'center'; g.fillStyle = '#23160f'; g.font = '600 92px Cormorant, Georgia, serif'; g.fillText('A Mughal Garden', W / 2, by + 118);
-  g.fillStyle = '#923f21'; g.font = '500 46px Cormorant, Georgia, serif'; g.fillText(place + (night ? ', by moonlight' : ''), W / 2, by + 180);
-  g.fillStyle = 'rgba(35,22,15,.55)'; g.font = '500 24px system-ui, sans-serif'; g.fillText(location.host, W / 2, by + 228);
+  await drawPage(g, 'A Mughal Garden', place + (night ? ', by moonlight' : ''), location.host);
   return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
 }
 $('#snap').onclick = async () => {
@@ -570,16 +563,17 @@ $('#photoSave').onclick = async () => {
 
 // ---------------- moonlight ----------------
 let night = false, nightTold = false;
-$('#btnNight').onclick = () => {
-  night = !night; G.setNight(night); Sound.start(); Sound.click(); Sound.setNight(night);
+$('#btnNight').onclick = () => { Sound.start(); Sound.click(); tour.day = false; tour.dusk = 0; setNightTo(!night); };
+function setNightTo(on, quiet) {
+  night = on; G.setNight(night, quiet && calm.matches); Sound.setNight(night);
   const b = $('#btnNight'); b.querySelector('use').setAttribute('href', night ? '#i-sun' : '#i-moon'); b.setAttribute('aria-label', night ? 'Back to daylight' : 'See the garden by moonlight');
   clearTimeout(skyHint);
-  if (night) {
+  if (night && !quiet) {
     if (!calm.matches) G.fireworks.show(6.8); // after the sunset, a display over the tomb
     if (!nightTold) { nightTold = true; toast('Some Mughal gardens were planted to be enjoyed by moonlight', 4200); }
     skyHint = setTimeout(() => { if (night && mode !== 'tour') toast('Tap the sky for fireworks', 4200); }, calm.matches ? 6000 : 17000);
-  } else G.fireworks.stop();
-};
+  } else if (!night) G.fireworks.stop();
+}
 let skyHint = 0;
 G.fireworks.listen((q) => Sound.boom(Math.max(90, camera.position.distanceTo(q)) * (mode === 'tour' ? 2.5 : 1)), () => Sound.whoosh());
 function paintMute() { const b = $('#btnSound'); b.setAttribute('aria-pressed', String(!Sound.muted)); b.setAttribute('aria-label', Sound.muted ? 'Sound off' : 'Sound on'); b.querySelector('use').setAttribute('href', Sound.muted ? '#i-mute' : '#i-sound'); }
@@ -681,7 +675,7 @@ function startTour(i = 0) {
   closeAll(); Sound.start(); hideHint();
   $('#tourEnd').classList.remove('open');
   document.body.classList.add('touring');
-  setMode('tour'); tour.paused = false; showStop(i);
+  if (tour.dusk) { tour.dusk = 0; setNightTo(false); } tour.day = !night; setMode('tour'); tour.paused = false; showStop(i);
 }
 function showStop(i) {
   clearTimeout(tour.timer);
@@ -697,11 +691,19 @@ function showStop(i) {
   // a tall phone screen sees less from side to side, so some stops have their own framing
   const v = (innerWidth < innerHeight && s.phone) || s;
   flyTo(v.pos, v.look, i === 0 ? 3.2 : undefined, () => { tour.arrived = true; setTourView(v); maybeNext(); });
-  tour.paused = false; tell(0);
+  tour.paused = false; tell(0); tourLight(i);
   Narrator.preload(i + 1);
 }
 function tell(from) { clearTimeout(tour.timer); tour.spoken = false; Narrator.say(tour.i, tourSpoken, from); }
 // While a stop is being told the camera eases slowly forward, and a drag looks around; let go and it turns back to the subject.
+// the tour is a day in the garden: the sun sets as you reach the tomb, and it ends with fireworks under the stars.
+// If the visitor chose night already, or changes it on the way, their choice is kept.
+function tourLight(i) {
+  if (!tour.day) return;
+  const want = TOUR[i].light || 0, end = want === 1; if (want === tour.dusk) return; tour.dusk = want;
+  if (end !== night) setNightTo(end, true);
+  if (!end) G.setNight(want, calm.matches); else if (!calm.matches) { G.fireworks.show(3.5); clearTimeout(tour.more); tour.more = setTimeout(() => { if (night && mode === 'tour') G.fireworks.show(0); }, 13500); }
+}
 let tourView = null;
 function setTourView(v) {
   const pos = new THREE.Vector3(...v.pos), ahead = new THREE.Vector3(...v.look).sub(pos), far = ahead.length();
@@ -724,6 +726,7 @@ function maybeNext() {
 }
 function nextStop() { if (tour.i + 1 < TOUR.length) showStop(tour.i + 1); else finishTour(); }
 function endTour(toWalk = true) {
+  if (tour.dusk) { tour.dusk = 0; setNightTo(false); }
   clearTimeout(tour.timer); Narrator.stop(); fly = null;
   document.body.classList.remove('touring');
   if (toWalk) {
@@ -770,7 +773,7 @@ $('#tourPause').onclick = () => {
 };
 $('#tourClose').onclick = () => { Sound.click(); endTour(true); };
 $('#againBtn').onclick = () => startTour(0);
-$('#exploreBtn').onclick = () => { $('#tourEnd').classList.remove('open'); };
+$('#exploreBtn').onclick = () => { $('#tourEnd').classList.remove('open'); if (tour.dusk) { tour.dusk = 0; setNightTo(false); } }; // and a new morning
 
 // ---------------- computers: keyboard & mouse ----------------
 addEventListener('keydown', (e) => {

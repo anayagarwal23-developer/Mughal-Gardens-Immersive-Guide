@@ -1841,13 +1841,13 @@ export function createGarden(canvas, opts = {}) {
     for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? m.userData.day * 0.32, n);
     for (const m of [skyMat, water, fmat, lampMat]) m.uniforms.uNight.value = n;
     sun.shadow.intensity = L(L(0.88, 0.62, n), 1, hall * n); // moonlight filters softly under the trees
-    glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02; floats?.show(n > 0.02);
+    glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02; floats?.show(night > 0.3);
     // day creatures go to roost
     bfMesh.visible = n < 0.5; for (const b of [...birds, ...parrots]) b.g.visible = n < 0.5; peacocks.setAwake(n < 0.5);
     hemiNow = hemi.intensity; skyNow.copy(hemi.color);
   }
   const sunrise = () => { night = 0.62; applyNight(); }; // begins in dawn light and brightens into day
-  const setNight = (on, now) => { nightTo = on ? 1 : 0; if (now) { night = nightTo; applyNight(); } };
+  const setNight = (on, now) => { nightTo = Number(on); if (now) { night = nightTo; applyNight(); } };
 
   // peacocks on the walkways by day, fireworks over the tomb by night
   const peacocks = createPeacocks(scene, heightAt), fireworks = createFireworks(scene, shared.uTime, fmat.uniforms.uScale, lowPower);
@@ -2029,7 +2029,7 @@ export function createGarden(canvas, opts = {}) {
     dressNear(); showBeds();
     const c = camera.position, inHall = Math.abs(c.x) < TOMB.half + 0.6 && Math.abs(c.z - TOMB.z) < TOMB.half + 0.6 && c.y > TERRACE.h && c.y < TERRACE.h + 13 ? 1 : 0;
     if (hall !== inHall) { hall = inHall > hall ? Math.min(1, hall + dt / 0.9) : Math.max(0, hall - dt / 0.9); if (night > 0) applyNight(); }
-    if (night !== nightTo) { night = nightTo > night ? Math.min(1, night + dt / 6.5) : Math.max(0, night - dt / 6.5); applyNight(); }
+    if (night !== nightTo) { night = nightTo > night ? Math.min(nightTo, night + dt / 6.5) : Math.max(nightTo, night - dt / 6.5); applyNight(); }
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     peacocks.update(dt, t, camera.position); const lit = fireworks.update(t); hemi.intensity = hemiNow + lit * 1.5; hemi.color.copy(skyNow).lerp(EMBER, Math.min(0.75, lit * 0.6));
