@@ -1,7 +1,7 @@
 // Builds the 3D Mughal garden with three.js.
 import * as THREE from 'three';
 import { mergeGeometries } from './BufferGeometryUtils.js';
-import { createPeacocks, createFireworks, createFloats, createSunbeams, createChinars, createElephants } from './wonders.js';
+import { createPeacocks, createFireworks, createFloats, createSunbeams, createChinars, createElephants, createFireflies } from './wonders.js';
 import { plant } from './postcard.js';
 
 // ---------- layout (metres) ----------
@@ -1239,7 +1239,8 @@ export function createGarden(canvas, opts = {}) {
   const leafMat = swayMaterial({ vertexColors: true, color: new THREE.Color(1.55, 1.55, 1.55), map: leafTile, emissiveMap: leafTile }, 0.02, true);
   // light coming through and bouncing under the leaves, so the shaded side of a crown is deep green, not black
   leafMat.emissive.set('#203611').multiplyScalar(1.5); cypressMat.emissive.set('#16260b').multiplyScalar(1.5);
-  const fruitMat = new THREE.MeshLambertMaterial();
+  const fruitMat = new THREE.MeshLambertMaterial(); // ripe fruit keeps its colour in the shade of the leaves
+  fruitMat.onBeforeCompile = (sh) => { sh.uniforms.uFill = shared.uFill; sh.fragmentShader = 'uniform float uFill;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uFill;'); };
 
   const cypGeo = (() => {
     const g = lathe([[0.001, 0.9], [0.75, 1.3], [1.15, 2.6], [1.2, 4.0], [1.0, 5.6], [0.65, 7.2], [0.25, 8.4], [0.001, 9.0]], 9), uv = g.attributes.uv, p = g.attributes.position;
@@ -1936,7 +1937,7 @@ export function createGarden(canvas, opts = {}) {
   const NIGHT = { fog: new THREE.Color().setRGB(0.045, 0.062, 0.125), sun: new THREE.Color('#a4bcff'), sunI: 2.3, sky: new THREE.Color('#6f8fdc'), gnd: new THREE.Color('#263052'), hemi: 0.95, env: 0.045, far: new THREE.Color().setRGB(0.03, 0.042, 0.09) };
   scene.traverse((o) => { const m = o.material; if (m?.emissive && (m.emissive.r + m.emissive.g + m.emissive.b > 0)) { m.userData.day = m.emissiveIntensity; glowing.add(m); } });
   let hemiNow = hemi.intensity; const skyNow = hemi.color.clone(), EMBER = new THREE.Color('#ffb469'), DUSK = new THREE.Color('#ff8038'), ROSE = new THREE.Color('#d98a94'), DUSKHILL = new THREE.Color('#a8707c'), HAZE = new THREE.Color().setRGB(0.80, 0.34, 0.17);
-  let floats = null;
+  let floats = null, fireflies = null;
   function applyNight() {
     const n = THREE.MathUtils.smoothstep(night, 0, 1), L = THREE.MathUtils.lerp;
     horizon.lerpColors(DAY.fog, NIGHT.fog, n); sun.color.lerpColors(DAY.sun, NIGHT.sun, n); sun.intensity = L(DAY.sunI, NIGHT.sunI, n);
@@ -1949,7 +1950,7 @@ export function createGarden(canvas, opts = {}) {
     for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? m.userData.day * 0.32, n);
     for (const m of [skyMat, water, fmat, lampMat]) m.uniforms.uNight.value = n;
     sun.shadow.intensity = L(L(0.8, 0.62, n), 1, hall * n); // moonlight filters softly under the trees
-    glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02; floats?.show(night > 0.3); chinars.setNight(n); shared.uFill.value = 0.24 * (1 - n);
+    glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02; floats?.show(night > 0.3); fireflies?.setNight(n); chinars.setNight(n); shared.uFill.value = 0.24 * (1 - n);
     // day creatures go to roost
     bfMesh.visible = n < 0.5; for (const b of [...birds, ...parrots]) b.g.visible = n < 0.5; peacocks.setAwake(n < 0.5);
     hemiNow = hemi.intensity; skyNow.copy(hemi.color); uBeam.value.copy(sun.color).multiplyScalar(sun.intensity / DAY.sunI * L(1, 0.35, n));
@@ -1960,7 +1961,7 @@ export function createGarden(canvas, opts = {}) {
   // peacocks on the walkways by day, fireworks over the tomb by night
   const peacocks = createPeacocks(scene, heightAt), fireworks = createFireworks(scene, shared.uTime, fmat.uniforms.uScale, lowPower);
   const elephants = createElephants(scene, ELEPHANTS, { canvasTex, plant, low: lowPower });
-  floats = createFloats(scene, lampMat, -0.1);
+  floats = createFloats(scene, lampMat, -0.1); fireflies = createFireflies(scene, shared.uTime, fmat.uniforms.uScale, lowPower);
   const beams = createSunbeams(scene, sunDir, new THREE.Vector3(0, TERRACE.h, TOMB.z), TOMB.half - TOMB.wall, uBeam, shared.uTime, fmat.uniforms.uScale);
 
   // things a tap can land on (tiny things such as flowers and grass are found by distance instead)

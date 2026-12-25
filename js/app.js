@@ -582,15 +582,49 @@ $('#photoSave').onclick = async () => {
 
 // ---------------- moonlight ----------------
 let night = false, nightTold = false;
-$('#btnNight').onclick = () => { Sound.start(); Sound.click(); tour.day = false; tour.dusk = 0; setNightTo(!night); };
+const nightSwitch = $('#btnNight');
+function paintNight(n) { nightSwitch.style.setProperty('--n', n); }
+{ // tap to change over, or slide the sun along to choose the hour: the sky follows your finger
+  let from = null, slid = false, hour = 0;
+  const own = () => { tour.day = false; tour.dusk = 0; clearTimeout(tour.more); foundNight(); };
+  const drop = () => { from = null; nightSwitch.classList.remove('sliding'); };
+  nightSwitch.addEventListener('pointerdown', (e) => { from = { x: e.clientX, n: +nightSwitch.style.getPropertyValue('--n') || 0 }; slid = false; try { nightSwitch.setPointerCapture(e.pointerId); } catch {} });
+  nightSwitch.addEventListener('pointermove', (e) => {
+    if (!from) return; const dx = e.clientX - from.x; if (!slid && Math.abs(dx) < 6) return;
+    if (!slid) { slid = true; own(); nightSwitch.classList.add('sliding'); clearTimeout(skyHint); }
+    hour = THREE.MathUtils.clamp(from.n + dx / 51, 0, 1); G.setNight(hour, true); paintNight(hour);
+  });
+  nightSwitch.addEventListener('pointerup', () => {
+    if (from && slid) {
+      const end = hour < 0.18 ? 0 : hour > 0.82 ? 1 : hour;
+      setNightTo(end > 0.6, true); G.setNight(end); paintNight(end); lastInput = performance.now();
+      if (end > 0 && end < 1) toast(from.n > hour ? 'Sunrise in the garden' : 'Sunset in the garden');
+    }
+    drop();
+  });
+  nightSwitch.addEventListener('pointercancel', () => { if (from && slid) { setNightTo(hour > 0.5, true); } drop(); });
+  nightSwitch.addEventListener('click', () => { if (slid) { slid = false; return; } Sound.start(); Sound.click(); own(); setNightTo(!night); });
+}
+// anyone who has not found the switch after a while is shown it, once
+let nightTried = false;
+function foundNight() { nightTried = true; document.body.classList.remove('nudge'); }
+$('#nightTip').onclick = () => nightSwitch.click();
+{
+  let calmFor = 0; const look = setInterval(() => {
+    if (nightTried) { clearInterval(look); return; }
+    const b = document.body.classList, busy = document.hidden || b.contains('welcoming') || (mode !== 'walk' && mode !== 'overview') || document.querySelector('.card.open, .sheet.open, .toast.show, #tourEnd.open') || hintShown;
+    calmFor = busy ? 0 : calmFor + 1;
+    if (calmFor >= 12) { clearInterval(look); b.add('nudge'); setTimeout(() => b.remove('nudge'), 7000); }
+  }, 1000);
+}
 function setNightTo(on, quiet) {
   night = on; G.setNight(night, quiet && calm.matches); Sound.setNight(night);
-  const b = $('#btnNight'); b.querySelector('use').setAttribute('href', night ? '#i-sun' : '#i-moon'); b.setAttribute('aria-label', night ? 'Back to daylight' : 'See the garden by moonlight');
+  paintNight(night ? 1 : 0); nightSwitch.setAttribute('aria-checked', String(night));
   clearTimeout(skyHint);
   if (night && !quiet) {
     if (!calm.matches) G.fireworks.show(6.8); // after the sunset, a display over the tomb
     if (!nightTold) { nightTold = true; toast('Some Mughal gardens were planted to be enjoyed by moonlight', 4200); }
-    skyHint = setTimeout(() => { if (night && mode !== 'tour') toast('Tap the sky for fireworks', 4200); }, calm.matches ? 6000 : 17000);
+    skyHint = setTimeout(() => { if (night && mode !== 'tour' && !document.body.classList.contains('welcoming')) toast('Tap the sky for fireworks', 4200); }, calm.matches ? 6000 : 17000);
   } else if (!night) G.fireworks.stop();
 }
 let skyHint = 0;
@@ -615,9 +649,11 @@ const Narrator = (() => {
   // the tour is narrated by recorded voice clips (audio/tour-NN.mp3); the browser's own voice is only a fallback
   const clip = new Audio(); clip.preload = 'auto';
   const file = (i) => `audio/tour-${String(i).padStart(2, '0')}.mp3`;
+  const PACE = 1.15; // the recordings are played a little faster than they were read; the pitch of the voice stays the same
+  clip.preservesPitch = clip.webkitPreservesPitch = true; clip.defaultPlaybackRate = clip.playbackRate = PACE;
   let at = 0, since = 0, how = ''; // seconds into the stop; how it is being told: 'clip', 'quiet' (sound off) or 'browser'
   const now = () => performance.now() / 1000;
-  const time = () => how === 'clip' ? clip.currentTime || at : how === 'quiet' ? at + now() - since : at;
+  const time = () => how === 'clip' ? clip.currentTime || at : how === 'quiet' ? at + (now() - since) * PACE : at;
   function speakWithBrowser(s, my, finish) {
     const parts = sentences(s.text);
     if (!ss) return quietly(s, finish);
@@ -630,14 +666,14 @@ const Narrator = (() => {
       at = s.cues[k];
       const u = new SpeechSynthesisUtterance(parts[k++].trim());
       if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-GB';
-      u.rate = 0.95; u.onend = next; u.onerror = next;
+      u.rate = 1.05; u.onend = next; u.onerror = next;
       ss.speak(u);
     };
     next();
     fallback = setTimeout(finish, (s.len * 2 + 6) * 1000); // safety net if the browser never reports the end
   }
   // no sound: the words still move along at the pace of the voice
-  function quietly(s, finish) { how = 'quiet'; since = now(); fallback = setTimeout(finish, Math.max(1, s.len - at) * 1000); }
+  function quietly(s, finish) { how = 'quiet'; since = now(); fallback = setTimeout(finish, Math.max(1, (s.len - at) / PACE) * 1000); }
   return {
     time,
     say(i, done, from = 0) {
@@ -654,6 +690,7 @@ const Narrator = (() => {
       clip.onloadedmetadata = null;
       if (clip.readyState >= 1) clip.currentTime = from;
       else if (from) clip.onloadedmetadata = () => { if (my === token) clip.currentTime = from; }; // iPhones ignore a jump made before this
+      clip.playbackRate = PACE; // a new recording can reset it
       const p = clip.play(); if (p) p.catch(fail);
       fallback = setTimeout(finish, (s.len - from + 12) * 1000);
     },
@@ -709,7 +746,7 @@ function showStop(i) {
   fly = null; tourView = null;
   // a tall phone screen sees less from side to side, so some stops have their own framing
   const v = (innerWidth < innerHeight && s.phone) || s;
-  flyTo(v.pos, v.look, i === 0 ? 3.2 : undefined, () => { tour.arrived = true; setTourView(v); maybeNext(); });
+  flyTo(v.pos, v.look, i === 0 ? 2.6 : THREE.MathUtils.clamp(camera.position.distanceTo(new THREE.Vector3(...v.pos)) / 34, 1.4, 3.5), () => { tour.arrived = true; setTourView(v); maybeNext(); });
   tour.paused = false; tell(0); tourLight(i);
   Narrator.preload(i + 1);
 }
@@ -721,7 +758,7 @@ function tourLight(i) {
   if (!tour.day) return;
   const want = TOUR[i].light || 0, end = want === 1; if (want === tour.dusk) return; tour.dusk = want;
   if (end !== night) setNightTo(end, true);
-  if (!end) G.setNight(want, calm.matches); else if (!calm.matches) { G.fireworks.show(3.5); clearTimeout(tour.more); tour.more = setTimeout(() => { if (night && mode === 'tour') G.fireworks.show(0); }, 13500); }
+  if (!end) { G.setNight(want, calm.matches); paintNight(want); } else if (!calm.matches) { G.fireworks.show(3.5); clearTimeout(tour.more); tour.more = setTimeout(() => { if (night && mode === 'tour') G.fireworks.show(0); }, 13500); }
 }
 let tourView = null;
 function setTourView(v) {
@@ -732,7 +769,7 @@ const UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3(1, 0, 0), tq = n
 function placeTour(dt) {
   const v = tourView; if (!v) return;
   if (!tour.paused && !calm.matches) v.t += dt;
-  const k = Math.min(1, v.t / 26);
+  const k = Math.min(1, v.t / 22);
   camera.position.copy(v.pos).addScaledVector(v.ahead, v.reach * k * k * (3 - 2 * k));
   if (!pointers.size && performance.now() - lastInput > 2500) { const f = Math.exp(-dt * 1.6); v.yaw *= f; v.pitch *= f; }
   camera.quaternion.copy(v.q).premultiply(tq.setFromAxisAngle(UP, v.yaw)).multiply(tq.setFromAxisAngle(SIDE, v.pitch));
@@ -740,7 +777,7 @@ function placeTour(dt) {
 function tourSpoken() { tour.spoken = true; maybeNext(); }
 function maybeNext() {
   if (mode !== 'tour' || tour.paused || !tour.arrived || !tour.spoken) return;
-  const wait = Math.max(1600, tour.minUntil - performance.now());
+  const wait = Math.max(550, tour.minUntil - performance.now());
   tour.timer = setTimeout(() => { if (mode === 'tour' && !tour.paused) nextStop(); }, wait);
 }
 function nextStop() { if (tour.i + 1 < TOUR.length) showStop(tour.i + 1); else finishTour(); }

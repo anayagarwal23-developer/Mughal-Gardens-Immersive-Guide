@@ -254,6 +254,36 @@ export function createFloats(scene, lampMat, level) {
   };
 }
 
+// ---------- fireflies ----------
+// after dark they drift over the flower beds and under the fruit trees, each blinking in its own time
+export function createFireflies(scene, uTime, uScale, low) {
+  const n = low ? 500 : 1100, pos = new Float32Array(n * 3), ph = new Float32Array(n * 3);
+  let s = 77; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < n; i++) {
+    const side = r() < 0.5 ? -1 : 1, end = r() < 0.5 ? -1 : 1; // in the planted quarters, clear of the water and the walks
+    pos.set([side * (6.5 + r() * 46), 0.5 + r() * r() * 2.6, end * (6.5 + r() * 46)], i * 3); ph.set([r(), r(), r()], i * 3);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aPh', new THREE.BufferAttribute(ph, 3));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime, uScale, uOn: { value: 0 } },
+    vertexShader: `attribute vec3 aPh; uniform float uTime, uScale, uOn; varying float vA;
+      void main(){ float t = uTime; vec3 q = aPh * 6.283;
+        vec3 p = position + vec3(sin(t * (0.21 + aPh.x * 0.2) + q.y) * 1.5 + sin(t * 0.9 + q.x) * 0.25, sin(t * (0.4 + aPh.y * 0.3) + q.z) * 0.35, cos(t * (0.18 + aPh.z * 0.2) + q.x) * 1.5 + cos(t * 0.8 + q.y) * 0.25);
+        float b = fract(t / (2.6 + aPh.x * 2.8) + aPh.y); // a quick flash, then a slow fade
+        vec4 mv = viewMatrix * vec4(p, 1.0); float d = -mv.z;
+        vA = uOn * smoothstep(0.0, 0.07, b) * (1.0 - smoothstep(0.12, 0.62, b)) * smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(45.0, 80.0, d));
+        gl_Position = vA > 0.004 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = clamp(uScale * 0.17 / d, 3.5, 34.0);
+      }`,
+    fragmentShader: `varying float vA; void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; float d = dot(c, c); if (d > 1.0) discard;
+      gl_FragColor = vec4((vec3(0.62, 0.95, 0.16) * exp(-d * 5.0) * 0.7 + vec3(1.0, 1.0, 0.6) * exp(-d * 40.0) * 1.6) * vA * (1.0 - d), 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Points(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 4; mesh.visible = false; scene.add(mesh);
+  return { setNight(n) { mat.uniforms.uOn.value = smooth(n, 0.55, 1); mesh.visible = n > 0.56; } };
+}
+
 // ---------- sunbeams in the tomb ----------
 // soft shafts of light from the pierced windows down to the floor, with dust drifting in them
 export function createSunbeams(scene, sun, origin, half, uBeam, uTime, uScale) {
