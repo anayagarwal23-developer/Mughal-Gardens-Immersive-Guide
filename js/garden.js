@@ -1,7 +1,7 @@
 // Builds the 3D Mughal garden with three.js.
 import * as THREE from 'three';
 import { mergeGeometries } from './BufferGeometryUtils.js';
-import { createPeacocks, createFireworks, createFloats, createSunbeams } from './wonders.js';
+import { createPeacocks, createFireworks, createFloats, createSunbeams, createChinars } from './wonders.js';
 import { plant } from './postcard.js';
 
 // ---------- layout (metres) ----------
@@ -397,8 +397,35 @@ function makeTextures(maxAniso) {
     g.fillStyle = '#a5452b'; g.fillRect(s - 14, 0, 14, s); g.fillRect(0, s - 14, s, 14);
   });
   ceiling.wrapS = ceiling.wrapT = THREE.MirroredRepeatWrapping;
-  for (const t of [bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, railing, frieze, ceiling]) t.anisotropy = maxAniso;
-  return { bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, railing, frieze, ceiling };
+  // the gateway's passage, unrolled: x runs through the gate (10 m), y from the ground up one wall to the crown of the vault.
+  // Panels of flowers on the walls, a band of stars, and a net of red and cream stars over the vault
+  const passage = canvasTex(1024, (g, s) => {
+    const W = 10, H = PASSAGE; g.translate(0, s); g.scale(s / W, -s / H);
+    const rect = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, RED = '#a5452b', CREAM = '#f1e6d0', GOLD = '#c99a3e', TEAL = '#24504e';
+    rect(0, 0, W, H, '#b5553a');
+    rect(0, 0, W, 1.15, CREAM); rect(0, 1.15, W, 0.07, GOLD); rect(0, 0.98, W, 0.06, RED); rect(0, 0, W, 0.14, RED);
+    for (let i = 0; i < 14; i++) { g.save(); g.translate((i + 0.5) * W / 14, 0.2); g.scale(0.0076, -0.0076); plant(g, i % 4); g.restore(); }
+    for (const x of [1.8, 5, 8.2]) {
+      const shape = (w, h, y) => { g.beginPath(); archPoints(x, y, w, h, 12).forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y)); g.closePath(); };
+      shape(2.7, 4.75, 1.45); g.fillStyle = CREAM; g.fill(); shape(2.5, 4.56, 1.54); g.fillStyle = TEAL; g.fill(); shape(2.38, 4.44, 1.6); g.fillStyle = GOLD; g.fill(); shape(2.3, 4.36, 1.64); g.fillStyle = CREAM; g.fill();
+      g.save(); g.clip(); g.translate(x, 1.66); g.scale(1, -1); g.drawImage(bloom.image, -1.02, -4.2, 2.04, 4.2); g.restore();
+    }
+    // the band where the vault springs
+    rect(0, 6.45, W, 0.85, CREAM); rect(0, 6.45, W, 0.09, RED); rect(0, 7.21, W, 0.09, RED); rect(0, 6.57, W, 0.035, GOLD); rect(0, 7.145, W, 0.035, GOLD);
+    const star = (x, y, r, c, q = 0.7654) => { g.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, k = i % 2 ? r * q : r; g.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k); } g.closePath(); g.fillStyle = c; g.fill(); };
+    const flower = (x, y, r, n, c, heart) => { for (let i = 0; i < n; i++) { g.save(); g.translate(x, y); g.rotate((i + 0.5) / n * Math.PI * 2); g.beginPath(); g.moveTo(r * 0.15, 0); g.quadraticCurveTo(r * 0.6, -r * 0.34, r, 0); g.quadraticCurveTo(r * 0.6, r * 0.34, r * 0.15, 0); g.fillStyle = c; g.fill(); g.restore(); } g.beginPath(); g.arc(x, y, r * 0.24, 0, 7); g.fillStyle = heart; g.fill(); };
+    for (let i = 0; i < 16; i++) { const x = (i + 0.5) * W / 16; star(x, 6.875, 0.2, RED, 0.6); star(x, 6.875, 0.09, CREAM); g.save(); g.translate(i * W / 16, 6.875); g.rotate(Math.PI / 4); rect(-0.07, -0.07, 0.14, 0.14, TEAL); g.restore(); }
+    // the vault: stars of eight points touching tip to tip, crosses between them, with a star exactly on the crown
+    g.save(); g.beginPath(); g.rect(0, 7.3, W, H - 7.3); g.clip(); rect(0, 7.3, W, H, RED);
+    const c = W / 7, R = c / 2; for (let j = 0; j < 6; j++) for (let i = 0; i < 7; i++) {
+      const x = (i + 0.5) * c, y = H - j * c; star(x, y, R * 1.035, GOLD); star(x, y, R * 0.98, CREAM); star(x, y, R * 0.8, (i + j) % 2 ? TEAL : RED); star(x, y, R * 0.73, CREAM);
+      flower(x, y, R * 0.6, 8, (i + j) % 2 ? RED : TEAL, GOLD); for (const e of [0, c]) flower(i * c + e, y - R, R * 0.42, 4, '#ecd9b2', GOLD);
+    }
+    g.restore();
+  });
+  passage.wrapT = THREE.MirroredRepeatWrapping;
+  for (const t of [passage, bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, railing, frieze, ceiling]) t.anisotropy = maxAniso;
+  return { passage, bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, railing, frieze, ceiling };
 }
 
 // ---------- geometry helpers ----------
@@ -422,6 +449,14 @@ function archPoints(cx, y0, w, h, seg = 8) {
   const c2 = new THREE.CubicBezierCurve(new THREE.Vector2(cx, top), new THREE.Vector2(cx + w * 0.16, top - (top - ys) * 0.22), new THREE.Vector2(rgt, ys + (top - ys) * 0.55), new THREE.Vector2(rgt, ys));
   pts.push(...c1.getPoints(seg).slice(1), ...c2.getPoints(seg).slice(1), new THREE.Vector2(rgt, y0));
   return pts;
+}
+// the inside of the gateway's arch, wall to wall, as one painted surface; PASSAGE is half its length across, ground to crown
+const GATE_IN = archPoints(0, 0, 6.94, 11.47, 20), GATE_RUN = GATE_IN.map((p, i) => (i ? p.distanceTo(GATE_IN[i - 1]) : 0)); for (let i = 1; i < GATE_RUN.length; i++) GATE_RUN[i] += GATE_RUN[i - 1];
+const PASSAGE = GATE_RUN[GATE_RUN.length - 1] / 2;
+function passageGeo(depth) {
+  const pos = [], uv = [], idx = [];
+  GATE_IN.forEach((p, i) => { for (const e of [0, 1]) { pos.push(p.x, p.y, 0.04 + e * (depth - 0.08)); uv.push(e, GATE_RUN[i] / PASSAGE); } if (i) { const n = i * 2 - 2; idx.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 function archBandGeo(ow, oh, iw, ih) {
   const outer = archPoints(0, 0, ow, oh), inner = archPoints(0, 0, iw, ih).reverse();
@@ -740,6 +775,7 @@ export function createGarden(canvas, opts = {}) {
     field: new THREE.MeshLambertMaterial({ map: T.field }),
     plinth: new THREE.MeshStandardMaterial({ map: T.plinth, roughness: 0.85 }),
     floor: new THREE.MeshStandardMaterial({ map: T.floor, roughness: 0.3 }),
+    passage: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.05 }, map: T.passage, emissiveMap: T.passage, emissive: '#ffe2c0', emissiveIntensity: 0.3, roughness: 0.85 }),
     bloom: new THREE.MeshStandardMaterial({ map: T.bloom, roughness: 0.4 }),
     inlay: new THREE.MeshStandardMaterial({ map: T.inlay, roughness: 0.35 }),
     lamp: new THREE.MeshStandardMaterial({ userData: { nightGlow: 2.2 }, map: T.lampMap, emissiveMap: T.lampGlow, metalness: 0.45, roughness: 0.4, emissive: '#ffb45a', emissiveIntensity: 1.1 }),
@@ -1095,6 +1131,7 @@ export function createGarden(canvas, opts = {}) {
   const gz = W.z1 + wt / 2, gw = 22, gh = 15, gd = 10;
   const gBase = M4().makeTranslation(0, -0.36, gz - gd / 2);
   B.add('sand', archedPanel(gw, gh, gd, 7, 11.5), gBase.clone());
+  B.add('passage', passageGeo(gd), gBase.clone());
   for (const zo of [-0.02, gd + 0.02]) {
     const flip = zo < 0 ? M4().makeRotationY(Math.PI) : M4();
     const m = M4().makeTranslation(0, -0.36, gz - gd / 2 + zo).multiply(flip);
@@ -1274,7 +1311,7 @@ export function createGarden(canvas, opts = {}) {
     ...outsideTrees.map(t => ({ x: t.x, z: t.z, s: t.s * 0.8, y: -0.4 }))];
   const nCyp = cyp.length, nFruitT = fruitTrees.length;
   const treeId = (t) => t ? ['orange', 'mango', 'pomegranate', 'chinar'][t.kind] : 'village-tree';
-  const trunkMesh = im(trunkGeo, trunkMat, allTrunks.length, (i, d) => { const t = allTrunks[i]; d.position.set(t.x, t.y, t.z); d.scale.set(t.s, t.s * (t.s > 3 ? 1.4 : 1), t.s); d.rotation.set(0, 0, 0); d.updateMatrix(); });
+  const trunkMesh = im(trunkGeo, trunkMat, allTrunks.length, (i, d) => { const t = allTrunks[i]; d.position.set(t.x, t.y, t.z); if (fruitTrees[i - nCyp]?.kind === 3) d.scale.setScalar(0); else d.scale.set(t.s, t.s * (t.s > 3 ? 1.4 : 1), t.s); d.rotation.set(0, 0, 0); d.updateMatrix(); });
   trunkMesh.userData.what = (i) => i < nCyp ? 'cypress' : treeId(fruitTrees[i - nCyp]);
   const cypMesh = im(cypGeo, cypressMat, cyp.length, (i, d) => { const [x, z, s] = cyp[i]; d.position.set(x, heightAt(x, z), z); d.scale.set(s, s * (1 + (i % 3) * 0.06), s); d.rotation.y = i; d.updateMatrix(); });
   // ---- leaves: sprays of real leaf shapes all over each crown, so close up a tree is leaves and not a smooth lump ----
@@ -1383,12 +1420,14 @@ export function createGarden(canvas, opts = {}) {
   const placeCrown = (list) => (i, d, m) => {
     const t = list[i]; const big = t.kind === 3;
     d.position.set(t.x, t.y + t.s * (big ? 0.75 : 0.55), t.z);
-    d.scale.set(t.s * (big ? 1.25 : 1), t.s * (big ? 1.1 : 0.95), t.s * (big ? 1.25 : 1)); d.rotation.y = i * 1.7; d.updateMatrix();
+    if (big) d.scale.setScalar(0); else d.scale.set(t.s, t.s * 0.95, t.s); // the chinars are drawn on their own, below
+    d.rotation.y = i * 1.7; d.updateMatrix();
     m.setMatrixAt(i, d.matrix); col.set(t.col).offsetHSL(0, 0, t.set ? 0 : (r() - 0.5) * 0.06); m.setColorAt(i, col);
   };
   const crownMesh = im(crownNear, leafMat, crowns.length, placeCrown(crowns));
   dress(crownMesh, crownLeafGeo, leafCardMat, 1.1);
   crownMesh.userData.what = (i) => treeId(fruitTrees[i]);
+  const chinars = createChinars(scene, fruitTrees.filter((t) => t.kind === 3).map((t) => ({ x: t.x, y: heightAt(t.x, t.z), z: t.z, s: t.s, clear: (x, z) => !inBed(x, z) && heightAt(x, z) < 0.1 && x > WALL_IN.x0 + 0.3 && x < WALL_IN.x1 - 0.3 && z > WALL_IN.z0 + 0.3 && z < WALL_IN.z1 - 0.3 })), { sway: swayMaterial, canvasTex, boxUV, low: lowPower });
   const farCrownMesh = im(crownFar, leafMat, farCrowns.length, placeCrown(farCrowns));
   farCrownMesh.userData.what = () => 'village-tree';
   // a soft dark patch on the ground under each tree, so trees sit in the ground instead of floating
@@ -1890,7 +1929,7 @@ export function createGarden(canvas, opts = {}) {
     for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? m.userData.day * 0.32, n);
     for (const m of [skyMat, water, fmat, lampMat]) m.uniforms.uNight.value = n;
     sun.shadow.intensity = L(L(0.88, 0.62, n), 1, hall * n); // moonlight filters softly under the trees
-    glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02; floats?.show(night > 0.3);
+    glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02; floats?.show(night > 0.3); chinars.setNight(n);
     // day creatures go to roost
     bfMesh.visible = n < 0.5; for (const b of [...birds, ...parrots]) b.g.visible = n < 0.5; peacocks.setAwake(n < 0.5);
     hemiNow = hemi.intensity; skyNow.copy(hemi.color); uBeam.value.copy(sun.color).multiplyScalar(sun.intensity / DAY.sunI * L(1, 0.35, n));
@@ -1904,7 +1943,7 @@ export function createGarden(canvas, opts = {}) {
   const beams = createSunbeams(scene, sunDir, new THREE.Vector3(0, TERRACE.h, TOMB.z), TOMB.half - TOMB.wall, uBeam, shared.uTime, fmat.uniforms.uScale);
 
   // things a tap can land on (tiny things such as flowers and grass are found by distance instead)
-  const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, farCrownMesh, trunkMesh, fruitMesh, ...peacocks.hits];
+  const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, chinars.crown, chinars.trunk, farCrownMesh, trunkMesh, fruitMesh, ...peacocks.hits];
 
   // the flower nearest a point in a bed, within reach of a fingertip
   function nearestFlower(x, z, maxD) {
@@ -1916,7 +1955,7 @@ export function createGarden(canvas, opts = {}) {
   // a tree of this kind near (x, z), with a place on the paving from which the whole of it can be seen, sunlit, with nothing in the way
   crownNear.computeBoundingBox(); const crownBox = crownNear.boundingBox;
   const treeSizes = [...cyp.map(([tx, tz, ts], i) => ({ x: tx, z: tz, id: 'cypress', r: 1.25 * ts, h: 9 * ts * (1 + (i % 3) * 0.06) })),
-    ...crowns.map((t) => { const big = t.kind === 3, b = crownBox; return { x: t.x, z: t.z, id: treeId(t), r: t.s * (big ? 1.25 : 1) * (b.max.x - b.min.x) / 2, h: t.s * ((big ? 0.75 : 0.55) + (big ? 1.1 : 0.95) * b.max.y) }; })];
+    ...crowns.map((t) => { const big = t.kind === 3, b = crownBox; return { x: t.x, z: t.z, id: treeId(t), r: big ? t.s * 1.22 : t.s * (b.max.x - b.min.x) / 2, h: big ? t.s * 2.58 : t.s * (0.55 + 0.95 * b.max.y) }; })];
   function treeView(id, k, x, z) {
     const inBed = (px, pz) => !paved(px, pz) && BEDS.some(([x0, x1, z0, z1]) => px > x0 && px < x1 && pz > z0 && pz < z1);
     const wet = (px, pz) => Math.abs(px) < 2.2 || Math.abs(pz) < 2.2 || (Math.abs(px) < 8.6 && Math.abs(pz) < 8.6) || QF.some(([qx, qz]) => Math.hypot(px - qx, pz - qz) < 3.4);
@@ -2038,7 +2077,7 @@ export function createGarden(canvas, opts = {}) {
     });
   };
   const cypG = grouped(cypMesh), crownG = grouped(crownMesh), farG = grouped(farCrownMesh), trunkG = grouped(trunkMesh); grouped(fruitMesh);
-  const mirrored = [skyMesh, hillsNear, hillsFar, ...solids, ...cypG, ...crownG, ...(lowPower ? [] : [...farG, ...trunkG]), lamps, floats.lights, fireworks.mesh, sun, hemi];
+  const mirrored = [skyMesh, hillsNear, hillsFar, ...solids, ...cypG, ...crownG, chinars.crown, chinars.trunk, ...(lowPower ? [] : [...farG, ...trunkG]), lamps, floats.lights, fireworks.mesh, sun, hemi];
   for (const o of mirrored) o.layers.enable(1);
   mirrorCam.layers.set(1); mirrorCam.matrixAutoUpdate = false;
   const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
@@ -2083,7 +2122,7 @@ export function createGarden(canvas, opts = {}) {
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     peacocks.update(dt, t, camera.position); const lit = fireworks.update(t); hemi.intensity = hemiNow + lit * 1.5; hemi.color.copy(skyNow).lerp(EMBER, Math.min(0.75, lit * 0.6));
-    floats.update(t); beams.visible = c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
+    floats.update(t); chinars.update(t, c); beams.visible = c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
     for (const b of birds) {
       const a = t * b.sp + b.ph;
       b.g.position.set(b.cx + Math.cos(a) * b.rad, b.h + Math.sin(t * 0.3 + b.ph) * 2, b.cz + Math.sin(a) * b.rad);

@@ -403,3 +403,6 @@ body.walking .youhere { display: flex; }
 
 /* a plant is being shown: no name tags across it */
 body.presenting .tag { opacity: 0 !important; pointer-events: none !important; }
+
+/* the smallest phones: keep the walking tip on one line */
+@media (max-width: 350px) { .hint { font-size: 12px; padding-left: 12px; padding-right: 12px; max-width: calc(100% - 12px); white-space: nowrap; } }
