@@ -333,7 +333,7 @@ export function createPond(scene, uTime, level, low) {
     bloomGeo.attributes.position.needsUpdate = true; bloomGeo.computeVertexNormals();
   };
   fold(1);
-  const bloomMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#5a2438' });
+  const bloomMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#93405f' });
   const flowers = put(bloomGeo, bloomMat, blooms, (e) => { o.position.set(e.x, level + e.h, e.z); o.rotation.set(0.12 * Math.sin(e.turn * 3), e.turn, 0.12 * Math.cos(e.turn * 5)); o.scale.setScalar(e.size); });
 
   const wander = (f) => { const a = Math.atan2(f.z, f.x) + f.way * (0.5 + r() * 0.7), d = 2.7 + r() * 3.1; f.tx = THREE.MathUtils.clamp(Math.cos(a) * d * 1.12, -HALF, HALF); f.tz = THREE.MathUtils.clamp(Math.sin(a) * d * 1.12, -HALF, HALF); f.left = 3 + r() * 4; };

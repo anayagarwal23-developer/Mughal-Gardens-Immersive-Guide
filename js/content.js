@@ -162,6 +162,10 @@ export const FLORA = [
     text: 'White jasmine opens and smells strongest in the evening. Some Mughal gardens, such as the Mehtab Bagh, the moonlight garden across the river from the Taj Mahal, were planted with pale, fragrant flowers to be enjoyed at night.',
   },
   {
+    id: 'lotus', name: 'Sacred Lotus', local: 'kamal',
+    text: 'The lotus grows from the mud at the bottom of a pond and lifts its flowers clear of the water. The emperor Jahangir wrote of bees that were shut inside when a lotus closed, and stayed there all night until it opened again. Turn the switch to night and watch these close.',
+  },
+  {
     id: 'cypress', name: 'Cypress', local: 'sarv',
     text: 'Tall, slender and always green, the cypress stood for eternity. It was planted in long avenues beside the walkways and channels.',
   },
@@ -188,7 +192,6 @@ export const FLORA = [
 const EXTRA = {
   peacock: { name: 'Peacock', kind: 'Bird', local: 'mor', text: 'Peacocks are native to India, and Mughal artists loved to paint them. The emperor Shah Jahan\'s most famous seat was called the Peacock Throne, after the jewelled peacocks on it. A male raises his long feathers and shivers them to show off, so stay a moment and watch.' },
   fish: { name: 'Palace Fish', kind: 'In the pool', local: 'machhli', text: 'At a spring in a royal garden in Kashmir, the fish are said to have worn gold rings, a gift from the empress Nur Jahan. The French traveller François Bernier recorded the story in the 1660s. Look for the rings on the largest fish here, and touch the water to feed them.' },
-  lotus: { name: 'Sacred Lotus', kind: 'Water plant', local: 'kamal', text: 'The lotus grows from the mud at the bottom of a pond and lifts its flowers clear of the water. The emperor Jahangir wrote of bees that were shut inside when a lotus closed, and stayed there all night until it opened again. Turn the switch to night and watch these close.' },
   elephant: { name: 'Royal Elephant', kind: 'Animal', local: 'hathi', text: ELEPHANT },
   cenotaph: { name: 'The Cenotaph', kind: 'Inside the tomb', text: 'This marble block, called a cenotaph, marks the grave, but the body is not here. In great Mughal tombs such as Humayun\'s Tomb and the Taj Mahal, the real grave lies in a quiet chamber underneath, and the cenotaph in the hall above is the one visitors see.' },
   'tomb-inside': { name: 'The Tomb Hall', kind: 'Inside the tomb', text: 'The central hall is lined with white marble and rises high under the dome. Light comes in through the four great doorways and through stone screens called jali, carved with patterns of tiny holes, so the room stays cool and softly lit.' },
@@ -206,7 +209,7 @@ const EXTRA = {
   countryside: { name: 'The Countryside', kind: 'Landscape', text: 'Beyond the walls lie farm fields of wheat, millet and mustard. The garden was a world apart from the hot, dusty plains around it.' },
   road: { name: 'The Approach', kind: 'Landscape', text: 'A road leads across the fields to the great gateway. Visitors would arrive along it and see only the walls and the gate, with no hint of the green paradise hidden inside.' },
 };
-const kindOf = { rose: 'Flower', tulip: 'Flower', narcissus: 'Flower', iris: 'Flower', jasmine: 'Flower', cypress: 'Tree', chinar: 'Tree', mango: 'Fruit tree', pomegranate: 'Fruit tree', orange: 'Fruit tree' };
+const kindOf = { rose: 'Flower', tulip: 'Flower', narcissus: 'Flower', iris: 'Flower', jasmine: 'Flower', lotus: 'Water plant', cypress: 'Tree', chinar: 'Tree', mango: 'Fruit tree', pomegranate: 'Fruit tree', orange: 'Fruit tree' };
 const placeKind = { gate: 'Building', pool: 'Water', channel: 'Water', tomb: 'Building', terrace: 'Building', beds: 'Garden', qfountain: 'Water', cypress: 'Tree', wall: 'Building' };
 
 export function describe(id) {

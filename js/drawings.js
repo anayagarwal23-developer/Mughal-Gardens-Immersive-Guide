@@ -185,6 +185,17 @@ const ART = {
       at(47, 108, 8, 1, spray) + at(47, 104, 176, 1, spray) + at(50, 64, 4, 0.94, spray) + at(47, 84, 192, 0.92, spray) + at(52, 44, 200, 0.8, spray) + at(53, 42, -14, 0.7, spray) +
       at(28, 56, -30, 1, bud) + at(28, 57, 6, 0.9, bud) + at(73, 70, 40, 0.95, bud) + at(52, 30, 30, 1, bud) + at(52, 31, -34, 0.95, bud) + at(62, 62, 12, 0.9, head) + at(74, 74, -10, 0.86, head) + at(34, 66, 20, 0.86, head) + at(51, 27, 0, 1.08, head) + at(44, 47, 30, 0.72, head);
   },
+  lotus: () => {
+    const [f, d] = glow(['#fdeee9', '#f6b9c6', '#d8557f'], 0.5, 1, 0.98), [f2, d2] = glow(['#f9d9da', '#e9859f', '#bf3a68'], 0.5, 1, 0.98), [w, d3] = glow(['#c9d99a', '#7fae6c', '#4c8656'], 0.5, 0.5, 0.62);
+    const pet = (c, len = 24, wd = 6.4) => path(`M0 0C${-wd} ${-len * 0.22} ${-wd * 1.05} ${-len * 0.68} 0 ${-len}C${wd * 1.05} ${-len * 0.68} ${wd} ${-len * 0.22} 0 0Z`, c, 'stroke="#8e2850" stroke-width=".35"') + line(`M0 -2V${-len * 0.9}M-1.500 -3C${-wd * 0.55} ${-len * 0.4} ${-wd * 0.5} ${-len * 0.66} -1 ${-len * 0.86}M1.5 -3C${wd * 0.55} ${-len * 0.4} ${wd * 0.5} ${-len * 0.66} 1 ${-len * 0.86}`, '#c24a75', 0.3, 'opacity=".5"');
+    const head = [-84, 84, -62, 62].map((a) => at(0, 0, a, 1, pet(f2, 23))).join('') + [-40, 40, -18, 18, 0].map((a) => at(0, -1, a, 1, pet(f, 26, 7))).join('') + '<ellipse cy="-5.500" rx="6.2" ry="3.4" fill="#e6c54c" stroke="#9b7a1d" stroke-width=".35"/>' + spin(16, '<path d="M0 -3V-6.6" stroke="#f3d468" stroke-width=".7" stroke-linecap="round"/>').replace(/^/, '<g transform="translate(0 -5.5) scale(1.25 .72)">') + '</g><ellipse cy="-6.2" rx="3.6" ry="1.9" fill="#b9bf55" stroke="#7d7f2a" stroke-width=".3"/>' + [-52, 52, -26, 26].map((a) => at(0, 1, a, 1, pet(f, 15, 5.6))).join('') + at(0, 1.5, 0, 1, pet(f, 12.5, 6));
+    const bud = [-15, 15, 0].map((a) => at(0, 0, a, 1, pet(a ? f2 : f, 23, 6))).join('') + path('M-4 0C-4 -5 -1.5 -8 0 -9C1.5 -8 4 -5 4 0C2 1.5 -2 1.5 -4 0Z', G2, `stroke="${INK}" stroke-width=".3"`);
+    const pod = path('M-2 0L-7.5 -10H7.5L2 0Z', '#8fae55', `stroke="${INK}" stroke-width=".35"`) + '<ellipse cy="-10" rx="7.5" ry="3" fill="#b7c777" stroke="#4a3a1c" stroke-width=".35"/><g fill="#5d6d2c"><circle cx="-4.5" cy="-10" r=".9"/><circle cx="-1.6" cy="-11.2" r=".9"/><circle cx="1.6" cy="-11.200" r=".9"/><circle cx="4.500" cy="-10" r=".9"/><circle cx="-1.6" cy="-9" r=".9"/><circle cx="1.600" cy="-9" r=".9"/></g>';
+    const pad = (x, y, rx, ry) => `<g transform="translate(${x} ${y}) scale(1 ${flat(ry / rx * 100) / 100})"><circle r="${rx}" fill="${w}" stroke="${INK}" stroke-width=".4"/>${spin(16, `<path d="M0 -1.500V${-rx * 0.93}M0 ${-rx * 0.6}l2 ${-rx * 0.26}M0 ${-rx * 0.6}l-2 ${-rx * 0.26}" fill="none" stroke="#dfe6b4" stroke-width=".45" opacity=".8"/>`)}<circle r="1.7" fill="#dfe6b4"/></g>`;
+    const wave = (y, x0, x1) => line(`M${x0} ${y}q3 -1.6 6 0t6 0${(x1 - x0) > 14 ? 't6 0' : ''}`, '#8fb3b4', 0.6, 'opacity=".9"');
+    return d + d2 + d3 + '<path d="M4 108C24 101 76 101 96 108C96 122 78 127 50 127S4 122 4 108Z" fill="#b9d3cf" opacity=".6"/>' + line('M50 108C52 90 47 70 50 50', '#6f8f45', 2) + line('M34 112C30 96 26 84 24 66', '#6f8f45', 1.6) + line('M66 112C71 98 74 88 75 74', '#6f8f45', 1.6) + line('M80 114C84 106 86 98 86 92', '#6f8f45', 1.5) + line('M50 100l1 -.3M48.500 84l-1 -.3M49 68l1 -.3M28 94l1 -.3M25.500 80l-1 0M71 98l-1 0', '#4d6a2c', 0.7) +
+      pad(22, 108, 18, 6.5) + pad(80, 111, 15, 5.4) + pad(50, 116, 21, 7.6) + pad(84, 90, 12.5, 6.4) + wave(121, 8, 24) + wave(123.5, 70, 90) + wave(104, 38, 50) + wave(103.5, 58, 70) + at(24, 68, -8, 0.98, bud) + at(75, 75, 8, 1.05, pod) + at(50, 50, 0, 1.36, head);
+  },
   cypress: () => {
     let s = ''; const w = (t) => 15.5 * Math.pow(Math.sin(Math.PI * Math.pow(t, 1.5)), 0.8); let q = 5; const rn = () => (q = (q * 16807) % 2147483647) / 2147483647;
     for (const [c, k, n] of [['#3f6b33', 1, 90], ['#5d8a41', 0.86, 110], ['#86aa58', 0.7, 60]]) { let d = ''; for (let i = 0; i < n; i++) { const t = 0.03 + 0.93 * (i + rn()) / n, x = 50 + (rn() * 2 - 1) * w(t) * k - (k < 0.8 ? 3 : 0), y = 6 + t * 106; d += `M${flat(x)} ${flat(y + 4)}q${flat((x - 50) * 0.1)} -3 ${flat((50 - x) * 0.06)} -7`; } s += line(d, c, 1.1); }
@@ -228,7 +239,7 @@ const ART = {
       L(74, 11, -62, 20) + L(76, 11, 52, 26) + L(60, 17, -110, 20) + L(50, 26, 206, 26) + L(62, 38, -8, 28) + L(64, 46, 160, 22) + L(36, 40, 154, 24) + L(36, 38, 34, 22) + L(22, 34, 188, 16) + at(24, 33, -34, 0.8, bud) + at(18, 34, -80, 0.8, bud) + at(35, 71, -6, 1.02, fr) + at(67, 90, 4, 1.3, fr) + at(48, 26, 10, 0.95, bl) + at(30, 33, 40, 0.7, bl);
   },
 };
-const EYE = { rose: '20 12 60 60', tulip: '18 10 64 64', narcissus: '18 6 64 64', iris: '25 12 50 50', jasmine: '20 6 62 62', cypress: '-15 0 130 130', chinar: '4 14 96 96', mango: '6 28 92 92', pomegranate: '6 18 100 100', orange: '4 18 96 96' };
+const EYE = { rose: '20 12 60 60', tulip: '18 10 64 64', narcissus: '18 6 64 64', iris: '25 12 50 50', jasmine: '20 6 62 62', lotus: '13 2 74 74', cypress: '-15 0 130 130', chinar: '4 14 96 96', mango: '6 28 92 92', pomegranate: '6 18 100 100', orange: '4 18 96 96' };
 
 // small: just the flower or the fruit, for the little picture on a card
 export function floraSVG(id, small = false) {

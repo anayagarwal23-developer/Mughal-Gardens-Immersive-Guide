@@ -425,7 +425,7 @@ function seePlant(id, near) {
   closeAll();
   const flower = pt.span.r < 1;
   goTo(pt.stand[0], pt.stand[1], pt, () => {
-    picked.position.set(pt.x, flower ? -0.29 : heightAt(pt.x, pt.z) + 0.08, pt.z); picked.material.opacity = 1; picked.userData.t = 0; picked.scale.setScalar(flower ? 0.32 : 1.2); picked.material.depthTest = flower;
+    picked.position.set(pt.x, flower ? -0.29 : heightAt(pt.x, pt.z) + 0.08, pt.z); picked.material.opacity = id === 'lotus' ? 0 : 1; picked.userData.t = id === 'lotus' ? 9 : 0; picked.scale.setScalar(flower ? 0.32 : 1.2); picked.material.depthTest = flower;
     present = pt; walk.facing = null;
     openCard(describe(id), { point: pt, id, arrived: true });
   });
@@ -631,7 +631,7 @@ function setNightTo(on, quiet) {
   clearTimeout(skyHint);
   if (night && !quiet) {
     if (!calm.matches) G.fireworks.show(6.8); // after the sunset, a display over the tomb
-    if (!nightTold) { nightTold = true; toast('Some Mughal gardens were planted to be enjoyed by moonlight', 4200); }
+    if (!nightTold && !card.classList.contains('open')) { nightTold = true; toast('Some Mughal gardens were planted to be enjoyed by moonlight', 4200); }
     skyHint = setTimeout(() => { if (night && mode !== 'tour' && !document.body.classList.contains('welcoming')) toast('Tap the sky for fireworks', 4200); }, calm.matches ? 6000 : 17000);
   } else if (!night) G.fireworks.stop();
 }

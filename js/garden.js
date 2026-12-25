@@ -2072,6 +2072,9 @@ export function createGarden(canvas, opts = {}) {
     };
     const k = ['orange', 'mango', 'pomegranate', 'chinar'].indexOf(id);
     if (k >= 0 || id === 'cypress') return treeView(id, k, x, z);
+    if (id === 'lotus') { // the corner of the pool nearest you
+      const sx = x < 0 ? -1 : 1, sz = z < 0 ? -1 : 1, v = new THREE.Vector3(sx * 5.4, 0.2, sz * 5.4); v.stand = [sx * 8.3, sz * 8.5]; v.span = { low: -0.1, high: 0.75, r: 1.25 }; return v;
+    }
     // flowers: only ones in the outer rows of a bed, so you can stand on the path right beside them
     for (const f of flowers) if ((SPECIES[f.c] || 'rose') === id) {
       const b = bedOf(f.x, f.z); if (!b) continue;
