@@ -332,7 +332,7 @@ function openCard(info, opts = {}) {
   $('#cardLocal').textContent = info.local ? info.local : '';
   $('#cardText').textContent = info.text;
   const pic = $('#cardPic');
-  if (info.plant) { pic.innerHTML = floraSVG(info.id); pic.hidden = false; } else { pic.innerHTML = ''; pic.hidden = true; }
+  if (info.plant) { pic.innerHTML = floraSVG(info.id, true); pic.hidden = false; } else { pic.innerHTML = ''; pic.hidden = true; }
   const go = $('#cardGo');
   go.hidden = false;
   if (opts.arrived || opts.point && mode === 'walk' && camera.position.distanceTo(opts.point) < (STAND[opts.id] ?? 4) + 3) {
@@ -363,9 +363,10 @@ function closeAll(keepCard) {
 }
 for (const b of document.querySelectorAll('.sheet .close')) b.onclick = () => closeAll();
 
-$('#planWrap').innerHTML = planSVG(PLACES) + '<p class="youhere"><i></i>You are here</p>';
+const planTrees = G.trees.filter((t) => t.id !== 'village-tree');
+$('#planWrap').innerHTML = planSVG(PLACES, false, planTrees) + '<p class="youhere"><i></i>You are here</p>';
 // the little live plan in the corner while walking; tap it for the full plan
-$('#mini').innerHTML = planSVG(PLACES, true);
+$('#mini').innerHTML = planSVG(PLACES, true, planTrees);
 $('#mini').onclick = () => openSheet('#plan');
 const meMarks = [...document.querySelectorAll('#mini .me, #planWrap .me')];
 const meDir = new THREE.Vector3();
@@ -957,6 +958,9 @@ function loop(now) {
     const down = fly.to.y < fly.from.y;
     const kxz = down ? fast : slow, ky = down ? slow : fast;
     camera.position.set(fly.from.x + (fly.to.x - fly.from.x) * kxz, fly.from.y + (fly.to.y - fly.from.y) * ky, fly.from.z + (fly.to.z - fly.from.z) * kxz);
+    // next to the gateway, swing out into the garden first, clear of its eaves
+    const foot = down ? fly.to : fly.from, near = Math.abs(foot.x) < 15 && foot.z < 60 ? Math.max(0, foot.z - 46) : 0;
+    if (near && Math.abs(fly.to.y - fly.from.y) > 15) { const q = Math.min(1, down ? 1 - fly.t : fly.t); camera.position.z -= near * THREE.MathUtils.smoothstep(q, 0, 0.16) * (1 - THREE.MathUtils.smoothstep(q, 0.3, 0.6)); }
     if (Math.abs(fly.to.y - fly.from.y) < 15) camera.position.y += Math.sin(Math.PI * k) * fly.lift;
     camera.quaternion.slerpQuaternions(fly.q0, fly.q1, ease(Math.min(1, fly.t * 1.15)));
     if (fly.t >= 1) { const d = fly.done; fly = null; d && d(); }
@@ -1079,7 +1083,7 @@ requestAnimationFrame((n) => { last = qualityLast = n; loop(n); });
 setTimeout(() => { $('#loading').classList.add('open'); setTimeout(() => $('#loading').remove(), 1200); }, 150); // the gate doors swing open
 
 // help with debugging from the console
-window.__garden = { G, goTo, get present() { return present; }, tour, get tourView() { return tourView; }, Narrator, finishFly: () => { if (fly) fly.t = 1; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, PLACES };
+window.__garden = { G, goTo, get present() { return present; }, tour, get tourView() { return tourView; }, Narrator, finishFly: (t = 1) => { if (fly) fly.t = t; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, PLACES };
 
 // keep working offline if the network drops during a visit (see sw.js)
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

@@ -82,7 +82,7 @@ export const TOUR = [
 // Places that have floating name tags in 3D and numbered dots on the plan.
 export const PLACES = [
   {
-    id: 'gate', name: 'The Gateway', at: [0, 16.5, 62], plan: [0, 62],
+    id: 'gate', name: 'The Gateway', at: [0, 16.5, 62], plan: [-17, 63],
     walk: [0, 26],
     text: 'Visitors entered through a single great gateway of red sandstone. Its tall pointed arch is called an iwan. From the gateway you see the whole length of the garden at once, with the water leading your eye to the tomb.',
   },
@@ -97,7 +97,7 @@ export const PLACES = [
     text: 'Narrow channels lined with stone carry water through the garden. The water moves slowly by gravity. Small fountains along the way add sound and keep the air cool.',
   },
   {
-    id: 'tomb', name: 'The Tomb', at: [0, 34, -75], plan: [0, -75],
+    id: 'tomb', name: 'The Tomb', at: [0, 34, -75], plan: [18, -73],
     walk: [0, -24],
     text: 'The tomb stands on a high terrace at the end of the main axis. It is built of red sandstone with white marble outlines, and topped by a white marble dome and four small domed pavilions called chhatris.',
   },
