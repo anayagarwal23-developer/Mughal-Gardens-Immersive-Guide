@@ -752,7 +752,7 @@ export function createGarden(canvas, opts = {}) {
 
   // blind arches on the walls and terrace: a shallow sandstone niche with soft shade round its edge and an inset marble line,
   // instead of a flat dark patch (the UVs of archShapeGeo are in metres, so each texture is fitted to one niche size)
-  const nicheMat = (NW, NH, deep = false) => {
+  const nicheMat = (NW, NH, deep = false, kinds = [0, 1]) => {
     const draw = (g, S, glow) => {
       const X = (x) => (x / NW + 0.5) * S, Y = (y) => (1 - y / NH) * S;
       const path = (pts) => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p.x), Y(p.y)) : g.moveTo(X(p.x), Y(p.y))); };
@@ -762,7 +762,7 @@ export function createGarden(canvas, opts = {}) {
       g.fillStyle = v; g.fillRect(0, 0, S, S);
       // soft shade just inside the opening, as if the niche had depth
       g.save(); path(archPoints(0, 0, NW, NH, 16)); g.closePath(); g.clip();
-      for (const [w, a] of [[34, 0.1], [22, 0.12], [12, 0.14], [5, 0.16]]) { g.lineWidth = w; g.strokeStyle = `rgba(30,10,3,${a})`; path(archPoints(0, -0.5, NW, NH + 0.5, 16)); g.stroke(); }
+      for (const [w, a] of [[34, 0.1], [22, 0.12], [12, 0.14], [5, 0.16]]) { g.lineWidth = w * S / 256; g.strokeStyle = `rgba(30,10,3,${a})`; path(archPoints(0, -0.5, NW, NH + 0.5, 16)); g.stroke(); }
       g.restore();
       if (deep) {
         // a deep bay on the tomb: shaded back wall with a pierced stone screen (jali) letting light through
@@ -782,13 +782,21 @@ export function createGarden(canvas, opts = {}) {
         g.lineWidth = 4; g.strokeStyle = 'rgba(236,224,206,0.85)'; path(archPoints(0, jy, jw, jh, 16)); g.closePath(); g.stroke();
         g.fillStyle = 'rgba(236,224,206,0.7)'; g.fillRect(X(-jw / 2 - 0.15), Y(jy) - 1, X(jw / 2 + 0.15) - X(-jw / 2 - 0.15), 5);
       } else {
+        // flowering plants carved in low relief, the light catching their upper left edges
+        const c = document.createElement('canvas'); c.width = c.height = S; const q = c.getContext('2d'), sx = S / NW, sy = S / NH;
+        const put = (x, y, h, kind) => { q.save(); q.translate(X(x), Y(y)); q.scale(h / 100 * sx, h / 100 * sy); plant(q, kind); q.restore(); };
+        const tall = NH - 1.75; put(0, 0.72, tall, kinds[0]); for (const m of [-1, 1]) put(m * NW * 0.265, 0.72, tall * 0.42, kinds[1]);
+        const tint = (color) => { q.globalCompositeOperation = 'source-atop'; q.fillStyle = color; q.fillRect(0, 0, S, S); };
+        tint('rgba(201,120,84,0.8)'); const face = document.createElement('canvas'); face.width = face.height = S; face.getContext('2d').drawImage(c, 0, 0);
+        tint('#2a0d04'); g.globalAlpha = 0.28; for (const d of [2, 4, 6, 8]) g.drawImage(c, d * S / 512, d * S / 512); g.globalAlpha = 1;
+        tint('#f0b48c'); g.drawImage(c, -S / 340, -S / 340); g.drawImage(face, 0, 0);
         // inset marble line and a sill
-        g.lineWidth = 3; g.strokeStyle = 'rgba(236,224,206,0.75)'; path(archPoints(0, 0.55, NW - 0.75, NH - 0.95, 16)); g.closePath(); g.stroke();
-        g.fillStyle = 'rgba(236,224,206,0.6)'; g.fillRect(X(-NW / 2), Y(0.5), S, 4);
+        g.lineWidth = 3 * S / 256; g.strokeStyle = 'rgba(236,224,206,0.75)'; path(archPoints(0, 0.55, NW - 0.75, NH - 0.95, 16)); g.closePath(); g.stroke();
+        g.fillStyle = 'rgba(236,224,206,0.6)'; g.fillRect(X(-NW / 2), Y(0.5), S, S / 64);
       }
     };
     const make = (glow) => {
-      const tex = canvasTex(256, (g, S) => draw(g, S, glow));
+      const tex = canvasTex(deep ? 256 : 512, (g, S) => draw(g, S, glow));
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.repeat.set(1 / NW, 1 / NH); tex.offset.set(0.5, 0); tex.anisotropy = T.floor.anisotropy;
       return tex;
     };
@@ -796,7 +804,7 @@ export function createGarden(canvas, opts = {}) {
     if (deep) { m.emissiveMap = make(true); m.emissive.set('#ff9a3a'); m.emissiveIntensity = 0; m.userData.nightGlow = 1.5; }
     return m;
   };
-  mats.niche = nicheMat(2.6, 4.2); mats.niche2 = nicheMat(2.8, 3.3); mats.bay = nicheMat(3.0, 5.4, true); mats.gateBay = nicheMat(2.7, 4.5, true); mats.gateBay2 = nicheMat(2.7, 4.0, true); mats.drumBay = nicheMat(1.3, 2.6, true);
+  mats.niche = nicheMat(2.6, 4.2); mats.niche2 = nicheMat(2.8, 3.3, false, [1, 2]); mats.bay = nicheMat(3.0, 5.4, true); mats.gateBay = nicheMat(2.7, 4.5, true); mats.gateBay2 = nicheMat(2.7, 4.0, true); mats.drumBay = nicheMat(1.3, 2.6, true);
 
   const B = new Builder();
   const W = WALL_IN;
