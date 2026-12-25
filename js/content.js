@@ -81,7 +81,32 @@ export const TOUR = [
 
 const ELEPHANT = 'Mughal emperors rode elephants in processions, in battle and on hunts. Akbar loved them, and his court historian Abu\'l-Fazl described how the emperor\'s own elephants were ranked, fed and dressed. The decorated cloth is called a jhool, and the seat on top is a howdah.';
 
+const LIFT = 'Outside the west wall, two bullocks draw water up from a well with a rope, a roller and a big leather bucket. Every fountain and channel in the garden depends on them. Follow the water to see how it gets there.';
 const CANOPY = 'For a visit to the garden, servants laid out carpets and put up a cloth awning, called a shamiana, to make a room in the open air. Akbar\'s court historian Abu\'l-Fazl described the awnings, tents and carpets kept in the royal stores. Tap the carpet to sit down and look over the garden.';
+
+// "Follow the water": the garden's waterworks, shown step by step
+export const WATER = [
+  {
+    title: 'Drawn from the well',
+    text: 'The plains have few streams, so water had to be lifted. Babur described how it was done around Agra. A rope runs from a big bucket, over a roller held by a wooden fork, to a bullock. One person drives the bullock and another empties the bucket.',
+    pos: [-94, 11.5, 19], look: [-75, 4.4, 0], phone: { pos: [-91, 13, 17], look: [-76.6, 4.4, 1.5] },
+  },
+  {
+    title: 'Across on arches',
+    text: 'The bucket is tipped out high above the ground, into a channel carried on arches. Starting high is the secret: from here the water needs no pump, because its own weight pushes it all the way through the garden.',
+    pos: [-90, 13, 30], look: [-66, 4, 3], phone: { pos: [-83, 14, 29], look: [-69, 4.6, 3] },
+  },
+  {
+    title: 'Hidden under the paths',
+    text: 'Inside the wall the water drops into pipes of baked clay, buried out of sight, and spreads to every fountain. Under the fountains of the Taj Mahal each jet has its own copper pot, which fills first and keeps all the jets at the same height.',
+    pos: [-78, 88, 82], look: [0, 0, -6], phone: { pos: [0, 205, 118], look: [0, 0, 0] },
+  },
+  {
+    title: 'And on to the trees',
+    text: 'Nothing is wasted. The channels overflow into the beds, which lie lower than the paths, and soak the roots of the flowers and fruit trees. The same water that cooled the air and made the music now makes the garden grow.',
+    pos: [-52, 62, 72], look: [0, 0, 4], phone: { pos: [0, 118, 92], look: [0, 0, 8] },
+  },
+];
 
 // Places that have floating name tags in 3D and numbered dots on the plan.
 export const PLACES = [
@@ -139,6 +164,11 @@ export const PLACES = [
     id: 'canopy', name: 'The Royal Canopy', at: [21, 9.6, -66.6], plan: [24, -61],
     walk: [8.4, -60.2], look: [21, 9.4, -66.6],
     text: CANOPY,
+  },
+  {
+    id: 'lift', name: 'The Water Lift', at: [-77, 11.5, 2], plan: [-53, 0], water: true,
+    walk: [-55, 3], look: [-59, 6, 4.6],
+    text: LIFT,
   },
   {
     id: 'elephant', name: 'Royal Elephants', at: [-6.1, 6.9, 71.4], plan: [17, 63],
@@ -221,7 +251,7 @@ const EXTRA = {
   road: { name: 'The Approach', kind: 'Landscape', text: 'A road leads across the fields to the great gateway. Visitors would arrive along it and see only the walls and the gate, with no hint of the green paradise hidden inside.' },
 };
 const kindOf = { rose: 'Flower', tulip: 'Flower', narcissus: 'Flower', iris: 'Flower', jasmine: 'Flower', lotus: 'Water plant', cypress: 'Tree', chinar: 'Tree', mango: 'Fruit tree', pomegranate: 'Fruit tree', orange: 'Fruit tree' };
-const placeKind = { gate: 'Building', pool: 'Water', channel: 'Water', tomb: 'Building', terrace: 'Building', canopy: 'On the terrace', beds: 'Garden', qfountain: 'Water', cypress: 'Tree', wall: 'Building' };
+const placeKind = { gate: 'Building', pool: 'Water', channel: 'Water', tomb: 'Building', terrace: 'Building', canopy: 'On the terrace', lift: 'Outside the walls', beds: 'Garden', qfountain: 'Water', cypress: 'Tree', wall: 'Building' };
 
 export function describe(id) {
   if (EXTRA[id]) return { id, ...EXTRA[id] };

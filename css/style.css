@@ -56,7 +56,7 @@ body.touring .hint, body.welcoming .hint, body[data-mode="fly"] .hint { opacity:
 .tab svg { width: 22px; height: 22px; }
 .tab:active { transform: scale(.94); background: rgba(255, 255, 255, .08); }
 .tab.gold svg { color: var(--gold-l); }
-body.touring .tabbar, body.welcoming .tabbar { transform: translate(-50%, 140%); opacity: 0; pointer-events: none; }
+body.touring .tabbar, body.welcoming .tabbar, body:has(.card.water.open) .tabbar { transform: translate(-50%, 140%); opacity: 0; pointer-events: none; }
 body.welcoming .top { opacity: 0; pointer-events: none; }
 
 /* ---------- buttons ---------- */
@@ -347,7 +347,9 @@ button, .tag { -webkit-tap-highlight-color: transparent; }
 /* while a panel is open, nothing in the 3D view competes with it */
 body:has(.sheet.open) #tags, body:has(.sheet.open) .hint { opacity: 0 !important; pointer-events: none !important; }
 body:has(.sheet.open) #tags .tag { pointer-events: none !important; }
-#cardGo[hidden] { display: none !important; }
+#cardMore { flex: none; margin-top: 10px; }
+.btn.water { background: linear-gradient(160deg, #2f7f93, #1b5468); color: #fff; box-shadow: 0 6px 18px rgba(20, 70, 90, .3), inset 0 1px 0 rgba(255, 255, 255, .22); }
+#cardMore[hidden], #cardGo[hidden] { display: none !important; }
 
 /* ---------- live mini plan (walking) ---------- */
 .mini { position: fixed; z-index: 19; right: calc(50% - min(200px, (100% - 28px) / 2)); bottom: calc(92px + var(--safe-b)); width: 66px; height: 88px; padding: 5px; border-radius: 16px; opacity: 0; transform: translateY(8px) scale(.94); pointer-events: none; transition: opacity .35s, transform .35s var(--ease); cursor: pointer; }
@@ -437,3 +439,5 @@ body.nudge :is(.toast, .hint) { opacity: 0; }
 @media (max-width: 380px) { .topbtns { gap: 6px; } .brand { padding: 0 4px 0 4px; } }
 @media (max-width: 350px) { .brand { font-size: 17px; line-height: 1; max-width: 84px; } }
 @media (prefers-reduced-motion: reduce) { .dn-knob, .daynight::after { transition: none; } body.nudge .daynight { animation: none; box-shadow: 0 0 0 4px rgba(240, 208, 142, .7); } }
+/* following the water: the bar at the bottom makes way, so more of the garden shows above the card */
+@media (max-width: 759px) and (orientation: portrait) { .card.water { bottom: calc(14px + var(--safe-b)); } .card.water p { margin-bottom: 8px; } }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createGarden, heightAt, floorAt, clampWalk, avoidTrees, WALL_IN, TOMB, walkRoute, stepWalk, CANOPY, onCarpet } from './garden.js';
-import { TOUR, PLACES, FLORA, describe } from './content.js';
+import { WATER, TOUR, PLACES, FLORA, describe } from './content.js';
 import { PAGE, drawPage } from './postcard.js';
 import { planSVG, floraSVG } from './drawings.js';
 
@@ -79,7 +79,7 @@ function turnView(dx, dy) {
   const k = 0.0042 * (isPhone ? 1.25 : 1) * (camera.fov / 64);
   if (mode === 'overview') { orbit.yaw -= dx * k; orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + dy * k, 0.12, 1.45); }
   else if (mode === 'walk') { walk.yaw += dx * k * 0.9; walk.pitch = THREE.MathUtils.clamp(walk.pitch + dy * k * 0.9, -1.0, 0.9); walk.autoTurn = false; present = null; }
-  else if (mode === 'tour' && tourView && !fly) { tourView.yaw = THREE.MathUtils.clamp(tourView.yaw + dx * k * 0.9, -1.3, 1.3); tourView.pitch = THREE.MathUtils.clamp(tourView.pitch + dy * k * 0.9, -0.5, 0.5); }
+  else if ((mode === 'tour' || mode === 'water') && tourView && !fly) { tourView.yaw = THREE.MathUtils.clamp(tourView.yaw + dx * k * 0.9, -1.3, 1.3); tourView.pitch = THREE.MathUtils.clamp(tourView.pitch + dy * k * 0.9, -0.5, 0.5); }
 }
 canvas.addEventListener('pointermove', (e) => {
   const p = pointers.get(e.pointerId); if (!p) return;
@@ -162,9 +162,19 @@ function skyTap(r) {
   G.fireworks.launch(p.x, Math.max(34, p.y), p.z, 22 + Math.random() * 8);
 }
 
+// ---- follow the water: four short steps, told on the info card, from the well to the roots of the trees ----
+let water = -1;
+function followWater(i = 0) {
+  const s = WATER[i], v = (innerWidth < innerHeight && s.phone) || s; closeAll(true); Sound.start(); water = i; tourView = null;
+  openCard({ name: s.title, kind: `Follow the water · ${i + 1} of ${WATER.length}`, text: s.text }, { water: true });
+  setMode('fly'); G.works.show(i); cardLift = { off: 0, side: panelsAtSide() };
+  flyTo(v.pos, v.look, THREE.MathUtils.clamp(camera.position.distanceTo(new THREE.Vector3(...v.pos)) / 40, 1.6, 3.2), () => { setMode('water'); setTourView(v); });
+}
+function endWater() { if (water < 0) return; water = -1; G.works.show(0); if (mode === 'water' || mode === 'fly') { fly = null; tourView = null; enterOverview(); } }
+
 let fedOnce = false, satOnce = false;
 function onTap(cx, cy) {
-  if (mode === 'tour' || mode === 'fly') return;
+  if (mode === 'tour' || mode === 'fly' || mode === 'water') return;
   ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObjects(G.pickables, false)[0];
@@ -279,6 +289,7 @@ function enterOverview() {
   setMode('fly'); flyTo(p, target.toArray(), 2.4, () => setMode('overview'));
 }
 function goToPlace(pl) {
+  if (pl.water) { followWater(0); return; }
   closeAll();
   const [wx, wz] = clampWalk(pl.walk[0], pl.walk[1]);
   const p = [wx, heightAt(wx, wz) + EYE, wz];
@@ -310,7 +321,7 @@ const tags = PLACES.map((pl) => {
 });
 const tmpV = new THREE.Vector3();
 const placed = [];
-const TAG_RANK = ['tomb', 'pool', 'canopy', 'elephant', 'beds', 'gate', 'qfountain', 'channel', 'cypress', 'terrace', 'wall', 'view'];
+const TAG_RANK = ['tomb', 'pool', 'canopy', 'lift', 'elephant', 'beds', 'gate', 'qfountain', 'channel', 'cypress', 'terrace', 'wall', 'view'];
 // with the front wall between you and a place, its name shows only if you can see it through the gateway
 function behindGate([x, , z]) {
   const c = camera.position, w = WALL_IN.z1; if (c.y > 8 || (c.z > w + 2) === (z > w + 2)) return false;
@@ -368,13 +379,18 @@ function openCard(info, opts = {}) {
     go.querySelector('span').textContent = 'Go there';
     go.onclick = () => goToPlace(info.place);
   } else go.hidden = true; // nowhere to take you: no button
+  // anything to do with water can show where it comes from
+  const more = $('#cardMore'), flows = opts.water || ['lift', 'pool', 'fountain', 'qfountain', 'channel'].includes(info.id);
+  more.hidden = !flows; card.classList.toggle('water', !!opts.water);
+  if (opts.water) { more.querySelector('span').textContent = water + 1 < WATER.length ? 'Next' : 'Back to the garden'; more.onclick = () => { if (water + 1 < WATER.length) followWater(water + 1); else closeCard(); }; }
+  else { more.querySelector('span').textContent = 'Follow the water'; more.onclick = () => followWater(0); if (info.id === 'lift') go.hidden = true; if (water >= 0) endWater(); }
   card.classList.add('open'); Sound.click();
   if (present && opts.arrived) cardLift = { off: 0, side: panelsAtSide() }; else liftFor(opts.point);
   hideHint(); // the card has the reader's attention; don't stack the hint over it
-  clearTimeout(cardTimer); cardTimer = setTimeout(closeCard, 30000);
+  clearTimeout(cardTimer); if (!opts.water) cardTimer = setTimeout(closeCard, 30000);
 }
 function closeCard() {
-  const wasOpen = card.classList.contains('open'); card.classList.remove('open'); endPresent();
+  const wasOpen = card.classList.contains('open'); card.classList.remove('open'); endPresent(); endWater();
   if (wasOpen && mode === 'walk' && !walkLearned) showHint(WALK_HINT);
 }
 $('#cardClose').onclick = closeCard;
@@ -873,7 +889,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (down && down.moved >= 10) { canvas.style.cursor = 'grabbing'; return; }
   if (e.buttons) { hoverMark = false; return; }
   const now = performance.now(); if (now - hoverT < 90) return; hoverT = now;
-  if (mode === 'tour' || mode === 'fly') { canvas.style.cursor = ''; return; }
+  if (mode === 'tour' || mode === 'fly' || mode === 'water') { canvas.style.cursor = ''; return; }
   ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObjects(G.pickables, false)[0];
@@ -1033,7 +1049,7 @@ function loop(now) {
     if (Math.abs(fly.to.y - fly.from.y) < 15) camera.position.y += Math.sin(Math.PI * k) * fly.lift;
     camera.quaternion.slerpQuaternions(fly.q0, fly.q1, ease(Math.min(1, fly.t * 1.15)));
     if (fly.t >= 1) { const d = fly.done; fly = null; d && d(); }
-  } else if (mode === 'tour') placeTour(dt);
+  } else if (mode === 'tour' || mode === 'water') placeTour(dt);
   else if (mode === 'overview') {
     if (document.body.classList.contains('welcoming')) placeOpening(dt);
     else { if (now - lastInput > 4000) orbit.yaw += dt * 0.035; placeOrbit(); }
@@ -1114,6 +1130,7 @@ function loop(now) {
   const welcomeCard = document.body.classList.contains('welcoming') && $('.wcard');
   const wantOff = mode === 'tour' ? (sidePanel ? (tourPanel.offsetWidth + 20) * 0.9 : tourPanel.offsetHeight * 0.85)
     : welcomeCard ? (sidePanel ? welcomeCard.offsetWidth * 0.9 : welcomeCard.offsetHeight * 0.75)
+    : water >= 0 ? (sidePanel ? (card.offsetLeft > innerWidth / 2 ? -1 : 1) * (card.offsetWidth + 20) * 0.9 : (card.offsetHeight + 20) * 0.9)
     : card.classList.contains('open') && cardLift.side === sidePanel ? cardLift.off : 0;
   if (Math.abs(wantOff - viewOff) > 0.5 || sidePanel !== viewSide) {
     if (sidePanel !== viewSide) { viewSide = sidePanel; viewOff = 0; }
@@ -1152,7 +1169,7 @@ requestAnimationFrame((n) => { last = qualityLast = n; loop(n); });
 setTimeout(() => { $('#loading').classList.add('open'); setTimeout(() => $('#loading').remove(), 1200); }, 150); // the gate doors swing open
 
 // help with debugging from the console
-window.__garden = { G, goTo, get present() { return present; }, tour, get tourView() { return tourView; }, Narrator, finishFly: (t = 1) => { if (fly) fly.t = t; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, PLACES };
+window.__garden = { G, goTo, get present() { return present; }, tour, get tourView() { return tourView; }, Narrator, finishFly: (t = 1) => { if (fly) fly.t = t; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, followWater, PLACES };
 
 // keep working offline if the network drops during a visit (see sw.js)
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

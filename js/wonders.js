@@ -6,7 +6,7 @@ const lerp = THREE.MathUtils.lerp, smooth = THREE.MathUtils.smoothstep;
 
 // ---------- peacocks ----------
 // a solid made of rings along a line: each ring is [x, y, z, half width, half height, colour], facing along the line
-function tube(rings, sides = 12) {
+export function tube(rings, sides = 12) {
   const pos = [], col = [], idx = [], c = new THREE.Color(), at = rings.map((q) => new THREE.Vector3(q[0], q[1], q[2])), X = new THREE.Vector3(1, 0, 0);
   rings.forEach((q, i) => {
     const dir = at[Math.min(i + 1, at.length - 1)].clone().sub(at[Math.max(i - 1, 0)]).normalize(), up = new THREE.Vector3().crossVectors(dir, X).normalize();
@@ -20,7 +20,7 @@ function tube(rings, sides = 12) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx); g.computeVertexNormals(); return g.toNonIndexed();
 }
-const ball = (x, y, z, rx, ry, rz, color, w = 8, h = 6) => {
+export const ball = (x, y, z, rx, ry, rz, color, w = 8, h = 6) => {
   const g = new THREE.SphereGeometry(1, w, h).scale(rx, ry, rz).translate(x, y, z).toNonIndexed(); g.deleteAttribute('uv');
   const c = new THREE.Color(color), n = g.attributes.position.count; g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3)); return g;
 };
