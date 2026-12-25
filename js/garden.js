@@ -1,7 +1,7 @@
 // Builds the 3D Mughal garden with three.js.
 import * as THREE from 'three';
 import { mergeGeometries } from './BufferGeometryUtils.js';
-import { createPeacocks, createFireworks, createFloats, createSunbeams, createChinars, createElephants, createFireflies, createPond } from './wonders.js';
+import { createPeacocks, createFireworks, createFloats, createSunbeams, createChinars, createElephants, createFireflies, createPond, createCanopy } from './wonders.js';
 import { plant } from './postcard.js';
 
 // ---------- layout (metres) ----------
@@ -22,9 +22,13 @@ const STEPS = { hw: 5, z0: TERRACE.z1, z1: TERRACE.z1 + 6 };
 const onSteps = (x, z) => Math.abs(x) < STEPS.hw + 0.4 && z >= STEPS.z0 && z < STEPS.z1;
 const onTerrace = (x, z) => x > TERRACE.x0 && x < TERRACE.x1 && z < TERRACE.z1;
 const CENOTAPH = [2.5, 3.5]; // half width and half length of its platform
+// the royal canopy on the east side of the terrace: people walk round its low seat, and can sit on the carpet
+export const CANOPY = { x: 21, y: TERRACE.h + 0.21, z: -66.6, sit: [21, -66.3], hw: 3.6, hd: 2.6 };
+export const onCarpet = (x, z) => Math.abs(x - CANOPY.x) < CANOPY.hw && Math.abs(z - CANOPY.z) < CANOPY.hd;
+const SEAT = [CANOPY.x, CANOPY.z - 1.75, 1.75, 1.15];
 const BLOCKS = {
   ground: [[TERRACE.x0 - 0.6, TERRACE.x1 + 0.6, -200, TERRACE.z1 + 0.55], [-STEPS.hw - 0.6, STEPS.hw + 0.6, STEPS.z0, STEPS.z1 - 0.02], [-7.9, 7.9, -7.9, 7.9], ...QF.map(([x, z]) => [x - 2.55, x + 2.55, z - 2.55, z + 2.55])],
-  terrace: [[-TOMB.half - 1.75, TOMB.half + 1.75, TOMB.z - TOMB.half - 1.75, TOMB.z + TOMB.half + 1.75]],
+  terrace: [[-TOMB.half - 1.75, TOMB.half + 1.75, TOMB.z - TOMB.half - 1.75, TOMB.z + TOMB.half + 1.75], [SEAT[0] - SEAT[2] + 0.05, SEAT[0] + SEAT[2] - 0.05, SEAT[1] - SEAT[3] + 0.05, SEAT[1] + SEAT[3] - 0.05]],
   hall: [[-CENOTAPH[0] + 0.05, CENOTAPH[0] - 0.05, TOMB.z - CENOTAPH[1] + 0.05, TOMB.z + CENOTAPH[1] - 0.05]],
 };
 const crosses = (ax, az, bx, bz, [x0, x1, z0, z1]) => { // does the line a-b pass through a block?
@@ -158,7 +162,7 @@ export function clampWalk(x, z) {
   // step out of the narrow water channels onto the path beside them
   if (Math.abs(x) < 1.7 && z > -52 && z < WALL_IN.z1 - 2 && Math.abs(z) > 7.5) x = x < 0 ? -2.6 : 2.6;
   if (Math.abs(z) < 1.7 && Math.abs(x) > 7.5 && Math.abs(x) < WALL_IN.x1 - 2) z = z < 0 ? -2.6 : 2.6;
-  out(0, TOMB.z, ...CENOTAPH);
+  out(0, TOMB.z, ...CENOTAPH); out(...SEAT);
   // the terrace: stay inside its railing when on top, and off its walls when below
   {
     const ax = Math.abs(x), sg = Math.sign(x) || 1;
@@ -1338,6 +1342,7 @@ export function createGarden(canvas, opts = {}) {
   // pomegranates are small, so their crowns hang at eye height: keep visitors outside the leaves, not just off the trunk
   for (const t of fruitTrees) TREES.push([t.x, t.z, t.kind === 3 ? 1.6 : t.kind === 2 ? t.s * 1.02 : t.s * 0.62]);
   for (const e of ELEPHANTS) TREES.push([e.x, e.z, 2.5]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) TREES.push([CANOPY.x + sx * 3.9, CANOPY.z + sz * 2.9, 0.45]); // its poles
   // outside the walls
   for (let i = 0; i < (lowPower ? 150 : 380); i++) {
     const a = r() * Math.PI * 2, d = 80 + Math.pow(r(), 1.4) * 330;
@@ -1966,7 +1971,7 @@ export function createGarden(canvas, opts = {}) {
   const NIGHT = { fog: new THREE.Color().setRGB(0.045, 0.062, 0.125), sun: new THREE.Color('#a4bcff'), sunI: 2.3, sky: new THREE.Color('#6f8fdc'), gnd: new THREE.Color('#263052'), hemi: 0.95, env: 0.045, far: new THREE.Color().setRGB(0.03, 0.042, 0.09) };
   scene.traverse((o) => { const m = o.material; if (m?.emissive && (m.emissive.r + m.emissive.g + m.emissive.b > 0)) { m.userData.day = m.emissiveIntensity; glowing.add(m); } });
   let hemiNow = hemi.intensity; const skyNow = hemi.color.clone(), EMBER = new THREE.Color('#ffb469'), DUSK = new THREE.Color('#ff8038'), ROSE = new THREE.Color('#d98a94'), DUSKHILL = new THREE.Color('#a8707c'), HAZE = new THREE.Color().setRGB(0.80, 0.34, 0.17);
-  let floats = null, fireflies = null, pond = null;
+  let floats = null, fireflies = null, pond = null, canopy = null;
   function applyNight() {
     const n = THREE.MathUtils.smoothstep(night, 0, 1), L = THREE.MathUtils.lerp;
     horizon.lerpColors(DAY.fog, NIGHT.fog, n); sun.color.lerpColors(DAY.sun, NIGHT.sun, n); sun.intensity = L(DAY.sunI, NIGHT.sunI, n);
@@ -1979,7 +1984,7 @@ export function createGarden(canvas, opts = {}) {
     for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? m.userData.day * 0.32, n);
     for (const m of [skyMat, water, fmat, lampMat]) m.uniforms.uNight.value = n;
     sun.shadow.intensity = L(L(0.8, 0.62, n), 1, hall * n); // moonlight filters softly under the trees
-    glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02; floats?.show(night > 0.3); fireflies?.setNight(n); pond?.setNight(n); chinars.setNight(n); shared.uFill.value = 0.24 * (1 - n);
+    glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02; floats?.show(night > 0.3); fireflies?.setNight(n); pond?.setNight(n); canopy?.setNight(n); chinars.setNight(n); shared.uFill.value = 0.24 * (1 - n);
     // day creatures go to roost
     bfMesh.visible = n < 0.5; for (const b of [...birds, ...parrots]) b.g.visible = n < 0.5; peacocks.setAwake(n < 0.5);
     hemiNow = hemi.intensity; skyNow.copy(hemi.color); uBeam.value.copy(sun.color).multiplyScalar(sun.intensity / DAY.sunI * L(1, 0.35, n));
@@ -1992,6 +1997,7 @@ export function createGarden(canvas, opts = {}) {
   const elephants = createElephants(scene, ELEPHANTS, { canvasTex, plant, low: lowPower });
   floats = createFloats(scene, lampMat, -0.1); fireflies = createFireflies(scene, shared.uTime, fmat.uniforms.uScale, lowPower);
   pond = createPond(scene, shared.uTime, -0.1, lowPower);
+  canopy = createCanopy(scene, CANOPY, { canvasTex, plant, lampMat, low: lowPower });
   let drops = 0; const ripple = (x, z, k = 0.3) => { water.uniforms.uDrop.value[drops++ % 6].set(x, z, shared.uTime.value, k); };
   pond.listen((x, z) => ripple(x, z, 0.12));
   const beams = createSunbeams(scene, sunDir, new THREE.Vector3(0, TERRACE.h, TOMB.z), TOMB.half - TOMB.wall, uBeam, shared.uTime, fmat.uniforms.uScale);
@@ -2027,7 +2033,7 @@ export function createGarden(canvas, opts = {}) {
   const turfOn = (x, z) => BEDS.some(([x0, x1, z0, z1]) => x > x0 + 0.5 && x < x1 - 0.5 && z > z0 + 0.5 && z < z1 - 0.5) && !paved(x, z);
 
   // things a tap can land on (tiny things such as flowers and grass are found by distance instead)
-  const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, chinars.crown, chinars.trunk, farCrownMesh, trunkMesh, fruitMesh, ...peacocks.hits, ...elephants.hits, ...pond.hits];
+  const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, chinars.crown, chinars.trunk, farCrownMesh, trunkMesh, fruitMesh, ...peacocks.hits, ...elephants.hits, ...pond.hits, ...canopy.hits];
 
   // the flower nearest a point in a bed, within reach of a fingertip
   function nearestFlower(x, z, maxD) {
@@ -2210,7 +2216,7 @@ export function createGarden(canvas, opts = {}) {
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     peacocks.update(dt, t, camera.position); const lit = fireworks.update(t); hemi.intensity = hemiNow + lit * 1.5; hemi.color.copy(skyNow).lerp(EMBER, Math.min(0.75, lit * 0.6));
-    elephants.update(dt, t, c); pond.update(dt, t, c); floats.update(t); chinars.update(t, c); beams.visible = c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
+    elephants.update(dt, t, c); pond.update(dt, t, c); floats.update(t); canopy.update(t); chinars.update(t, c); beams.visible = c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
     for (const b of birds) {
       const a = t * b.sp + b.ph;
       b.g.position.set(b.cx + Math.cos(a) * b.rad, b.h + Math.sin(t * 0.3 + b.ph) * 2, b.cz + Math.sin(a) * b.rad);
@@ -2248,5 +2254,5 @@ export function createGarden(canvas, opts = {}) {
     renderer.setRenderTarget(null); reflect(true);
   }
 
-  return { waterMesh, pond, ripple, trees: treeSizes, renderer, scene, camera, peacocks, elephants, fireworks, sunrise, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
+  return { waterMesh, pond, canopy, ripple, trees: treeSizes, renderer, scene, camera, peacocks, elephants, fireworks, sunrise, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
 }

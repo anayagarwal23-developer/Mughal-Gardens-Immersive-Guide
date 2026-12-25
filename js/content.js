@@ -81,6 +81,8 @@ export const TOUR = [
 
 const ELEPHANT = 'Mughal emperors rode elephants in processions, in battle and on hunts. Akbar loved them, and his court historian Abu\'l-Fazl described how the emperor\'s own elephants were ranked, fed and dressed. The decorated cloth is called a jhool, and the seat on top is a howdah.';
 
+const CANOPY = 'For a visit to the garden, servants laid out carpets and put up a cloth awning, called a shamiana, to make a room in the open air. Akbar\'s court historian Abu\'l-Fazl described the awnings, tents and carpets kept in the royal stores. Tap the carpet to sit down and look over the garden.';
+
 // Places that have floating name tags in 3D and numbered dots on the plan.
 export const PLACES = [
   {
@@ -132,6 +134,11 @@ export const PLACES = [
     id: 'view', name: 'View from the Terrace', at: [-19, 7.5, -61], plan: [-19, -64],
     walk: [0, -60], look: [0, 7.2, 20],
     text: 'Stand at the top of the steps and look back. From here the plan of the garden is clear: one straight line of water, the pool at the crossing, and the gateway at the far end.',
+  },
+  {
+    id: 'canopy', name: 'The Royal Canopy', at: [21, 9.6, -66.6], plan: [24, -61],
+    walk: [8.4, -60.2], look: [21, 9.4, -66.6],
+    text: CANOPY,
   },
   {
     id: 'elephant', name: 'Royal Elephants', at: [-6.1, 6.9, 71.4], plan: [17, 63],
@@ -192,6 +199,10 @@ export const FLORA = [
 const EXTRA = {
   peacock: { name: 'Peacock', kind: 'Bird', local: 'mor', text: 'Peacocks are native to India, and Mughal artists loved to paint them. The emperor Shah Jahan\'s most famous seat was called the Peacock Throne, after the jewelled peacocks on it. A male raises his long feathers and shivers them to show off, so stay a moment and watch.' },
   fish: { name: 'Palace Fish', kind: 'In the pool', local: 'machhli', text: 'At a spring in a royal garden in Kashmir, the fish are said to have worn gold rings, a gift from the empress Nur Jahan. The French traveller François Bernier recorded the story in the 1660s. Look for the rings on the largest fish here, and touch the water to feed them.' },
+  carpet: { name: 'The Carpet', kind: 'Under the canopy', local: 'qalin', text: 'Abu\'l-Fazl wrote in the 1590s that carpet weavers were at work in every town, and most of all in Agra, Fatehpur and Lahore. Mughal carpets were covered in flowers, so even indoors you could sit in a garden. Carved stone weights hold the corners down when the wind blows.' },
+  fruit: { name: 'A Tray of Fruit', kind: 'Under the canopy', text: 'Melon, pomegranates, oranges and grapes. The first Mughal emperor, Babur, missed the melons and grapes of his old home in Kabul. In a letter to a friend he wrote that he had cut open a melon and eaten it, and that it left him in tears.' },
+  ewer: { name: 'Ewer and Cups', kind: 'Under the canopy', text: 'Long-necked ewers and small cups stand beside emperors in many Mughal paintings. The most famous cup that survives was made for Shah Jahan in 1657. It is carved from white jade in the shape of a gourd, with a handle that ends in the head of a goat.' },
+  book: { name: 'An Illustrated Book', kind: 'Under the canopy', local: 'kitab', text: 'Mughal emperors kept great libraries and workshops of painters. Akbar had the memoirs of his grandfather Babur translated into Persian and filled with pictures. One of them shows Babur himself giving orders as his garden is laid out in four parts by channels of water.' },
   elephant: { name: 'Royal Elephant', kind: 'Animal', local: 'hathi', text: ELEPHANT },
   cenotaph: { name: 'The Cenotaph', kind: 'Inside the tomb', text: 'This marble block, called a cenotaph, marks the grave, but the body is not here. In great Mughal tombs such as Humayun\'s Tomb and the Taj Mahal, the real grave lies in a quiet chamber underneath, and the cenotaph in the hall above is the one visitors see.' },
   'tomb-inside': { name: 'The Tomb Hall', kind: 'Inside the tomb', text: 'The central hall is lined with white marble and rises high under the dome. Light comes in through the four great doorways and through stone screens called jali, carved with patterns of tiny holes, so the room stays cool and softly lit.' },
@@ -210,7 +221,7 @@ const EXTRA = {
   road: { name: 'The Approach', kind: 'Landscape', text: 'A road leads across the fields to the great gateway. Visitors would arrive along it and see only the walls and the gate, with no hint of the green paradise hidden inside.' },
 };
 const kindOf = { rose: 'Flower', tulip: 'Flower', narcissus: 'Flower', iris: 'Flower', jasmine: 'Flower', lotus: 'Water plant', cypress: 'Tree', chinar: 'Tree', mango: 'Fruit tree', pomegranate: 'Fruit tree', orange: 'Fruit tree' };
-const placeKind = { gate: 'Building', pool: 'Water', channel: 'Water', tomb: 'Building', terrace: 'Building', beds: 'Garden', qfountain: 'Water', cypress: 'Tree', wall: 'Building' };
+const placeKind = { gate: 'Building', pool: 'Water', channel: 'Water', tomb: 'Building', terrace: 'Building', canopy: 'On the terrace', beds: 'Garden', qfountain: 'Water', cypress: 'Tree', wall: 'Building' };
 
 export function describe(id) {
   if (EXTRA[id]) return { id, ...EXTRA[id] };

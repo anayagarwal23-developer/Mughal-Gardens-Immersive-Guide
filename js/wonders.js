@@ -643,3 +643,143 @@ export function createElephants(scene, places, { canvasTex, plant, low }) {
     },
   };
 }
+
+// ---------- the royal canopy ----------
+// An awning (shamiana) on gilded poles over a great flowered carpet on the terrace, with a low seat, fruit, a book
+// and a ewer, as in paintings of emperors in their gardens. It looks south over the garden; visitors can sit down in it.
+export function createCanopy(scene, place, { canvasTex, plant, lampMat, low }) {
+  const GOLD = '#d9a336', RED = '#9a1c22', DEEP = '#17443f', CREAM = '#f3e3bd', JADE = '#e9efe2', W = 7.2, D = 5.2, CW = 7.8, CD = 5.8, H = 3.05;
+  const paint = (g, color) => { const q = g.index ? g.toNonIndexed() : g, c = new THREE.Color(color), n = q.attributes.position.count; q.deleteAttribute('uv'); q.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3)); return q; };
+  const box = (w, h, d, x, y, z, c) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
+  const turned = (pts, x, y, z, c, n = 16) => paint(new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), n).translate(x, y, z), c);
+  const rosette = (g, x, y, k, petal, heart) => { g.save(); g.translate(x, y); g.scale(k, k); for (let i = 0; i < 8; i++) { g.rotate(Math.PI / 4); g.fillStyle = petal; g.beginPath(); g.ellipse(13, 0, 10, 5.4, 0, 0, 7); g.fill(); } g.fillStyle = heart; g.beginPath(); g.arc(0, 0, 6.5, 0, 7); g.fill(); g.restore(); };
+  // a border of width w round the two outer sides of a quarter, with rosettes and leaves along it
+  const border = (g, s, from, w, ground, a, b) => {
+    g.fillStyle = ground; g.fillRect(from, from, s - from, w); g.fillRect(from, from, w, s - from);
+    g.fillStyle = GOLD; for (const q of [from - 5, from + w]) { g.fillRect(q, q, s - q, 5); g.fillRect(q, q, 5, s - q); }
+    const n = Math.round((s - from) / (w * 1.15)), step = (s - from - w / 2) / n, mid = from + w / 2;
+    for (let i = 0; i <= n; i++) for (const flip of [0, 1]) {
+      const q = mid + i * step, [x, y] = flip ? [mid, q] : [q, mid]; rosette(g, x, y, w / 58, i % 2 ? a : b, i % 2 ? RED : GOLD);
+      if (i === n) continue; const [mx, my] = flip ? [mid, q + step / 2] : [q + step / 2, mid];
+      g.save(); g.translate(mx, my); if (flip) g.rotate(Math.PI / 2); for (const m of [-1, 1]) { g.fillStyle = '#7fa35c'; g.beginPath(); g.ellipse(0, m * w * 0.17, w * 0.2, w * 0.08, m * 0.5, 0, 7); g.fill(); } g.restore();
+    }
+  };
+  // a quarter of the great medallion in the middle, at the corner (s, s)
+  const medallion = (g, s, R) => {
+    const lobes = (r, fill, line) => { g.beginPath(); for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2, q = r * (0.9 + 0.1 * Math.abs(Math.cos(a * 4))); g[i ? 'lineTo' : 'moveTo'](s + Math.cos(a) * q, s + Math.sin(a) * q); } g.closePath(); g.fillStyle = fill; g.fill(); g.strokeStyle = line; g.lineWidth = 6; g.stroke(); };
+    lobes(R, DEEP, GOLD); lobes(R * 0.62, RED, GOLD); lobes(R * 0.3, CREAM, GOLD);
+    for (let i = 0; i < 16; i++) { const a = (i + 0.5) * Math.PI / 8; rosette(g, s + Math.cos(a) * R * 0.77, s + Math.sin(a) * R * 0.77, R / 330, i % 2 ? '#e9a59a' : CREAM, GOLD); }
+    for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4; rosette(g, s + Math.cos(a) * R * 0.45, s + Math.sin(a) * R * 0.45, R / 420, '#e6b64a', CREAM); }
+    rosette(g, s, s, R / 130, '#c23a2c', GOLD);
+  };
+  const quarter = (size, draw) => { const t = canvasTex(size, (g, s) => { g.scale(s / 1024, s / 1024); draw(g, 1024); }, 2); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = 8; return t; };
+  const Q = low ? 512 : 1024;
+  // the carpet: a lattice of flowering plants on crimson, as in the carpets woven at Lahore
+  const carpetTex = quarter(1024, (g, s) => {
+    g.fillStyle = '#7d1720'; g.fillRect(0, 0, s, s);
+    for (let j = 0; j < 6; j++) for (let i = 0; i < 5; i++) { // drawn in real proportions: the quarter is wider than it is deep
+      const x = 300 + i * 175 + (j % 2 ? 88 : 0), y = 372 + j * 142; if (Math.hypot(x - s, (y - s) * 0.72) < 330) continue;
+      g.save(); g.translate(x, y); g.scale(1.05, 1.05 * W / D); plant(g, (i + j * 2) % 4); g.restore();
+    }
+    g.save(); g.translate(s, s); g.scale(1, W / D); g.translate(-s, -s); medallion(g, s, 300); g.restore();
+    g.fillStyle = '#5b1018'; g.fillRect(0, 0, s, 26); g.fillRect(0, 0, 26, s);
+    border(g, s, 30, 44, CREAM, '#b0342c', '#2d5a52'); border(g, s, 82, 118, DEEP, '#e08d7c', '#efd9a4'); border(g, s, 208, 34, RED, CREAM, '#e6b64a');
+    // the weave: fine rows across the whole carpet
+    g.fillStyle = 'rgba(20,6,4,0.10)'; for (let y = 0; y < s; y += 5) g.fillRect(0, y, s, 2); g.fillStyle = 'rgba(255,240,210,0.05)'; for (let x = 0; x < s; x += 5) g.fillRect(x, 0, 2, s);
+  });
+  const clothTex = quarter(Q, (g, s) => {
+    g.fillStyle = '#a3222a'; g.fillRect(0, 0, s, s);
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) rosette(g, 200 + i * 118 + (j % 2) * 59, 210 + j * 118, 1.25, '#e6b64a', CREAM);
+    medallion(g, s, 420); border(g, s, 24, 120, DEEP, '#e6b64a', '#e9a59a');
+  });
+  const uTime = { value: 0 }, cloth = (map, glow) => { const m = new THREE.MeshStandardMaterial({ map, roughness: 0.85, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: glow }); m.userData.day = glow; return m; };
+  const breathe = (m) => { m.onBeforeCompile = (sh) => { sh.uniforms.uTime = uTime; sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    { float e = (1.0 - pow(abs(position.x) / ${(CW / 2).toFixed(2)}, 4.0)) * (1.0 - pow(abs(position.z) / ${(CD / 2).toFixed(2)}, 4.0)), hang = clamp((${H.toFixed(2)} - position.y) * 2.0, 0.0, 1.0);
+      transformed.y += 0.035 * max(e, 0.0) * sin(uTime * 1.1 + position.x * 0.9 + position.z * 0.6);
+      transformed.z += hang * 0.05 * sin(uTime * 1.7 + position.x * 1.6); transformed.x += hang * 0.03 * sin(uTime * 1.4 + position.z * 1.9); }`); }; return m; };
+  const carpetMat = cloth(carpetTex, 0.12), canopyMat = breathe(cloth(clothTex, 0.3)), trimMat = breathe(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide, emissive: '#3a1008', emissiveIntensity: 0.6 }));
+  const things = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.06, emissive: '#ffffff', emissiveIntensity: 0.16 }); things.userData.day = 0.16;
+  things.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor;'); }; // each thing glows a little in its own colour
+  const g = new THREE.Group(); g.position.set(place.x, place.y, place.z);
+  const add = (geo, mat, what, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; m.userData.what = () => what; g.add(m); return m; };
+  const flat = new THREE.BoxGeometry(W, 0.03, D).translate(0, 0.015, 0), carpet = add(flat, carpetMat, 'carpet', false);
+  // the awning, drawn up a little in the middle, with a scalloped fringe hanging round it
+  const top = new THREE.PlaneGeometry(CW, CD, 24, 18).rotateX(-Math.PI / 2), tp = top.attributes.position, lift = (x, z) => { const a = 1 - Math.pow(Math.abs(x) / (CW / 2), 2), b = 1 - Math.pow(Math.abs(z) / (CD / 2), 2); return H - 0.1 * (Math.abs(x) >= CW / 2 - 1e-3 ? b : Math.abs(z) >= CD / 2 - 1e-3 ? a : 0) + 0.42 * a * b - 0.1 * (a + b - 2 * a * b) * (Math.abs(x) < CW / 2 - 1e-3 && Math.abs(z) < CD / 2 - 1e-3 ? 1 : 0); };
+  for (let i = 0; i < tp.count; i++) tp.setY(i, lift(tp.getX(i), tp.getZ(i))); top.computeVertexNormals();
+  const canopy = add(top, canopyMat, 'canopy');
+  const fringe = (() => {
+    const pos = [], col = [], c = new THREE.Color(), quad = (a, b, d, e, k) => { c.set(k); for (const q of [a, b, d, b, e, d]) { pos.push(...q); col.push(c.r, c.g, c.b); } };
+    for (const [ax, az, bx, bz] of [[-1, 1, 1, 1], [-1, -1, 1, -1], [-1, -1, -1, 1], [1, -1, 1, 1]]) {
+      const len = ax === bx ? CD : CW, n = Math.round(len / 0.42), S = 8;
+      for (let i = 0; i < n * S; i++) {
+        const p = [i, i + 1].map((k) => { const t = k / (n * S), x = (ax + (bx - ax) * t) * CW / 2, z = (az + (bz - az) * t) * CD / 2, y = lift(x, z), u = (k / S) % 1; return { x, z, y, h: 0.2 + 0.13 * Math.pow(Math.abs(Math.sin(Math.PI * (k === i + 1 && u === 0 ? 1 : u))), 0.6) }; });
+        const row = (f0, f1, k) => quad(...[[p[0], f0], [p[1], f0], [p[0], f1], [p[1], f1]].map(([q, f]) => [q.x, q.y - f(q), q.z]), k);
+        row(() => -0.01, () => 0.04, GOLD); row(() => 0.04, (q) => q.h - 0.035, Math.floor(i / S) % 2 ? DEEP : '#a3222a'); row((q) => q.h - 0.035, (q) => q.h, GOLD);
+      }
+    }
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); q.computeVertexNormals(); return q; })();
+  add(fringe, trimMat, 'canopy');
+  // poles with turned bases and finials, and ropes out to pegs
+  const poles = [], rope = (a, b) => { const v = new THREE.Vector3().subVectors(b, a), q = new THREE.CylinderGeometry(0.012, 0.012, v.length(), 5).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.clone().normalize())); const m = a.clone().add(b).multiplyScalar(0.5); return paint(q.translate(m.x, m.y, m.z), '#d8c7a0'); };
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = sx * CW / 2, z = sz * CD / 2;
+    poles.push(turned([[0, 0], [0.17, 0], [0.17, 0.05], [0.09, 0.12], [0.12, 0.2], [0.055, 0.3], [0.045, 0.6], [0.07, 0.66], [0.045, 0.72], [0.04, H - 0.4], [0.065, H - 0.33], [0.04, H - 0.26], [0.04, H], [0.075, H + 0.05], [0.09, H + 0.13], [0.05, H + 0.2], [0.02, H + 0.25], [0.028, H + 0.29], [0, H + 0.42]], x, 0, z, GOLD, 12), box(0.05, H - 1.15, 0.05, x, 0.75 + (H - 1.15) / 2, z, RED));
+    const foot = new THREE.Vector3(x + sx * 1.15, 0.05, z + sz * 0.95); poles.push(rope(new THREE.Vector3(x, H, z), foot), turned([[0, 0], [0.09, 0], [0.1, 0.06], [0.05, 0.12], [0, 0.16]], foot.x, 0, foot.z, '#efe6d6', 10));
+  }
+  add(mergeGeometries(poles), things, 'canopy');
+  // the seat: a low gilded platform with a railing behind, a mattress and bolsters
+  const bolster = (x, y, z, r, len, c, turn = 0) => { const t = [paint(new THREE.CapsuleGeometry(r, len, 6, 16).rotateZ(Math.PI / 2), c), ...[-1, 1].flatMap((s) => [paint(new THREE.TorusGeometry(r * 0.92, 0.018, 6, 18).rotateY(Math.PI / 2).translate(s * len / 2, 0, 0), GOLD), ball(s * (len / 2 + r), 0, 0, 0.05, 0.05, 0.05, GOLD, 8, 6)])]; return mergeGeometries(t).rotateY(turn).translate(x, y, z); };
+  const seat = [box(2.7, 0.2, 1.3, 0, 0.16, 0, GOLD), box(2.62, 0.1, 1.31, 0, 0.16, 0, RED), box(2.76, 0.04, 1.36, 0, 0.27, 0, GOLD), paint(new THREE.BoxGeometry(2.5, 0.12, 1.12).translate(0, 0.34, 0), '#f1e4c8'),
+    ...Array.from({ length: 11 }, (_, i) => ball(-1.2 + i * 0.24, 0.16, 0.66, 0.07, 0.035, 0.02, CREAM, 8, 5)), ...[-1, 1].flatMap((s) => [-1, 1].map((e) => turned([[0, 0], [0.09, 0], [0.06, 0.05], [0.1, 0.1]], s * 1.25, 0, e * 0.56, GOLD, 10))),
+    box(2.7, 0.05, 0.05, 0, 0.92, -0.62, GOLD), box(2.6, 0.4, 0.03, 0, 0.7, -0.62, RED), ...Array.from({ length: 7 }, (_, i) => ball(-1.05 + i * 0.35, 0.7, -0.6, 0.1, 0.15, 0.02, i % 2 ? CREAM : GOLD, 10, 6)), ...[-1, 1].map((s) => turned([[0, 0.3], [0.05, 0.3], [0.04, 0.9], [0.07, 0.96], [0.04, 1.03], [0, 1.12]], s * 1.33, 0, -0.62, GOLD, 10)),
+    bolster(0, 0.58, -0.36, 0.2, 1.3, '#a3222a'), bolster(-0.98, 0.51, 0.08, 0.13, 0.42, '#2d6a60', 1.5), bolster(0.98, 0.51, 0.08, 0.13, 0.42, '#2d6a60', -1.5)];
+  add(mergeGeometries(seat).translate(0, 0.03, -1.6), things, 'carpet');
+  add(mergeGeometries([bolster(-2.75, 0.24, -0.5, 0.2, 0.8, '#c98a2b', 1.35), bolster(2.75, 0.24, -0.5, 0.2, 0.8, '#c98a2b', -1.35)]), things, 'carpet');
+  // fruit on a gilt tray: a cut melon, pomegranates, oranges and grapes
+  const tray = (r, h) => [[0, h], [r * 0.9, h], [r, h + 0.05], [r * 1.02, h + 0.045], [r * 0.93, h - 0.02], [r * 0.3, h - 0.03], [r * 0.24, 0.03], [r * 0.5, 0], [0, 0]];
+  const melon = (() => { const q = new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 1.5).toNonIndexed(); q.scale(0.15, 0.13, 0.15); return [paint(q, '#c9a94e'), ...[[0, 0], [1.5 * Math.PI, 0]].map(([a]) => paint(new THREE.CircleGeometry(1, 20, -Math.PI / 2, Math.PI).scale(0.15, 0.13, 1).rotateY(a ? Math.PI - a : Math.PI), '#f0c27a')), ball(0, 0, 0, 0.05, 0.06, 0.05, '#e58f3f', 8, 6)]; })();
+  const fruit = [turned(tray(0.4, 0.13), 0, 0, 0, GOLD, 28), mergeGeometries(melon).rotateY(-1.1).translate(-0.12, 0.27, -0.09), ball(0.17, 0.225, -0.14, 0.085, 0.082, 0.085, '#a8202a', 12, 9), ball(0.24, 0.215, 0.05, 0.078, 0.075, 0.078, '#b52c30', 12, 9), ball(0.09, 0.21, 0.2, 0.07, 0.068, 0.07, '#e8871e', 12, 9), ball(-0.05, 0.205, 0.24, 0.066, 0.064, 0.066, '#f09a2c', 12, 9),
+    ...[[0.17, 0.31, -0.14], [0.24, 0.295, 0.05]].map(([x, y, z]) => turned([[0.012, 0], [0.02, 0.012], [0.032, 0.035]], x, y - 0.01, z, '#8c1a22', 7)),
+    ...Array.from({ length: low ? 16 : 26 }, (_, i) => { const a = i * 2.4, q = Math.sqrt(i / 26); return ball(-0.2 + Math.cos(a) * 0.1 * q * 1.4, 0.2 + 0.055 * (1 - q) + (i % 3) * 0.012, 0.13 + Math.sin(a) * 0.09 * q, 0.026, 0.028, 0.026, i % 4 ? '#5a2350' : '#743066', 7, 5); })];
+  const at = (geos, x, z, k = 1, turn = 0) => mergeGeometries(geos).scale(k, k, k).rotateY(turn).translate(x, 0.03, z);
+  add(at(fruit, -1.15, 1.45, 1.15), things, 'fruit');
+  // a gilded ewer and cups; one cup is of white jade
+  const cup = (x, z, c) => turned([[0, 0], [0.028, 0], [0.024, 0.012], [0.05, 0.04], [0.058, 0.075], [0.053, 0.075], [0.045, 0.045], [0, 0.03]], x, 0.14, z, c, 16);
+  const ewer = [turned(tray(0.36, 0.12), 0, 0, 0, '#c8cfc9', 26), turned([[0, 0], [0.065, 0], [0.055, 0.03], [0.03, 0.05], [0.09, 0.11], [0.12, 0.18], [0.1, 0.25], [0.045, 0.32], [0.028, 0.4], [0.026, 0.52], [0.045, 0.56], [0.05, 0.58], [0.03, 0.6], [0.03, 0.62], [0.012, 0.66], [0, 0.7]], -0.07, 0.13, -0.05, GOLD, 20),
+    paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.03, 0.3, -0.05], [0.12, 0.33, -0.05], [0.14, 0.47, -0.05], [0.18, 0.58, -0.05]].map((q) => new THREE.Vector3(...q))), 12, 0.013, 7), GOLD), paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.17, 0.33, -0.05], [-0.25, 0.42, -0.05], [-0.22, 0.58, -0.05], [-0.1, 0.62, -0.05]].map((q) => new THREE.Vector3(...q))), 12, 0.012, 7), GOLD),
+    ...Array.from({ length: 10 }, (_, i) => { const a = i / 10 * 6.2832; return ball(-0.07 + Math.cos(a) * 0.115, 0.31, -0.05 + Math.sin(a) * 0.115, 0.015, 0.03, 0.015, i % 2 ? RED : DEEP, 6, 5); }), cup(0.15, 0.14, JADE), cup(-0.03, 0.22, GOLD), cup(0.24, -0.02, GOLD)];
+  add(at(ewer, 1.75, 0.95, 1.15, 0.5), things, 'ewer');
+  // an open book on a folding stand, with a garden painted across its pages
+  const pageTex = canvasTex(512, (g, s) => {
+    g.fillStyle = '#f4e8cb'; g.fillRect(0, 0, s, s);
+    // left page: lines of writing in a gold frame, suggested and not spelt
+    g.strokeStyle = GOLD; g.lineWidth = 6; g.strokeRect(34, 44, 188, 424); g.strokeStyle = '#1d3557'; g.lineWidth = 2; g.strokeRect(27, 37, 202, 438);
+    g.fillStyle = '#1d3557'; g.fillRect(40, 50, 176, 62); rosette(g, 128, 81, 1.5, '#e6b64a', RED); rosette(g, 70, 81, 0.9, '#e9a59a', GOLD); rosette(g, 186, 81, 0.9, '#e9a59a', GOLD);
+    g.strokeStyle = '#2c2018'; g.lineCap = 'round'; for (let i = 0; i < 9; i++) { let x = 206; const y = 146 + i * 36; g.lineWidth = 3.4; while (x > 56) { const w = 10 + ((x * 7 + i * 13) % 17); g.beginPath(); g.moveTo(x, y - 5 - (x % 5)); g.quadraticCurveTo(x - w * 0.5, y + 9, x - w, y - 1); g.stroke(); if (((x + i) | 0) % 3 === 0) { g.fillStyle = '#2c2018'; g.beginPath(); g.arc(x - w / 2, y + 11, 2, 0, 7); g.fill(); } x -= w + 7; } }
+    // right page: a walled garden with its four channels
+    g.fillStyle = '#d9b463'; g.fillRect(286, 38, 198, 436); g.fillStyle = '#e8c58a'; g.fillRect(292, 44, 186, 424); g.fillStyle = '#a9c0c4'; g.fillRect(292, 44, 186, 90);
+    g.fillStyle = '#c9907a'; g.beginPath(); g.moveTo(292, 134); for (let i = 0; i <= 6; i++) g.lineTo(292 + i * 31, 96 + (i % 2) * 22); g.lineTo(478, 134); g.fill();
+    g.fillStyle = '#a5402a'; g.fillRect(304, 160, 162, 262); g.fillStyle = '#6f9150'; g.fillRect(314, 170, 142, 242); g.fillStyle = CREAM; g.fillRect(374, 170, 22, 242); g.fillRect(314, 280, 142, 22); g.fillStyle = '#4f8f9c'; g.fillRect(380, 170, 10, 242); g.fillRect(314, 286, 142, 10); g.fillRect(371, 277, 28, 28);
+    for (const [x, y] of [[332, 262], [358, 262], [412, 262], [438, 262], [332, 398], [358, 398], [412, 398], [438, 398]]) { g.save(); g.translate(x, y); g.scale(0.62, 0.8); plant(g, (x + y) % 4); g.restore(); }
+    g.fillStyle = 'rgba(70,40,15,0.28)'; g.fillRect(250, 0, 12, s);
+  });
+  const pageMat = cloth(pageTex, 0.1), leaves = new THREE.PlaneGeometry(0.56, 0.4, 16, 1).rotateX(-Math.PI / 2), lp = leaves.attributes.position;
+  for (let i = 0; i < lp.count; i++) { const x = Math.abs(lp.getX(i)) / 0.28; lp.setY(i, 0.055 * Math.sin(Math.min(1, x * 1.6) * Math.PI / 2) + 0.05 * x); } leaves.computeVertexNormals();
+  const stand = (geo) => geo.rotateX(0.42).translate(0, 0.36, 0).rotateY(Math.PI + 0.12).scale(1.25, 1.25, 1.25).translate(0.62, 0.03, 1.55); // tilted towards the reader on the carpet
+  add(stand(leaves), pageMat, 'book');
+  add(mergeGeometries([stand(mergeGeometries([-1, 1].map((s) => box(0.3, 0.03, 0.43, 0, 0, 0, '#7a1f22').rotateZ(s * 0.17).translate(s * 0.15, 0.022, 0)))), stand(mergeGeometries([-1, 1].flatMap((s) => [box(0.34, 0.03, 0.34, 0, 0, 0, '#6b4021').rotateZ(s * 0.28).translate(s * 0.15, -0.03, 0), box(0.3, 0.03, 0.3, 0, 0, 0, '#6b4021').rotateZ(-s * 0.75).translate(s * 0.1, -0.13, 0)])))]), things, 'book');
+  // carved marble weights hold the corners down
+  add(mergeGeometries([-1, 1].flatMap((sx) => [-1, 1].map((sz) => turned([[0, 0], [0.13, 0], [0.13, 0.05], [0.1, 0.07], [0.12, 0.12], [0.09, 0.2], [0.03, 0.25], [0.035, 0.28], [0, 0.32]], sx * (W / 2 - 0.2), 0.03, sz * (D / 2 - 0.2), '#f3eee4', 8)))), things, 'carpet');
+  // candles for the night
+  const flames = [[-2.3, 1.75], [2.55, 1.75], [-1.75, -1.5], [1.75, -1.5]];
+  add(mergeGeometries(flames.flatMap(([x, z]) => [turned([[0, 0], [0.12, 0], [0.11, 0.03], [0.03, 0.07], [0.025, 0.2], [0.05, 0.24], [0.022, 0.28], [0.025, 0.4], [0.07, 0.43], [0.07, 0.45], [0, 0.45]], x, 0.03, z, GOLD, 14), turned([[0, 0], [0.022, 0], [0.02, 0.18], [0, 0.185]], x, 0.47, z, '#f6ecd2', 8)])), things, 'canopy');
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(flames.flatMap(([x, z]) => [x, 0.62, z]), 3)); pg.setAttribute('aSize', new THREE.Float32BufferAttribute(flames.map(() => 1.5), 1));
+  const lights = new THREE.Points(pg, lampMat); lights.renderOrder = 3; lights.visible = false; g.add(lights); scene.add(g);
+  // little things are given a generous box to tap
+  const hits = [['fruit', -1.15, 1.45, 0.95], ['ewer', 1.75, 0.95, 0.95], ['book', 0.62, 1.55, 0.8]].map(([what, x, z, s]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(s, what === 'ewer' ? 0.95 : 0.6, s).translate(x, 0.33, z)); m.visible = false; m.userData.what = () => what; g.add(m); return m; });
+  return {
+    group: g, hits: [...g.children.filter((o) => o.isMesh)],
+    setNight(n) { lights.visible = n > 0.05; for (const [m, k] of [[carpetMat, 0.42], [canopyMat, 0.34], [things, 0.42], [pageMat, 0.5]]) m.emissiveIntensity = lerp(m.userData.day, k, n); for (const m of [carpetMat, canopyMat, pageMat, things]) m.emissive.setRGB(1, lerp(1, 0.72, n), lerp(1, 0.42, n)); },
+    update(t) { uTime.value = t; },
+  };
+}

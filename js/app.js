@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createGarden, heightAt, floorAt, clampWalk, avoidTrees, WALL_IN, TOMB, walkRoute, stepWalk } from './garden.js';
+import { createGarden, heightAt, floorAt, clampWalk, avoidTrees, WALL_IN, TOMB, walkRoute, stepWalk, CANOPY, onCarpet } from './garden.js';
 import { TOUR, PLACES, FLORA, describe } from './content.js';
 import { PAGE, drawPage } from './postcard.js';
 import { planSVG, floraSVG } from './drawings.js';
@@ -153,7 +153,7 @@ const WALK_HINT = finePointer
 if (finePointer) $('#hint').innerHTML = '<b>Drag</b> to look&ensp;·&ensp;<b>Scroll</b> to zoom&ensp;·&ensp;<b>Click</b> anything to learn about it';
 const LOOK_HINT = $('#hint').innerHTML;
 // how far back to stand to look at each kind of thing
-const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, elephant: 6, fountain: 6, lotus: 4.5, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4, peacock: 4.2 };
+const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, elephant: 6, fountain: 6, lotus: 4.5, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4, peacock: 4.2, canopy: 7, fruit: 1.7, ewer: 1.7, book: 1.5 };
 
 // at night, a tap on the sky sends up a firework that bursts just there
 function skyTap(r) {
@@ -162,7 +162,7 @@ function skyTap(r) {
   G.fireworks.launch(p.x, Math.max(34, p.y), p.z, 22 + Math.random() * 8);
 }
 
-let fedOnce = false;
+let fedOnce = false, satOnce = false;
 function onTap(cx, cy) {
   if (mode === 'tour' || mode === 'fly') return;
   ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
@@ -188,6 +188,12 @@ function onTap(cx, cy) {
       goTo(sx, up ? -61 : -49.5);
     } else goTo(hit.point.x, hit.point.z);
     if (mode === 'walk' && ++walkTaps >= 2 && !walkLearned) { walkLearned = true; setTimeout(hideHint, 1500); }
+    return;
+  }
+  // the carpet under the canopy: sit down on it, and look out over the garden
+  if (id === 'carpet' && mode === 'walk' && !walk.sit) {
+    closeCard(); const [x, z] = CANOPY.sit;
+    goTo(x, z, new THREE.Vector3(3, 1.5, -22), () => { walk.sit = true; if (!satOnce) { satOnce = true; toast('Sitting under the canopy. Tap anywhere to get up', 3600); } });
     return;
   }
   // standing on the terrace and tapping through a doorway (the hall, the cenotaph, or the doorway itself): walk in
@@ -235,7 +241,7 @@ function goTo(x, z, face, onArrive) {
   // round the pools and buildings, up the steps, through the doorways
   const route = walkRoute(walk.x, walk.z, x, z);
   layTrail(route);
-  [walk.tx, walk.tz] = route.shift(); walk.route = route;
+  walk.sit = false; [walk.tx, walk.tz] = route.shift(); walk.route = route;
   walk.face = face || null; walk.autoTurn = true; walk.arrive = onArrive || null;
   hoverMark = false; marker.position.set(x, floorAt(x, z) + 0.06, z); marker.material.opacity = 0.95; marker.scale.setScalar(1);
   Sound.click();
@@ -261,7 +267,7 @@ function turnToward(yawT, rate) {
 function enterWalk(p, look) {
   walk.x = p[0]; walk.z = p[2]; walk.y = p[1];
   [walk.yaw, walk.pitch] = lookToYawPitch(new THREE.Vector3(...p), new THREE.Vector3(...look));
-  walk.tx = walk.tz = null; walk.face = null; walk.fov = baseFov; setMode('walk');
+  walk.tx = walk.tz = null; walk.sit = false; walk.face = null; walk.fov = baseFov; setMode('walk');
 }
 function enterOverview() {
   const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
@@ -304,7 +310,7 @@ const tags = PLACES.map((pl) => {
 });
 const tmpV = new THREE.Vector3();
 const placed = [];
-const TAG_RANK = ['tomb', 'pool', 'elephant', 'beds', 'gate', 'qfountain', 'channel', 'cypress', 'terrace', 'wall', 'view'];
+const TAG_RANK = ['tomb', 'pool', 'canopy', 'elephant', 'beds', 'gate', 'qfountain', 'channel', 'cypress', 'terrace', 'wall', 'view'];
 // with the front wall between you and a place, its name shows only if you can see it through the gateway
 function behindGate([x, , z]) {
   const c = camera.position, w = WALL_IN.z1; if (c.y > 8 || (c.z > w + 2) === (z > w + 2)) return false;
@@ -1039,7 +1045,7 @@ function loop(now) {
       const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
       walk.yaw += turn * dt * 1.6;
       if (fwd || side) {
-        walk.tx = walk.tz = null; walk.arrive = null;
+        walk.tx = walk.tz = null; walk.arrive = null; walk.sit = false;
         const sp = 4.2 * dt, sy = Math.sin(walk.yaw), cy = Math.cos(walk.yaw);
         const [nx, nz] = stepWalk(walk.x, walk.z, walk.x + (-sy * fwd + cy * side) * sp, walk.z + (-cy * fwd - sy * side) * sp);
         stepAcc += Math.hypot(nx - walk.x, nz - walk.z); walk.x = nx; walk.z = nz;
@@ -1079,8 +1085,8 @@ function loop(now) {
       walk.pitch += (pitchT - walk.pitch) * Math.min(1, dt * 3);
       if (done && Math.abs(pitchT - walk.pitch) < 0.02) walk.facing = null;
     }
-    const gy = heightAt(walk.x, walk.z) + EYE;
-    walk.y += (gy - walk.y) * Math.min(1, dt * 6);
+    const gy = heightAt(walk.x, walk.z) + (walk.sit ? 1.36 : EYE + (onCarpet(walk.x, walk.z) ? 0.2 : 0));
+    walk.y += (gy - walk.y) * Math.min(1, dt * (walk.sit ? 2.6 : 6));
     placeWalk();
     const dw = Math.min(Math.abs(walk.x), Math.abs(walk.z), Math.hypot(walk.x, walk.z) * 0.6);
     Sound.setWater(0.03 + 0.09 * Math.max(0, 1 - dw / 18));
