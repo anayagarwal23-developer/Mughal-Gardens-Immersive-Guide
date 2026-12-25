@@ -3,7 +3,7 @@
 const GOLD = '#b8862f', PALE = '#e6c574', BLUE = '#1d3557', RED = '#a5402a', PAPER = '#f8eed8', LEAF = '#5d7a45';
 
 // a flowering plant growing up from (0, 0), about 100 tall. kind: 0 poppy, 1 iris, 2 tulip, 3 narcissus
-function plant(g, kind) {
+export function plant(g, kind) {
   const line = (w, c, d) => { g.lineWidth = w; g.strokeStyle = c; g.stroke(new Path2D(d)); }, fill = (c, d) => { g.fillStyle = c; g.fill(new Path2D(d)); };
   g.lineCap = 'round';
   // leaves, long and curling, in pairs

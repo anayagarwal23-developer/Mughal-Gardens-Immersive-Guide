@@ -1,7 +1,8 @@
 // Builds the 3D Mughal garden with three.js.
 import * as THREE from 'three';
 import { mergeGeometries } from './BufferGeometryUtils.js';
-import { createPeacocks, createFireworks, createFloats } from './wonders.js';
+import { createPeacocks, createFireworks, createFloats, createSunbeams } from './wonders.js';
+import { plant } from './postcard.js';
 
 // ---------- layout (metres) ----------
 export const WALL_IN = { x0: -58.4, x1: 58.4, z0: -90.4, z1: 60.4 };
@@ -289,8 +290,8 @@ function makeTextures(maxAniso) {
     g.strokeStyle = 'rgba(140,120,100,0.4)'; g.lineWidth = 2; g.strokeRect(1, 1, s - 2, s - 2);
   });
   // cenotaph: marble inlaid with small flowers in coloured stone (pietra dura), inside a border
-  const inlay = canvasTex(256, (g, s) => {
-    g.fillStyle = '#f5f1ea'; g.fillRect(0, 0, s, s);
+  const inlay = canvasTex(512, (g, s) => {
+    g.fillStyle = '#f5f1ea'; g.fillRect(0, 0, s, s); g.scale(2, 2); s = 256;
     noise(g, s, 300, ['#ebe5db', '#fbf9f5'], 2, 5, 0.4, r);
     g.fillStyle = '#7a5a3c'; g.fillRect(0, 12, s, 4); g.fillRect(0, s - 16, s, 4); // border lines along the top and bottom only, so the frieze runs on without seams
     const flower = (x, y, k) => {
@@ -299,7 +300,27 @@ function makeTextures(maxAniso) {
       g.fillStyle = '#a8342c'; for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i - 2) * 0.5; g.beginPath(); g.ellipse(x + Math.cos(a) * 7 * k, y + Math.sin(a) * 7 * k, 6 * k, 3 * k, a, 0, 7); g.fill(); }
       g.fillStyle = '#d6a640'; g.beginPath(); g.arc(x, y, 3 * k, 0, 7); g.fill();
     };
-    flower(s / 2, s / 2 - 20, 2.2); flower(0, s * 0.62, 1.1); flower(s, s * 0.62, 1.1);
+    g.save(); g.translate(s / 2, 226); g.scale(1.95, 1.95); plant(g, 0); g.restore();
+    flower(0, s * 0.62, 1.1); flower(s, s * 0.62, 1.1);
+  });
+  // the tall panels in the hall: a vase of flowers inlaid in white marble, after the carved and inlaid flowers of the great tombs
+  const bloom = canvasTex(1024, (g, S) => {
+    const s = 512, h = 1170; g.scale(S / s, S / h); g.fillStyle = '#f3ede2'; g.fillRect(0, 0, s, h); // drawn tall, stored square
+    const v = rng(77); for (let i = 0; i < 26; i++) { g.strokeStyle = `rgba(150,138,122,${0.05 + v() * 0.1})`; g.lineWidth = 1 + v() * 2; g.beginPath(); let x = v() * s, y = v() * h; g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (v() - 0.4) * 90; y += (v() - 0.3) * 90; g.lineTo(x, y); } g.stroke(); }
+    const put = (x, y, k, kind, a = 0) => { g.save(); g.translate(x, y); g.rotate(a); g.scale(k, k); plant(g, kind); g.restore(); };
+    const stem = (d) => { g.lineCap = 'round'; g.lineWidth = 6; g.strokeStyle = '#5d7a45'; g.stroke(new Path2D(d)); g.lineWidth = 1.6; g.strokeStyle = '#b8862f'; g.stroke(new Path2D(d)); };
+    // stems rise from the vase and curl outwards, mirrored left and right
+    for (const m of [1, -1]) { g.save(); g.translate(256, 0); g.scale(m, 1);
+      stem('M0 900C20 760 150 800 168 700'); stem('M0 880C10 640 130 640 128 500'); stem('M0 860C-6 520 70 470 74 330'); stem('M34 812C90 850 170 850 196 806');
+      g.restore(); }
+    stem('M256 900V250');
+    for (const m of [-1, 1]) { put(256 + m * 168, 716, 1.35, 1, m * 0.22); put(256 + m * 128, 520, 1.45, 3, m * 0.16); put(256 + m * 74, 356, 1.3, 2, m * 0.08); put(256 + m * 196, 822, 0.95, 0, m * 0.5); put(256 + m * 62, 660, 1.1, 0, m * 0.1); }
+    put(256, 300, 1.75, 0); put(256, 520, 1.25, 1); put(256, 770, 1.35, 2);
+    // the vase, in red and gold stone
+    const vase = new Path2D('M206 880C214 900 226 906 224 924C150 940 142 1010 196 1046C214 1058 222 1066 220 1084H292C290 1066 298 1058 316 1046C370 1010 362 940 288 924C286 906 298 900 306 880Z');
+    g.fillStyle = '#a5402a'; g.fill(vase); g.lineWidth = 6; g.strokeStyle = '#b8862f'; g.stroke(vase);
+    g.save(); g.clip(vase); g.fillStyle = '#d9b25a'; g.fillRect(140, 936, 232, 7); g.fillRect(140, 1030, 232, 7); for (let i = 0; i < 6; i++) { const x = 166 + i * 36; g.beginPath(); g.moveTo(x, 986 - 32); g.lineTo(x + 14, 986); g.lineTo(x, 986 + 32); g.lineTo(x - 14, 986); g.fill(); } g.restore();
+    g.fillStyle = '#3c2f29'; g.fillRect(0, 1100, s, 6); g.fillStyle = '#b8862f'; g.fillRect(0, 1112, s, 10);
   });
   // jali: a carved stone lattice with daylight glowing through the holes
   // the hanging lamp in the hall: brass pierced with stars; `holes` is only the light that comes through them
@@ -376,8 +397,8 @@ function makeTextures(maxAniso) {
     g.fillStyle = '#a5452b'; g.fillRect(s - 14, 0, 14, s); g.fillRect(0, s - 14, s, 14);
   });
   ceiling.wrapS = ceiling.wrapT = THREE.MirroredRepeatWrapping;
-  for (const t of [sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, railing, frieze, ceiling]) t.anisotropy = maxAniso;
-  return { sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, railing, frieze, ceiling };
+  for (const t of [bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, railing, frieze, ceiling]) t.anisotropy = maxAniso;
+  return { bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, railing, frieze, ceiling };
 }
 
 // ---------- geometry helpers ----------
@@ -719,6 +740,7 @@ export function createGarden(canvas, opts = {}) {
     field: new THREE.MeshLambertMaterial({ map: T.field }),
     plinth: new THREE.MeshStandardMaterial({ map: T.plinth, roughness: 0.85 }),
     floor: new THREE.MeshStandardMaterial({ map: T.floor, roughness: 0.3 }),
+    bloom: new THREE.MeshStandardMaterial({ map: T.bloom, roughness: 0.4 }),
     inlay: new THREE.MeshStandardMaterial({ map: T.inlay, roughness: 0.35 }),
     lamp: new THREE.MeshStandardMaterial({ userData: { nightGlow: 2.2 }, map: T.lampMap, emissiveMap: T.lampGlow, metalness: 0.45, roughness: 0.4, emissive: '#ffb45a', emissiveIntensity: 1.1 }),
     frieze: new THREE.MeshStandardMaterial({ map: T.frieze, roughness: 0.6 }),
@@ -921,6 +943,7 @@ export function createGarden(canvas, opts = {}) {
     for (const sx of [-1, 1]) {
       const m = base.clone().multiply(M4().makeTranslation(sx * 5.2, 0.15, -WT - 0.02)).multiply(M4().makeRotationY(Math.PI));
       B.add('sand', archShapeGeo(3.0, 6.2), m.clone());
+      { const g = archShapeGeo(2.46, 5.62).translate(0, 0.08, 0.035), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 2.46 + 0.5, (p.getY(i) - 0.08) / 5.62); B.add('bloom', g, m.clone()); }
       B.add('jali', archShapeGeo(1.8, 3.2).translate(0, 7.6, 0), m.clone());
     }
     B.add('jali', archShapeGeo(2.4, 3.6).translate(0, 7.8, 0), base.clone().multiply(M4().makeTranslation(0, 0, -WT - 0.02)).multiply(M4().makeRotationY(Math.PI)));
@@ -1803,15 +1826,33 @@ export function createGarden(canvas, opts = {}) {
   let night = 0, nightTo = 0, hall = 0; // hall: 0 outside, 1 standing in the tomb
   // the tomb's hall at night is lit by its hanging lamp: brightest near it, fading into the corners,
   // with the soft spots of light that pierced brass throws on the walls
-  const uLamp = { value: 0 }, lampLit = (sh) => {
-    sh.uniforms.uLamp = uLamp;
+  const uBeam = { value: new THREE.Color(1, 1, 1) }, uLamp = { value: 0 }, lampLit = (sh) => {
+    sh.uniforms.uLamp = uLamp; sh.uniforms.uBeam = uBeam;
     sh.vertexShader = 'varying vec3 vHall;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHall = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'varying vec3 vHall; uniform float uLamp;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
-      if (uLamp > 0.0) {
+    sh.fragmentShader = 'varying vec3 vHall; uniform float uLamp; uniform vec3 uBeam;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+      {
         const vec3 L0 = vec3(0.0, ${(TERRACE.h + 7.6).toFixed(2)}, ${TOMB.z.toFixed(1)});
         vec3 hq = abs(vHall - L0);
         float room = (1.0 - smoothstep(${(TOMB.half - TOMB.wall + 0.1).toFixed(2)}, ${(TOMB.half - TOMB.wall + 0.7).toFixed(2)}, max(hq.x, hq.z))) * step(${(TERRACE.h + 0.1).toFixed(2)}, vHall.y) * step(vHall.y, ${(TERRACE.h + 12.9).toFixed(2)});
         if (room > 0.0) {
+          // by day the sun shines in through the pierced screens: follow the light back from here to the wall it came through
+          vec3 S0 = vec3(${sunDir.x.toFixed(4)}, ${sunDir.y.toFixed(4)}, ${sunDir.z.toFixed(4)}), hp = vHall - vec3(0.0, ${TERRACE.h.toFixed(2)}, ${TOMB.z.toFixed(1)});
+          float sx = (-8.8 - hp.x) / S0.x, sz = (8.8 - hp.z) / S0.z, st = min(sx, sz), sunIn = 0.0;
+          vec3 wp = hp + S0 * st; vec2 wq = vec2(sx < sz ? wp.z : wp.x, wp.y);
+          float mid = step(abs(wq.x), 2.6); wq -= vec2(sign(wq.x) * 5.2 * (1.0 - mid), mix(7.75, 7.8, mid));
+          float wW = mix(0.9, 1.2, mid), wH = mix(3.2, 3.6, mid), arc = wq.y > wH - wW * 1.24 ? wW * sqrt(max(0.0, 1.0 - pow((wq.y - wH + wW * 1.24) / (wW * 1.24), 1.6))) : wW;
+          if (wq.y > 0.0 && wq.y < wH && abs(wq.x) < arc && st > 0.05) {
+            vec2 jc = fract(wq / 0.42) - 0.5; float ja = atan(jc.y, jc.x), soft = 0.03 + 0.006 * st;
+            sunIn = smoothstep(0.36 + soft, 0.36 - soft, length(jc) * (1.0 + 0.13 * cos(ja * 8.0)));
+            vec2 jd = abs(fract(wq / 0.42 + 0.5) - 0.5); sunIn = max(sunIn, smoothstep(0.13 + soft, 0.13 - soft, jd.x + jd.y));
+            // the cenotaph stands in the way of some of it
+            vec3 ta = (vec3(-1.1, 0.3, -2.25) - hp) / S0, tb = (vec3(1.1, 1.7, 2.25) - hp) / S0, lo = min(ta, tb), hi = max(ta, tb);
+            if (max(max(lo.x, lo.y), lo.z) + 0.06 < min(min(hi.x, hi.y), hi.z) && min(min(hi.x, hi.y), hi.z) > 0.08) sunIn = 0.0;
+          }
+          float sl = max(dot(normal, normalize((viewMatrix * vec4(S0, 0.0)).xyz)), 0.0);
+          // warm light bouncing off the floor softens the grey of the marble; the corners stay a little darker
+          float corner = 1.0 - 0.28 * smoothstep(5.0, 8.8, min(hq.x, hq.z)) - 0.16 * smoothstep(7.0, 12.0, hp.y);
+          outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.10, 0.99, 0.86) * corner + diffuseColor.rgb * uBeam * (sunIn * sl * 2.1 + 0.05), room);
           vec3 dirW = normalize(vHall - L0), toL = (viewMatrix * vec4(L0, 1.0)).xyz + vViewPosition;
           float dl = length(toL), lam = max(dot(normal, toL / dl), 0.0);
           vec2 c = vec2(atan(dirW.z, dirW.x) * 5.0930, asin(dirW.y) * 5.4); c.x += 0.5 * mod(floor(c.y), 2.0); c = fract(c) - 0.5;
@@ -1822,7 +1863,7 @@ export function createGarden(canvas, opts = {}) {
       }
       #include <opaque_fragment>`);
   };
-  for (const k of ['marble', 'sand', 'floor', 'inlay', 'frieze', 'ceiling', 'gold']) mats[k].onBeforeCompile = lampLit;
+  for (const k of ['marble', 'sand', 'floor', 'inlay', 'bloom', 'frieze', 'ceiling', 'gold']) mats[k].onBeforeCompile = lampLit;
   for (const o of solids) if (o.material.isMeshStandardMaterial && o.material.onBeforeCompile !== lampLit && o.material !== mats.lamp && o.material !== mats.jali) o.material.onBeforeCompile = lampLit;
   const glowing = new Set(), DAY = { fog: horizon.clone(), sun: sun.color.clone(), sunI: sun.intensity, sky: hemi.color.clone(), gnd: hemi.groundColor.clone(), hemi: hemi.intensity, env: scene.environmentIntensity, far: farHills.color.clone() };
   const NIGHT = { fog: new THREE.Color().setRGB(0.045, 0.062, 0.125), sun: new THREE.Color('#a4bcff'), sunI: 2.3, sky: new THREE.Color('#6f8fdc'), gnd: new THREE.Color('#263052'), hemi: 0.95, env: 0.045, far: new THREE.Color().setRGB(0.03, 0.042, 0.09) };
@@ -1844,7 +1885,7 @@ export function createGarden(canvas, opts = {}) {
     glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02; floats?.show(night > 0.3);
     // day creatures go to roost
     bfMesh.visible = n < 0.5; for (const b of [...birds, ...parrots]) b.g.visible = n < 0.5; peacocks.setAwake(n < 0.5);
-    hemiNow = hemi.intensity; skyNow.copy(hemi.color);
+    hemiNow = hemi.intensity; skyNow.copy(hemi.color); uBeam.value.copy(sun.color).multiplyScalar(sun.intensity / DAY.sunI * L(1, 0.35, n));
   }
   const sunrise = () => { night = 0.62; applyNight(); }; // begins in dawn light and brightens into day
   const setNight = (on, now) => { nightTo = Number(on); if (now) { night = nightTo; applyNight(); } };
@@ -1852,6 +1893,7 @@ export function createGarden(canvas, opts = {}) {
   // peacocks on the walkways by day, fireworks over the tomb by night
   const peacocks = createPeacocks(scene, heightAt), fireworks = createFireworks(scene, shared.uTime, fmat.uniforms.uScale, lowPower);
   floats = createFloats(scene, lampMat, -0.1);
+  const beams = createSunbeams(scene, sunDir, new THREE.Vector3(0, TERRACE.h, TOMB.z), TOMB.half - TOMB.wall, uBeam, shared.uTime, fmat.uniforms.uScale);
 
   // things a tap can land on (tiny things such as flowers and grass are found by distance instead)
   const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, farCrownMesh, trunkMesh, fruitMesh, ...peacocks.hits];
@@ -2033,7 +2075,7 @@ export function createGarden(canvas, opts = {}) {
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     peacocks.update(dt, t, camera.position); const lit = fireworks.update(t); hemi.intensity = hemiNow + lit * 1.5; hemi.color.copy(skyNow).lerp(EMBER, Math.min(0.75, lit * 0.6));
-    floats.update(t);
+    floats.update(t); beams.visible = c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
     for (const b of birds) {
       const a = t * b.sp + b.ph;
       b.g.position.set(b.cx + Math.cos(a) * b.rad, b.h + Math.sin(t * 0.3 + b.ph) * 2, b.cz + Math.sin(a) * b.rad);

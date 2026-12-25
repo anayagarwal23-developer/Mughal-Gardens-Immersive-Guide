@@ -253,3 +253,40 @@ export function createFloats(scene, lampMat, level) {
     },
   };
 }
+
+// ---------- sunbeams in the tomb ----------
+// soft shafts of light from the pierced windows down to the floor, with dust drifting in them
+export function createSunbeams(scene, sun, origin, half, uBeam, uTime, uScale) {
+  const pos = [], uv = [], idx = [], dust = [], seed = []; let r = 5; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  // from a point high on the wall, how far the light runs before it meets the floor or the far wall
+  const run = (p) => Math.min((p.y - 0.18) / sun.y, sun.x < 0 ? (half - p.x) / -sun.x : Infinity, sun.z > 0 ? (p.z + half) / sun.z : Infinity) - 0.02;
+  for (const wall of [0, 1]) for (const [u, w, y, h] of [[-5.2, 1.8, 7.75, 3.0], [0, 2.4, 7.8, 3.4], [5.2, 1.8, 7.75, 3.0]]) {
+    const at = (a, b) => (wall ? new THREE.Vector3(u + a * w, y + b * h, half) : new THREE.Vector3(-half, y + b * h, u + a * w));
+    const sheet = (a0, b0, a1, b1, s0) => { // a sheet of light: one edge on the window, the other where the light lands
+      const n = pos.length / 3; [[a0, b0, 0], [a1, b1, 1]].forEach(([a, b, k]) => { const p = at(a, b), q = p.clone().addScaledVector(sun, -run(p)); for (const [v, e] of [[p, 0], [q, 1]]) { pos.push(v.x, v.y, v.z); uv.push(k, e, s0); } });
+      idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+    };
+    for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6 - 0.5; sheet(a, 0, a, 1 - Math.abs(a) * 0.5, h); }
+    for (let i = 0; i < 6; i++) { const b = (i + 0.5) / 6, e = 0.5 - Math.max(0, b - 0.6) * 0.7; sheet(-e, b, e, b, w); }
+    for (let i = 0; i < 26; i++) { const p = at(rnd() * 0.8 - 0.4, rnd() * 0.8); p.addScaledVector(sun, -run(p) * rnd()); dust.push(p.x, p.y, p.z); seed.push(rnd()); }
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('aUv', new THREE.Float32BufferAttribute(uv, 3)); geo.setIndex(idx);
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uBeam, uTime },
+    vertexShader: `attribute vec3 aUv; varying vec3 vU; varying vec3 vV; void main(){ vU = aUv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = mv.xyz; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 uBeam; uniform float uTime; varying vec3 vU, vV;
+      void main(){
+        vec3 n = normalize(cross(dFdx(vV), dFdy(vV))); float face = abs(dot(n, normalize(vV))); // a sheet seen edge-on fades away
+        float across = smoothstep(0.0, 0.12, vU.x) * smoothstep(1.0, 0.88, vU.x), ray = 0.62 + 0.38 * cos(vU.x * vU.z / 0.42 * 6.2832);
+        float a = across * ray * mix(1.0, 0.45, vU.y) * smoothstep(0.0, 0.03, vU.y) * smoothstep(0.02, 0.5, face) * smoothstep(0.4, 2.5, -vV.z);
+        a *= 0.9 + 0.1 * sin(uTime * 0.4 + vU.y * 5.0);
+        gl_FragColor = vec4(uBeam * vec3(1.0, 0.92, 0.76) * a * 0.0145, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` });
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(dust, 3)); dg.setAttribute('aS', new THREE.Float32BufferAttribute(seed, 1));
+  const dm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uBeam, uTime, uScale },
+    vertexShader: `attribute float aS; uniform float uTime, uScale; varying float vA; void main(){ float k = aS * 40.0; vec3 p = position + vec3(sin(uTime * 0.13 + k), sin(uTime * 0.09 + k * 1.7), cos(uTime * 0.11 + k * 1.3)) * 0.5; vec4 mv = modelViewMatrix * vec4(p, 1.0); vA = pow(0.5 + 0.5 * sin(uTime * (0.5 + aS) + k * 3.0), 3.0) * smoothstep(0.3, 1.5, -mv.z); gl_PointSize = clamp(uScale * 0.022 / -mv.z, 1.5, 9.0); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 uBeam; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uBeam * vec3(1.0, 0.85, 0.6) * max(0.0, 1.0 - d) * vA * 0.9, 1.0); }` });
+  const g = new THREE.Group(), sheets = new THREE.Mesh(geo, mat), motes = new THREE.Points(dg, dm); sheets.frustumCulled = motes.frustumCulled = false; sheets.renderOrder = motes.renderOrder = 6;
+  g.add(sheets, motes); g.position.copy(origin); g.visible = false; scene.add(g); return g;
+}
