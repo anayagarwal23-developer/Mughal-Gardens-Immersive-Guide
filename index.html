@@ -34,6 +34,7 @@
   <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9c1.3 1.6 1.3 4.4 0 6M18 6.5c2.8 3 2.8 8 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.2h3.4L9 5.8h6l1.6 2.4H20a1 1 0 0 1 1 1v8.6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.2a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13.2" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-motion" viewBox="0 0 24 24"><rect x="8.2" y="5" width="7.600" height="14" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.800"/><path d="M11 16.400h2" stroke="currentColor" stroke-width="1.600" stroke-linecap="round"/><path d="M5.200 8.500C3.600 10.700 3.600 13.300 5.200 15.500M18.800 8.500c1.600 2.200 1.600 4.800 0 7" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.8" r="1.2" fill="currentColor"/></symbol>
@@ -52,6 +53,7 @@
 <div id="hint" class="hint glass"><b>Drag</b> to look&ensp;·&ensp;<b>Tap</b> anything to learn about it</div>
 <div id="toast" class="toast glass" role="status"></div>
 <button id="snap" class="snap round glass" aria-label="Make a postcard of this view"><svg><use href="#i-camera"/></svg></button>
+<button id="btnMotion" class="motion round glass" aria-pressed="false" aria-label="Look around by moving your phone" hidden><svg><use href="#i-motion"/></svg></button>
 <div id="flash" class="flash" aria-hidden="true"></div>
 <button id="mini" class="mini glass" aria-label="Garden plan, showing where you are"></button>
 
@@ -153,6 +155,7 @@
     <ul class="howto">
       <li><span class="howicon gold"><svg aria-hidden="true"><use href="#i-tour"/></svg></span><span><b>Tour</b> plays a narrated walk through 12 stops. The words also appear on screen, so you can follow along without earphones.</span></li>
       <li><span class="howicon"><svg aria-hidden="true"><use href="#i-walk"/></svg></span><span><b>Drag</b> to look around. <b>Tap</b> anywhere on the ground to walk there.</span></li>
+      <li id="howMotion" hidden><span class="howicon"><svg aria-hidden="true"><use href="#i-motion"/></svg></span><span>The <b>phone</b> button lets you look around by moving your phone, like a window onto the garden.</span></li>
       <li><span class="howicon"><svg aria-hidden="true"><use href="#i-pin"/></svg></span><span>Tap a <b>name tag</b> to read about a place.</span></li>
       <li><span class="howicon"><svg aria-hidden="true"><use href="#i-flower"/></svg></span><span>Tap a <b>flower or tree</b> to read about it.</span></li>
       <li><span class="howicon"><svg aria-hidden="true"><use href="#i-camera"/></svg></span><span>The <b>camera</b> makes a postcard of what you see, to save or share.</span></li>

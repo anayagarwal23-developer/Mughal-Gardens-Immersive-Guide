@@ -812,6 +812,41 @@ function swipeToClose(el, handle, close) {
 swipeToClose(card, card, closeCard);
 for (const s of document.querySelectorAll('.sheet')) swipeToClose(s, s.querySelector('.sheethead') || s, () => s.classList.remove('open'));
 
+// ---------------- the phone as a window: turn it and the view turns with it ----------------
+const Motion = (() => {
+  const e = new THREE.Euler(), q = new THREE.Quaternion(), q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), q0 = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1), f = new THREE.Vector3(), up = new THREE.Vector3();
+  let on = false, heard = false, yaw = null, pitch = 0, dy = 0, dp = 0, timer = 0; const btn = $('#btnMotion');
+  function sense(ev) {
+    if (ev.alpha == null || ev.beta == null) return; heard = true;
+    const d = Math.PI / 180; e.set(ev.beta * d, ev.alpha * d, -ev.gamma * d, 'YXZ');
+    q.setFromEuler(e).multiply(q1).multiply(q0.setFromAxisAngle(Z, -(screen.orientation?.angle ?? window.orientation ?? 0) * d));
+    f.set(0, 0, -1).applyQuaternion(q); up.set(0, 1, 0).applyQuaternion(q);
+    // pointing almost straight up or down, "which way it faces" is read from the top edge of the phone instead
+    const flat = Math.abs(f.y) > 0.85, hx = flat ? -up.x * Math.sign(f.y) : f.x, hz = flat ? -up.z * Math.sign(f.y) : f.z, y = Math.atan2(-hx, -hz), p = Math.asin(THREE.MathUtils.clamp(f.y, -1, 1));
+    if (yaw !== null) { const s = Math.atan2(Math.sin(y - yaw), Math.cos(y - yaw)); if (Math.abs(s) < 1) { dy += s; dp += p - pitch; } }
+    yaw = y; pitch = p;
+  }
+  function set(v) {
+    on = v; yaw = null; dy = dp = 0; clearTimeout(timer); btn.setAttribute('aria-pressed', String(on));
+    removeEventListener('deviceorientation', sense); if (on) { heard = false; addEventListener('deviceorientation', sense); timer = setTimeout(() => { if (!heard) { set(false); toast('This phone does not share its movement'); } }, 1500); }
+  }
+  if (isPhone && 'DeviceOrientationEvent' in window) { btn.hidden = false; $('#howMotion').hidden = false; }
+  btn.onclick = async () => {
+    Sound.click(); if (on) { set(false); return; }
+    try { if (DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') { toast('Allow motion to look around with your phone', 3200); return; } } catch { toast('Allow motion to look around with your phone', 3200); return; }
+    set(true); toast('Now move your phone to look around', 3000);
+  };
+  return {
+    get on() { return on; },
+    // called every frame: eases out the small shake of a hand
+    step(dt) {
+      if (!on) return; const k = Math.min(1, dt * 16), y = dy * k, p = dp * k; dy -= y; dp -= p;
+      if (mode === 'walk' && !present) { walk.yaw += y; walk.pitch = THREE.MathUtils.clamp(walk.pitch + p, -1.0, 0.9); if (Math.abs(y) + Math.abs(p) > 0.004) walk.facing = null; }
+      else if (mode === 'tour' && tourView && !fly) { tourView.yaw = THREE.MathUtils.clamp(tourView.yaw + y, -1.3, 1.3); tourView.pitch = THREE.MathUtils.clamp(tourView.pitch + p, -0.5, 0.5); if (Math.abs(y) + Math.abs(p) > 0.002) lastInput = performance.now(); }
+    },
+  };
+})();
+
 // ---------------- hints & toasts ----------------
 function hideHint() { if (hintShown) { hintShown = false; $('#hint').classList.add('hidden'); } }
 function showHint(html) { const h = $('#hint'); h.innerHTML = html; h.classList.remove('hidden'); hintShown = true; }
@@ -894,6 +929,7 @@ function loop(now) {
   if (mode === 'tour') followCaption(dt);
   updateMe();
 
+  Motion.step(dt);
   // glide a little after a swipe
   if (!fly && !pointers.size && (Math.abs(lookVel.x) + Math.abs(lookVel.y)) > 0.01) {
     turnView(lookVel.x * dt * 1000, lookVel.y * dt * 1000);
