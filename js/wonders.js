@@ -783,3 +783,34 @@ export function createCanopy(scene, place, { canvasTex, plant, lampMat, low }) {
     update(t) { uTime.value = t; },
   };
 }
+
+// ---------- a monsoon shower ----------
+// Streaks of rain that travel with the camera, and little splashes on the ground. None falls inside the tomb's hall,
+// in the gateway's passage or under the canopy.
+export function createRain(scene, uTime, roofs, low) {
+  const N = low ? 1500 : 2800, M = low ? 260 : 480, uWet = { value: 0 }, uFloor = { value: 0 }, uK = { value: 1 };
+  const under = 'float under(vec3 p){ ' + roofs.map(([x, z, hx, hz, y]) => `if (abs(p.x - ${x.toFixed(2)}) < ${hx.toFixed(2)} && abs(p.z - ${z.toFixed(2)}) < ${hz.toFixed(2)} && p.y < ${y.toFixed(2)}) return 1.0;`).join(' ') + ' return 0.0; }';
+  const cloud = (n) => { const a = new Float32Array(n * 4); for (let i = 0; i < a.length; i++) a[i] = Math.random(); return new THREE.InstancedBufferAttribute(a, 4); };
+  const make = (n, vertex, fragment) => {
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aR', cloud(n)); g.instanceCount = n;
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime, uWet, uFloor, uK }, vertexShader: 'attribute vec4 aR; uniform float uTime, uWet, uFloor, uK; varying vec2 vQ; varying float vA;\n' + under + vertex, fragmentShader: 'varying vec2 vQ; varying float vA; ' + fragment }));
+    m.frustumCulled = false; m.visible = false; m.renderOrder = 4; scene.add(m); return m;
+  };
+  const streaks = make(N, `void main(){
+      vec3 box = vec3(22.0, 15.0, 22.0) * uK, p = aR.xyz * box; p.y -= uTime * (15.0 + 5.0 * aR.w) * uK; p.x += uTime * 1.6 * uK;
+      p = mod(p - cameraPosition, box) - box * 0.5 + cameraPosition;
+      vec3 fall = normalize(vec3(-0.09, 1.0, 0.0)), side = normalize(cross(fall, p - cameraPosition)); float d = distance(p, cameraPosition);
+      vA = uWet * step(aR.w, uWet) * (1.0 - under(p)) * smoothstep(0.8, 2.5, d) * (1.0 - smoothstep(0.36, 0.5, d / box.x)) * 0.62; vQ = position.xy;
+      p += side * position.x * max(0.008 * uK, d * 0.0017) + fall * position.y * (0.8 + 0.6 * aR.w) * uK;
+      gl_Position = vA <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
+    'void main(){ gl_FragColor = vec4(vec3(0.80, 0.86, 0.92), vA * (1.0 - vQ.x * vQ.x) * smoothstep(0.0, 0.25, vQ.y) * smoothstep(1.0, 0.6, vQ.y)); }');
+  const splashes = make(M, `float h(float n){ return fract(sin(n) * 43758.5453); }
+    void main(){
+      float life = uTime * 2.6 + aR.w * 7.0, k = floor(life), f = fract(life); vec2 q = vec2(h(k * 1.7 + aR.x * 91.0), h(k * 2.3 + aR.y * 77.0)) * 16.0;
+      q = mod(q - cameraPosition.xz, 16.0) - 8.0 + cameraPosition.xz; vec3 p = vec3(q.x, uFloor + 0.03, q.y);
+      vA = uWet * (1.0 - under(p + vec3(0.0, 0.2, 0.0))) * (1.0 - f) * step(uK, 1.01) * 0.75; vQ = position.xy;
+      vec3 side = normalize(vec3(p.z - cameraPosition.z, 0.0, cameraPosition.x - p.x)); p += side * position.x * (0.02 + 0.07 * f) + vec3(0.0, position.y * 0.10 * sin(3.1416 * min(1.0, f + 0.15)), 0.0);
+      gl_Position = vA <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
+    'void main(){ float crown = smoothstep(0.35, 0.0, abs(abs(vQ.x) - 0.25 - vQ.y * 0.55)) * (1.0 - vQ.y); gl_FragColor = vec4(vec3(0.88, 0.92, 0.95), vA * crown); }');
+  return { set(wet, cam, floor) { uWet.value = wet; uFloor.value = floor; uK.value = THREE.MathUtils.clamp(cam.y / 11, 1, 9); streaks.visible = splashes.visible = wet > 0.01; if (cam.y > 14) splashes.visible = false; } };
+}

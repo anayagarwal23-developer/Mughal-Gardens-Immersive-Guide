@@ -1,7 +1,7 @@
 // Builds the 3D Mughal garden with three.js.
 import * as THREE from 'three';
 import { mergeGeometries } from './BufferGeometryUtils.js';
-import { createPeacocks, createFireworks, createFloats, createSunbeams, createChinars, createElephants, createFireflies, createPond, createCanopy } from './wonders.js';
+import { createPeacocks, createFireworks, createFloats, createSunbeams, createChinars, createElephants, createFireflies, createPond, createCanopy, createRain } from './wonders.js';
 import { createWaterworks, LIFT } from './waterworks.js';
 import { plant } from './postcard.js';
 
@@ -665,14 +665,14 @@ function waterMaterial(sunDir) {
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 }, uDeep: { value: new THREE.Color('#1f5560') }, uSky: { value: new THREE.Color('#8fb7dc') },
-      uSun: { value: sunDir.clone() }, uSunCol: { value: new THREE.Color('#fff0d0') }, uNight: { value: 0 }, uDusk: { value: 0 }, uMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 }, uDrop: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -99, 0)) },
+      uSun: { value: sunDir.clone() }, uSunCol: { value: new THREE.Color('#fff0d0') }, uNight: { value: 0 }, uDusk: { value: 0 }, uStorm: { value: 0 }, uMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 }, uDrop: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -99, 0)) },
     }]),
     vertexShader: `varying vec3 vW; varying vec4 vM; uniform mat4 uMirrorM;
       #include <fog_pars_vertex>
       void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vM = uMirrorM * w; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
       }`,
-    fragmentShader: `uniform vec4 uDrop[6]; uniform float uTime, uNight, uDusk, uMirrorOn; uniform sampler2D uMirror; uniform vec3 uDeep, uSky, uSun, uSunCol; varying vec3 vW; varying vec4 vM;
+    fragmentShader: `uniform vec4 uDrop[6]; uniform float uTime, uNight, uDusk, uStorm, uMirrorOn; uniform sampler2D uMirror; uniform vec3 uDeep, uSky, uSun, uSunCol; varying vec3 vW; varying vec4 vM;
       #include <fog_pars_fragment>
       void main(){
         vec2 p = vW.xz; float t = uTime;
@@ -686,6 +686,11 @@ function waterMaterial(sunDir) {
         // rings spreading from a touch: xy where, z when, w how strong
         for (int i = 0; i < 6; i++) { float age = t - uDrop[i].z; if (age < 4.5) {
           vec2 q = p - uDrop[i].xy; float R = length(q), a = R - age * 1.15; d += q / max(R, 0.05) * sin(a * 13.0) * exp(-a * a * 5.0) * exp(-age * 0.95) * uDrop[i].w; } }
+        // rain: a ring in every little patch of water, each in its own time
+        if (uStorm > 0.02) for (int i = 0; i < 2; i++) {
+          vec2 g = p * (i == 0 ? 1.7 : 2.6) + float(i) * 5.3, id = floor(g); float k = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453), life = t * 1.5 + k * 9.0, a = fract(life), k2 = fract(k * 57.0 + floor(life) * 0.618);
+          vec2 q = fract(g) - 0.5 - (vec2(k2, fract(k2 * 31.0)) - 0.5) * 0.4; float R = length(q) - a * 0.3; d += q / max(length(q), 0.03) * sin(R * 60.0) * exp(-R * R * 700.0) * (1.0 - a) * 0.55 * uStorm * near;
+        }
         vec3 n = normalize(vec3(d.x, 1.0, d.y));
         vec3 v = normalize(cameraPosition - vW);
         float fr = 0.06 + 0.7 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
@@ -707,7 +712,7 @@ function waterMaterial(sunDir) {
           sky = mix(sky, m, uMirrorOn);
           fr = mix(fr, 0.10 + 0.82 * pow(1.0 - max(dot(normalize(vec3(d.x * 0.5, 1.0, d.y * 0.5)), v), 0.0), 3.2), uMirrorOn);
         }
-        vec3 col = mix(deep, sky, fr) + mix(uSunCol, vec3(0.62, 0.75, 1.0) * 0.7, uNight) * (spec + sp * 0.35);
+        vec3 col = mix(deep, sky, fr) + mix(uSunCol, vec3(0.62, 0.75, 1.0) * 0.7, uNight) * (spec + sp * 0.35) * (1.0 - uStorm);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -719,9 +724,9 @@ function waterMaterial(sunDir) {
 function skyMaterial(sunDir) {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { uSun: { value: sunDir.clone() }, uTime: { value: 0 }, uNight: { value: 0 }, uDusk: { value: 0 } },
+    uniforms: { uSun: { value: sunDir.clone() }, uTime: { value: 0 }, uNight: { value: 0 }, uDusk: { value: 0 }, uStorm: { value: 0 }, uBow: { value: 0 } },
     vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform vec3 uSun; uniform float uTime, uNight, uDusk; varying vec3 vP;
+    fragmentShader: `uniform vec3 uSun; uniform float uTime, uNight, uDusk, uStorm, uBow; varying vec3 vP;
       float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
@@ -759,6 +764,23 @@ function skyMaterial(sunDir) {
         vec3 moon = vec3(0.30,0.40,0.62) * (pow(s, 24.0) * 0.12 + pow(s, 300.0) * 0.35);
         moon += disc * vec3(1.0,0.97,0.88) * (1.5 - 0.95 * smoothstep(0.42, 0.68, fbm(vD.xy * 95.0)));
         c += mix(day, moon, uNight);
+        // a monsoon shower: heavy cloud rolls over the whole sky
+        if (uStorm > 0.0) {
+          vec2 sp2 = vD.xz / (y + 0.22) * 1.1 + vec2(uTime * 0.05, uTime * 0.02); float roll = fbm(sp2) * 0.65 + fbm(sp2 * 2.3 + 4.0) * 0.35;
+          vec3 grey = mix(vec3(0.10, 0.125, 0.17), vec3(0.42, 0.45, 0.50), smoothstep(0.28, 0.72, roll)); grey = mix(vec3(0.56, 0.58, 0.60), grey, smoothstep(0.0, 0.30, y));
+          c = mix(c, grey, uStorm * smoothstep(0.0, 0.35, uStorm * 1.5 - 0.5 + roll * 0.85));
+        }
+        // and a rainbow after it, just where a real one stands: a ring 42 degrees wide round the point opposite the sun, with a faint second one outside
+        if (uBow > 0.0 && vD.y > -0.02) {
+          c = mix(c, vec3(0.30, 0.35, 0.43) * (0.75 + 0.5 * y), uBow * 0.72 * smoothstep(-0.1, 0.55, dot(vD, -normalize(uSun)))); // the shower moving off, dark behind the colours
+          float an = degrees(acos(clamp(dot(vD, -normalize(uSun)), -1.0, 1.0)));
+          for (int i = 0; i < 2; i++) {
+            float q = i == 0 ? (an - 39.6) / 3.4 : (54.0 - an) / 4.6; // 0 violet, 1 red; the second bow is the other way round
+            if (q > 0.0 && q < 1.0) { vec3 b = clamp(vec3(smoothstep(0.45, 0.72, q) + 0.45 * smoothstep(0.22, 0.0, q), smoothstep(0.24, 0.5, q) * smoothstep(0.92, 0.66, q), smoothstep(0.55, 0.28, q)), 0.0, 1.0);
+              c += b * vec3(1.0, 0.85, 1.05) * uBow * (i == 0 ? 0.70 : 0.07) * smoothstep(0.0, 0.16, q) * smoothstep(1.0, 0.84, q); }
+          }
+          c += vec3(0.10, 0.10, 0.11) * uBow * smoothstep(40.5, 36.0, an);
+        }
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -1974,6 +1996,18 @@ export function createGarden(canvas, opts = {}) {
   scene.traverse((o) => { const m = o.material; if (m?.emissive && (m.emissive.r + m.emissive.g + m.emissive.b > 0)) { m.userData.day = m.emissiveIntensity; glowing.add(m); } });
   let hemiNow = hemi.intensity; const skyNow = hemi.color.clone(), EMBER = new THREE.Color('#ffb469'), DUSK = new THREE.Color('#ff8038'), ROSE = new THREE.Color('#d98a94'), DUSKHILL = new THREE.Color('#a8707c'), HAZE = new THREE.Color().setRGB(0.80, 0.34, 0.17);
   let floats = null, fireflies = null, pond = null, canopy = null, works = null;
+  // a shower by day: `wet` is how hard it rains, `soaked` how wet the stone still is, `bow` the rainbow
+  let wet = 0, soaked = 0, bow = 0, stormT = -1, rain = null; const GREY = new THREE.Color().setRGB(0.34, 0.37, 0.40), RAINSKY = new THREE.Color('#aab8c8');
+  const stones = [mats.pave, mats.plinth, mats.sand, mats.marble, mats.dome].map((m) => ({ m, rough: m.roughness, color: m.color.clone() }));
+  const storm = { get on() { return stormT >= 0; }, start() { if (stormT >= 0 || night > 0.2) return false; stormT = 0; return true; } };
+  function weather(dt, c) {
+    if (stormT < 0) return;
+    stormT += dt; const S = THREE.MathUtils.smoothstep, day = 1 - S(night, 0.05, 0.4);
+    wet = S(stormT, 1, 5) * (1 - S(stormT, 17, 22)) * day; soaked = S(stormT, 3, 8) * (1 - S(stormT, 26, 46)); bow = S(stormT, 18, 24) * (1 - S(stormT, 40, 50)) * day;
+    if (stormT > 50) { stormT = -1; wet = soaked = bow = 0; }
+    for (const q of stones) { q.m.roughness = q.rough * (1 - 0.5 * soaked); q.m.color.copy(q.color).multiplyScalar(1 - 0.24 * soaked); }
+    rain.set(S(stormT, 3, 6) * (1 - S(stormT, 16, 20)) * day, c, floorAt(c.x, c.z)); applyNight();
+  }
   function applyNight() {
     const n = THREE.MathUtils.smoothstep(night, 0, 1), L = THREE.MathUtils.lerp;
     horizon.lerpColors(DAY.fog, NIGHT.fog, n); sun.color.lerpColors(DAY.sun, NIGHT.sun, n); sun.intensity = L(DAY.sunI, NIGHT.sunI, n);
@@ -1989,6 +2023,11 @@ export function createGarden(canvas, opts = {}) {
     glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02; floats?.show(night > 0.3); fireflies?.setNight(n); pond?.setNight(n); canopy?.setNight(n); works?.setNight(n); chinars.setNight(n); shared.uFill.value = 0.24 * (1 - n);
     // day creatures go to roost
     bfMesh.visible = n < 0.5; for (const b of [...birds, ...parrots]) b.g.visible = n < 0.5; peacocks.setAwake(n < 0.5);
+    skyMat.uniforms.uStorm.value = water.uniforms.uStorm.value = wet; skyMat.uniforms.uBow.value = bow;
+    if (wet > 0) { // cloud covers the sun: soft grey light, faint shadows, and nothing on the wing
+      sun.intensity *= 1 - 0.8 * wet; sun.shadow.intensity *= 1 - 0.5 * wet; hemi.color.lerp(RAINSKY, wet * 0.8); hemi.intensity *= 1 + 0.12 * wet; horizon.lerp(GREY, wet * 0.85); scene.fog.color.copy(horizon); farHills.color.lerp(GREY, wet * 0.6); shared.uFill.value *= 1 - 0.7 * wet;
+      if (wet > 0.3) { bfMesh.visible = false; for (const b of [...birds, ...parrots]) b.g.visible = false; }
+    }
     hemiNow = hemi.intensity; skyNow.copy(hemi.color); uBeam.value.copy(sun.color).multiplyScalar(sun.intensity / DAY.sunI * L(1, 0.35, n));
   }
   const sunrise = () => { night = 0.62; applyNight(); }; // begins in dawn light and brightens into day
@@ -2001,6 +2040,7 @@ export function createGarden(canvas, opts = {}) {
   pond = createPond(scene, shared.uTime, -0.1, lowPower);
   canopy = createCanopy(scene, CANOPY, { canvasTex, plant, lampMat, low: lowPower });
   works = createWaterworks(scene, { mats, boxFrom, plant, canvasTex, beds: BEDS, fountains: QF, low: lowPower });
+  rain = createRain(scene, shared.uTime, [[0, TOMB.z, TOMB.half, TOMB.half, 30], [0, WALL_IN.z1 + 3, 3.6, 5.6, 9], [CANOPY.x, CANOPY.z, 3.9, 2.9, CANOPY.y + 3.1]], lowPower);
   let drops = 0; const ripple = (x, z, k = 0.3) => { water.uniforms.uDrop.value[drops++ % 6].set(x, z, shared.uTime.value, k); };
   pond.listen((x, z) => ripple(x, z, 0.12));
   const beams = createSunbeams(scene, sunDir, new THREE.Vector3(0, TERRACE.h, TOMB.z), TOMB.half - TOMB.wall, uBeam, shared.uTime, fmat.uniforms.uScale);
@@ -2216,6 +2256,7 @@ export function createGarden(canvas, opts = {}) {
     const c = camera.position, inHall = Math.abs(c.x) < TOMB.half + 0.6 && Math.abs(c.z - TOMB.z) < TOMB.half + 0.6 && c.y > TERRACE.h && c.y < TERRACE.h + 13 ? 1 : 0;
     if (hall !== inHall) { hall = inHall > hall ? Math.min(1, hall + dt / 0.9) : Math.max(0, hall - dt / 0.9); if (night > 0) applyNight(); }
     if (night !== nightTo) { night = nightTo > night ? Math.min(nightTo, night + dt / 6.5) : Math.max(nightTo, night - dt / 6.5); applyNight(); }
+    weather(dt, c);
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     peacocks.update(dt, t, camera.position); const lit = fireworks.update(t); hemi.intensity = hemiNow + lit * 1.5; hemi.color.copy(skyNow).lerp(EMBER, Math.min(0.75, lit * 0.6));
@@ -2257,5 +2298,5 @@ export function createGarden(canvas, opts = {}) {
     renderer.setRenderTarget(null); reflect(true);
   }
 
-  return { waterMesh, pond, canopy, works, ripple, trees: treeSizes, renderer, scene, camera, peacocks, elephants, fireworks, sunrise, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
+  return { waterMesh, pond, canopy, works, storm, ripple, trees: treeSizes, renderer, scene, camera, peacocks, elephants, fireworks, sunrise, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
 }

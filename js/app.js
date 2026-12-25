@@ -156,7 +156,14 @@ const LOOK_HINT = $('#hint').innerHTML;
 const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, elephant: 6, fountain: 6, lotus: 4.5, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4, peacock: 4.2, canopy: 7, fruit: 1.7, ewer: 1.7, book: 1.5 };
 
 // at night, a tap on the sky sends up a firework that bursts just there
+let rainSeen = false;
 function skyTap(r) {
+  if (!night && (mode === 'walk' || mode === 'overview')) { // by day it brings a monsoon shower, and the peacocks dance
+    if (!G.storm.start()) return;
+    rainSeen = true; Sound.start(); toast('A monsoon shower. In this season peacocks spread their tails and dance', 5200); setTimeout(() => { for (const h of G.peacocks.hits) G.peacocks.court(h); }, 6500);
+    setTimeout(() => { if (G.storm.on && !night && mode !== 'tour' && !card.classList.contains('open')) toast('Look for the rainbow, opposite the sun', 4600); }, 23000);
+    return;
+  }
   if (!night || mode === 'fly') return;
   Sound.start(); const k = 150 / Math.max(0.2, Math.hypot(r.direction.x, r.direction.z)), p = r.at(Math.min(k, 190), new THREE.Vector3());
   G.fireworks.launch(p.x, Math.max(34, p.y), p.z, 22 + Math.random() * 8);
@@ -645,6 +652,14 @@ $('#nightTip').onclick = () => nightSwitch.click();
     const b = document.body.classList, busy = document.hidden || b.contains('welcoming') || (mode !== 'walk' && mode !== 'overview') || document.querySelector('.card.open, .sheet.open, .toast.show, #tourEnd.open') || hintShown;
     calmFor = busy ? 0 : calmFor + 1;
     if (calmFor >= 12) { clearInterval(look); b.add('nudge'); setTimeout(() => b.remove('nudge'), 7000); }
+  }, 1000);
+}
+// and, once, that the sky answers a touch by day as well
+{
+  let calmFor = 0; const look = setInterval(() => {
+    if (rainSeen) { clearInterval(look); return; }
+    if (night || mode !== 'walk' || document.hidden || hintShown || document.querySelector('.card.open, .sheet.open, .toast.show') || document.body.classList.contains('nudge')) return;
+    if (++calmFor >= 30) { clearInterval(look); toast('Tap the sky for rain', 4200); }
   }, 1000);
 }
 function setNightTo(on, quiet) {
