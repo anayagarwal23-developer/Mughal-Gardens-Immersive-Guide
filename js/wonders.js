@@ -254,6 +254,122 @@ export function createFloats(scene, lampMat, level) {
   };
 }
 
+// ---------- life in the central pool ----------
+// Golden mahseer, the largest wearing gold rings, that come to be fed where the water is touched,
+// and sacred lotuses in the corners that open by day and close at night.
+export function createPond(scene, uTime, level, low) {
+  let s = 4242; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const o = new THREE.Object3D(), HALF = 6.35;
+
+  // --- fish, seen from above through the water: a flat body that bends as it swims, shaded to look round
+  const L = 16, W = 6, pos = [], uv = [], part = [], idx = [];
+  const wide = (q) => 0.115 * Math.pow(Math.sin(Math.PI * Math.min(1, Math.pow(q, 0.62) * 0.985 + 0.015)), 0.8) + 0.012; // q: 0 nose, 1 root of the tail
+  for (let i = 0; i <= L; i++) for (let j = 0; j <= W; j++) { const q = i / L, e = j / W * 2 - 1; pos.push(e * wide(q), 0.004, 0.42 - q * 0.78); uv.push(e, q); part.push(0); if (i && j) { const a = (i - 1) * (W + 1) + j - 1, b = i * (W + 1) + j - 1; idx.push(a, b, a + 1, a + 1, b, b + 1); } }
+  const fin = (...p) => { const k = pos.length / 3; p.forEach(([x, z], i) => { pos.push(x, 0, z); uv.push(i ? 1 : 0, 0.5); part.push(1); }); for (let i = 1; i < p.length - 1; i++) idx.push(k, k + i, k + i + 1); };
+  for (const e of [-1, 1]) { fin([e * 0.08, 0.2], [e * 0.21, 0.1], [e * 0.2, 0.03], [e * 0.09, 0.12]); fin([e * 0.07, -0.06], [e * 0.14, -0.13], [e * 0.12, -0.17], [e * 0.055, -0.12]); fin([0, -0.33], [e * 0.045, -0.44], [e * 0.1, -0.58], [e * 0.02, -0.47]); }
+  for (let i = 0; i < 14; i++) { const k = pos.length / 3, a0 = i / 14 * 6.2832, a1 = (i + 1) / 14 * 6.2832; for (const [a, q] of [[a0, 0.034], [a1, 0.034], [a0, 0.05], [a1, 0.05]]) { pos.push(Math.cos(a) * q, 0.008, 0.425 + Math.sin(a) * q); uv.push(0, 0); part.push(2); } idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  const N = low ? 11 : 17, geo = new THREE.InstancedBufferGeometry(), look = new Float32Array(N * 4);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1)); geo.setIndex(idx);
+  const shoal = Array.from({ length: N }, (_, i) => { const a = r() * 6.28, d = 3 + r() * 2.8, big = i % 4 === 0; look.set([big ? 1 : 0, r(), 0, 0], i * 4); return { x: Math.cos(a) * d, z: Math.sin(a) * d, h: r() * 6.28, v: 0.4, size: big ? 1.15 + r() * 0.15 : 0.7 + r() * 0.3, beat: r() * 6, tx: 0, tz: 0, left: 0, way: r() < 0.7 ? 1 : -1, seat: i }; });
+  geo.setAttribute('aLook', new THREE.InstancedBufferAttribute(look, 4)); geo.instanceCount = N;
+  const uDark = { value: 0 }, mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uDark }, polygonOffset: true, polygonOffsetFactor: -2,
+    vertexShader: `attribute float aPart; attribute vec4 aLook; varying vec2 vUv; varying float vPart, vRing, vTint; varying vec3 vW;
+      void main(){ vUv = uv; vPart = aPart; vRing = aLook.x; vTint = aLook.y; vec3 p = position; float k = clamp((0.42 - p.z) / 0.9, 0.0, 1.1);
+        p.x += sin(aLook.z - k * 4.2) * (0.012 + 0.1 * k * k); vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uDark; varying vec2 vUv; varying float vPart, vRing, vTint; varying vec3 vW;
+      void main(){ if (vPart > 1.5 && vRing < 0.5) discard;
+        vec3 back = mix(vec3(0.10, 0.055, 0.012), vec3(0.16, 0.05, 0.01), vTint), side = mix(vec3(0.92, 0.40, 0.035), vec3(0.95, 0.26, 0.02), vTint), c;
+        float e = abs(vUv.x);
+        if (vPart < 0.5) {
+          vec2 g = vec2(vUv.x * 4.0, vUv.y * 17.0); g.x += 0.5 * mod(floor(g.y), 2.0); vec2 f = fract(g) - 0.5; // rows of big scales, each with a bright edge
+          float scale = smoothstep(0.15, 0.5, length(f + vec2(0.0, 0.25))) * smoothstep(0.2, 0.28, vUv.y);
+          c = mix(back, side, smoothstep(0.1, 0.95, e)) * (0.72 + 0.6 * scale); c = mix(c, back * 1.1, 1.0 - smoothstep(0.1, 0.22, vUv.y));
+          c = mix(c, vec3(0.01), smoothstep(0.045, 0.03, length(vec2((e - 0.72) * 0.09, vUv.y - 0.1))));
+                  } else if (vPart < 1.5) c = mix(vec3(0.80, 0.16, 0.02), vec3(0.95, 0.34, 0.07), vUv.x); else c = vec3(1.0, 0.72, 0.2) * 1.3;
+        vec3 v = normalize(cameraPosition - vW); float seen = smoothstep(0.08, 0.5, v.y); // from low down the reflections hide them
+        c = mix(vec3(0.05, 0.16, 0.17), c, 0.8 + 0.2 * smoothstep(0.1, 0.6, v.y)); c *= mix(vec3(0.9), vec3(0.12, 0.16, 0.3), uDark);
+        gl_FragColor = vec4(c, seen * (vPart > 0.5 && vPart < 1.5 ? 0.7 : 0.96));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const fish = new THREE.InstancedMesh(geo, mat, N); fish.frustumCulled = false; fish.renderOrder = 1; scene.add(fish);
+  // crumbs scattered on the water
+  const CR = 12, crumbs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.02, 7).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#f4e6c4' }), CR); crumbs.visible = false; crumbs.frustumCulled = false; crumbs.renderOrder = 2; scene.add(crumbs);
+  const food = { on: 0, x: 0, z: 0, bits: [] };
+
+  // --- lotuses: round leaves lying on the water or held above it on stems, and pink flowers
+  const leaf = (() => { const S = 30, R = [0, 0.12, 0.55, 0.9, 1], p = [], c = [], ix = [], k = new THREE.Color();
+    R.forEach((q, i) => { for (let j = 0; j <= S; j++) { const a = j / S * 6.2832, w = i === 4 ? 1 + 0.03 * Math.sin(a * 5) : 1; p.push(Math.cos(a) * q * w, 0.16 * q * q - 0.05 * Math.pow(q, 6) + (i > 2 ? 0.025 * Math.sin(a * 4 + 1) : 0), Math.sin(a) * q * w); k.set(j % 3 === 0 ? '#9dbb7e' : '#5b8f5a').lerp(new THREE.Color('#3f7a4c'), q * 0.45); if (i === 0) k.set('#c3d29a'); c.push(k.r, k.g, k.b); if (i && j) { const n = S + 1, a0 = (i - 1) * n + j - 1, b0 = i * n + j - 1; ix.push(a0, a0 + 1, b0, a0 + 1, b0 + 1, b0); } } });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; })();
+  const leaves = [], blooms = [], stems = [];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const cx = sx * 5.55, cz = sz * 5.55, spots = [];
+    for (let i = 0; i < 60 && spots.length < 11; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 1.5, R = 0.26 + r() * 0.26, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (Math.abs(x) + R > 6.9 || Math.abs(z) + R > 6.9 || Math.hypot(x - sx * 4.2, z - sz * 4.2) < 0.8 + R || spots.some((q) => Math.hypot(q.x - x, q.z - z) < (q.R + R) * 0.86)) continue; spots.push({ x, z, R }); }
+    spots.forEach((q, i) => { const up = i % 4 === 1 ? 0.2 + r() * 0.2 : 0; leaves.push({ ...q, up, turn: r() * 6.28, tip: up ? 0.22 : 0.02 }); if (up) stems.push({ x: q.x, z: q.z, h: up }); });
+    for (let i = 0; i < 4; i++) { const a = i * 1.7 + sx + sz * 2, d = 0.35 + 0.28 * i, h = 0.34 + r() * 0.24, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; blooms.push({ x, z, h, size: 0.85 + r() * 0.35, turn: r() * 6.28 }); stems.push({ x, z, h }); }
+  }
+  const put = (g, m, list, f) => { const q = new THREE.InstancedMesh(g, m, list.length); list.forEach((e, i) => { o.rotation.set(0, 0, 0); o.scale.setScalar(1); f(e); o.updateMatrix(); q.setMatrixAt(i, o.matrix); }); q.receiveShadow = true; q.frustumCulled = false; q.userData.what = () => 'lotus'; scene.add(q); return q; };
+  const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#12240f' });
+  const pads = put(leaf, leafMat, leaves, (e) => { o.position.set(e.x, level + 0.012 + e.up, e.z); o.rotation.set(e.tip * Math.cos(e.turn), e.turn, e.tip * Math.sin(e.turn)); o.scale.set(e.R, e.up ? e.R : 0.05, e.R); });
+  const stalks = put(new THREE.CylinderGeometry(0.012, 0.015, 1, 6).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: '#6f9152' }), stems, (e) => { o.position.set(e.x, level - 0.02, e.z); o.scale.set(1, e.h + 0.02, 1); });
+  // the flower is folded or unfolded petal by petal
+  const RINGS = [[8, 0, 1.28, 0.25], [8, 0.5, 0.86, 0.245], [6, 0.25, 0.42, 0.21]], PS = 6, PW = 2, NP = 22, heart = mergeGeometries([ball(0, 0.05, 0, 0.035, 0.03, 0.035, '#d9c04a', 10, 6), ...Array.from({ length: 14 }, (_, i) => ball(Math.cos(i * 0.449) * 0.05, 0.045 + (i % 2) * 0.012, Math.sin(i * 0.449) * 0.05, 0.006, 0.02, 0.006, '#f3cf52', 4, 3))]);
+  const HC = heart.attributes.position.count, per = (PS + 1) * (PW + 1), vp = new Float32Array((NP * per + HC) * 3), vc = new Float32Array(vp.length), ix = [];
+  vp.set(heart.attributes.position.array, NP * per * 3); vc.set(heart.attributes.color.array, NP * per * 3);
+  { const c = new THREE.Color(); for (let n = 0; n < NP; n++) for (let i = 0; i <= PS; i++) for (let j = 0; j <= PW; j++) { const k = n * per + i * (PW + 1) + j; c.set('#fdeef0').lerp(new THREE.Color('#e0578f'), Math.pow(i / PS, 1.5) * 0.9); if (j !== 1) c.lerp(new THREE.Color('#d64784'), 0.16); vc.set([c.r, c.g, c.b], k * 3); if (i && j) { const a = k - PW - 2; ix.push(a, a + 1, k - 1, a + 1, k, k - 1); } } for (let i = 0; i < HC; i++) ix.push(NP * per + i); }
+  const bloomGeo = new THREE.BufferGeometry(); bloomGeo.setAttribute('position', new THREE.BufferAttribute(vp, 3)); bloomGeo.setAttribute('color', new THREE.BufferAttribute(vc, 3)); bloomGeo.setIndex(ix);
+  let shape = -1; const fold = (open) => {
+    if (Math.abs(open - shape) < 0.004) return; shape = open; let n = 0;
+    for (const [count, turn, wideOpen, len] of RINGS) for (let q = 0; q < count; q++, n++) {
+      const a = (q + turn) / count * 6.2832, ca = Math.cos(a), sa = Math.sin(a); let out = 0.012, y = 0;
+      for (let i = 0; i <= PS; i++) {
+        const u = i / PS, tilt = lerp(0.62 - 1.05 * u, wideOpen * (1.18 - 0.55 * u), open), w = (0.066 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.1 + u * 0.9)), 0.75) + 0.001) * lerp(0.86, 1, open);
+        for (let j = 0; j <= PW; j++) { const e = j - 1, cup = Math.abs(e) * w * 0.42, R = out - cup * Math.cos(tilt), Y = y + cup * Math.sin(tilt); vp.set([ca * R - sa * e * w, Y, sa * R + ca * e * w], (n * per + i * (PW + 1) + j) * 3); }
+        out += Math.sin(tilt) * len / PS; y += Math.cos(tilt) * len / PS;
+      }
+    }
+    bloomGeo.attributes.position.needsUpdate = true; bloomGeo.computeVertexNormals();
+  };
+  fold(1);
+  const bloomMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#5a2438' });
+  const flowers = put(bloomGeo, bloomMat, blooms, (e) => { o.position.set(e.x, level + e.h, e.z); o.rotation.set(0.12 * Math.sin(e.turn * 3), e.turn, 0.12 * Math.cos(e.turn * 5)); o.scale.setScalar(e.size); });
+
+  const wander = (f) => { const a = Math.atan2(f.z, f.x) + f.way * (0.5 + r() * 0.7), d = 2.7 + r() * 3.1; f.tx = THREE.MathUtils.clamp(Math.cos(a) * d * 1.12, -HALF, HALF); f.tz = THREE.MathUtils.clamp(Math.sin(a) * d * 1.12, -HALF, HALF); f.left = 3 + r() * 4; };
+  let onGulp = null;
+  return {
+    hits: [pads, flowers], mirrored: [pads, flowers, stalks],
+    listen(f) { onGulp = f; },
+    // is a fish swimming close to this spot?
+    near: (x, z, reach = 0.42) => shoal.some((f) => Math.hypot(f.x - x, f.z - z) < reach),
+    feed(x, z) { food.on = 9; food.x = THREE.MathUtils.clamp(x, -HALF, HALF); food.z = THREE.MathUtils.clamp(z, -HALF, HALF); const d = Math.hypot(food.x, food.z); if (d < 2.5) { const k = 2.5 / Math.max(d, 0.01); food.x *= k; food.z *= k; }
+      food.bits = Array.from({ length: CR }, (_, i) => { const a = r() * 6.28, q = Math.sqrt(r()) * 0.42; return { x: food.x + Math.cos(a) * q, z: food.z + Math.sin(a) * q, gone: 2.2 + i * 0.5 + r() * 0.4, t: 0 }; }); },
+    setNight(n) { uDark.value = n; fold(1 - smooth(n, 0.12, 0.85)); leafMat.emissiveIntensity = 1 - 0.8 * n; bloomMat.emissiveIntensity = 1 - 0.85 * n; },
+    update(dt, t, cam) {
+      const seen = cam.y < 30 && Math.hypot(cam.x, cam.z) < 48; fish.visible = seen; if (!seen) return;
+      food.on = Math.max(0, food.on - dt);
+      crumbs.visible = food.on > 0;
+      if (food.on > 0) { food.bits.forEach((b, i) => { b.t += dt; o.rotation.set(0, i, 0); o.position.set(b.x, level + 0.02, b.z); o.scale.setScalar(b.t < b.gone ? Math.min(1, b.t * 5) * (0.8 + (i % 3) * 0.25) : 0.0001); o.updateMatrix(); crumbs.setMatrixAt(i, o.matrix); if (b.t >= b.gone && !b.eaten) { b.eaten = true; onGulp?.(b.x, b.z); } }); crumbs.instanceMatrix.needsUpdate = true; }
+      shoal.forEach((f, i) => {
+        f.left -= dt; let fast = 0.42;
+        if (food.on > 0) { const a = f.seat * 2.39996 + Math.sin(t * 0.6 + f.seat) * 0.6, q = 0.3 + 0.11 * Math.sqrt(f.seat) + 0.16 * Math.sin(t * 1.3 + f.seat * 2); f.tx = food.x + Math.cos(a) * q; f.tz = food.z + Math.sin(a) * q; f.left = 0; fast = Math.min(2.1, 0.35 + Math.hypot(f.tx - f.x, f.tz - f.z) * 1.1); }
+        else if (f.left <= 0 || Math.hypot(f.tx - f.x, f.tz - f.z) < 0.5) wander(f);
+        let dx = f.tx - f.x, dz = f.tz - f.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+        const push = (cx, cz, R, k) => { const ax = f.x - cx, az = f.z - cz, d = Math.hypot(ax, az) || 1; if (d < R) { dx += ax / d * k * (R - d); dz += az / d * k * (R - d); } };
+        push(0, 0, 2.7, 3); for (const e of [-1, 1]) for (const g of [-1, 1]) push(e * 4.2, g * 4.2, 0.75, 4);
+        shoal.forEach((q) => { if (q !== f) push(q.x, q.z, 0.42 * (f.size + q.size) * 0.62, 2.2); });
+        let turn = Math.atan2(dx, dz) - f.h; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); const rate = 1.3 + f.v * 1.6;
+        f.h += THREE.MathUtils.clamp(turn * 2.4, -rate, rate) * dt; f.v += (fast * (0.75 + 0.35 * f.size) - f.v) * Math.min(1, dt * 2);
+        f.x = THREE.MathUtils.clamp(f.x + Math.sin(f.h) * f.v * dt, -HALF - 0.15, HALF + 0.15); f.z = THREE.MathUtils.clamp(f.z + Math.cos(f.h) * f.v * dt, -HALF - 0.15, HALF + 0.15);
+        f.beat += dt * (2.6 + f.v * 7); look[i * 4 + 2] = f.beat;
+        o.rotation.set(0, f.h, 0); o.position.set(f.x, level + 0.012 + i * 0.0004, f.z); o.scale.setScalar(f.size); o.updateMatrix(); fish.setMatrixAt(i, o.matrix);
+      });
+      fish.instanceMatrix.needsUpdate = true; geo.attributes.aLook.needsUpdate = true;
+    },
+  };
+}
+
 // ---------- fireflies ----------
 // after dark they drift over the flower beds and under the fruit trees, each blinking in its own time
 export function createFireflies(scene, uTime, uScale, low) {

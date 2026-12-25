@@ -153,7 +153,7 @@ const WALK_HINT = finePointer
 if (finePointer) $('#hint').innerHTML = '<b>Drag</b> to look&ensp;·&ensp;<b>Scroll</b> to zoom&ensp;·&ensp;<b>Click</b> anything to learn about it';
 const LOOK_HINT = $('#hint').innerHTML;
 // how far back to stand to look at each kind of thing
-const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, elephant: 6, fountain: 6, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4, peacock: 4.2 };
+const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, elephant: 6, fountain: 6, lotus: 4.5, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4, peacock: 4.2 };
 
 // at night, a tap on the sky sends up a firework that bursts just there
 function skyTap(r) {
@@ -162,13 +162,21 @@ function skyTap(r) {
   G.fireworks.launch(p.x, Math.max(34, p.y), p.z, 22 + Math.random() * 8);
 }
 
+let fedOnce = false;
 function onTap(cx, cy) {
   if (mode === 'tour' || mode === 'fly') return;
   ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObjects(G.pickables, false)[0];
   if (!hit) { closeCard(); skyTap(ray.ray); return; } // the sky
-  const id = G.identify(hit, ray.ray);
+  let id = G.identify(hit, ray.ray);
+  if (hit.object === G.waterMesh) { // the water answers a touch, and in the big pool the fish come to be fed
+    const w = hit.point; if (mode === 'walk') G.ripple(w.x, w.z);
+    if (id === 'pool' && mode === 'walk') {
+      if (G.pond.near(w.x, w.z)) id = 'fish';
+      else { closeCard(); G.pond.feed(w.x, w.z); if (!fedOnce) { fedOnce = true; toast('The fish are coming to be fed. Tap one to learn more', 4200); } return; }
+    }
+  }
   if (id === 'peacock') G.peacocks.court(hit.object);
   if (id === 'elephant' && G.elephants.greet(hit.object)) { Sound.start(); Sound.trumpet(camera.position.distanceTo(hit.point)); }
   // in walk mode the terrace top is somewhere to walk to as well
