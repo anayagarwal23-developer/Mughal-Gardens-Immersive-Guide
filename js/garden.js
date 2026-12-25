@@ -629,6 +629,32 @@ function swayMaterial(params, amount, leafy = false, cards = false) {
   return m;
 }
 
+// in the shade of the trees, small pools of sunlight come through the leaves and shift about as they stir
+function dappled(m) {
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey.call(m);
+  m.customProgramCacheKey = () => 'dappled ' + key;
+  m.onBeforeCompile = (sh, rd) => {
+    before?.call(m, sh, rd); sh.uniforms.uSpot = shared.uFill; sh.uniforms.uSpotT = shared.uTime;
+    sh.vertexShader = 'varying vec2 vSpot;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      #ifdef USE_INSTANCING
+      vSpot = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xz;
+      #else
+      vSpot = (modelMatrix * vec4(transformed, 1.0)).xz;
+      #endif`);
+    sh.fragmentShader = `varying vec2 vSpot; uniform float uSpot, uSpotT;
+      vec2 sh2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+      float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh2(i).x, sh2(i + vec2(1, 0)).x, f.x), mix(sh2(i + vec2(0, 1)).x, sh2(i + vec2(1, 1)).x, f.x), f.y); }
+      float sunSpots(vec2 p, float t){ // ragged flecks of many sizes, gathered where the leaves are thin
+        p += 0.05 * vec2(sin(t * 0.6 + p.y * 0.7), cos(t * 0.5 + p.x * 0.6)); vec2 w = p + 0.55 * vec2(sn(p * 2.3), sn(p * 2.3 + 9.1));
+        float thin = smoothstep(0.38, 0.72, sn(p * 0.42 + 3.7)), a = sn(w * 1.5), b = sn(w * 3.6 + 5.0);
+        return smoothstep(0.62, 0.8, a * 0.62 + b * 0.38 + thin * 0.13) * (0.35 + 0.65 * thin) + 0.35 * smoothstep(0.7, 0.85, sn(w * 6.5 + 2.0)) * thin; }
+      ` + sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      { float shade = 1.0 - smoothstep(0.12, 0.6, reflectedLight.directDiffuse.g / (diffuseColor.g + 0.001));
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.92, 0.66) * (0.10 + 1.25 * sunSpots(vSpot * 1.35, uSpotT)) * shade * uSpot * 3.2; }`);
+  };
+  return m;
+}
+
 function waterMaterial(sunDir) {
   return new THREE.ShaderMaterial({
     fog: true,
@@ -792,7 +818,7 @@ export function createGarden(canvas, opts = {}) {
     dome: new THREE.MeshStandardMaterial({ map: T.marble, roughness: 0.35, color: '#fffdf8' }),
     dark: new THREE.MeshLambertMaterial({ color: '#2e1810' }),
     gold: new THREE.MeshStandardMaterial({ color: '#d4a640', metalness: 0.85, roughness: 0.3 }),
-    lawn: new THREE.MeshLambertMaterial({ map: T.grass }),
+    lawn: dappled(new THREE.MeshLambertMaterial({ map: T.grass })),
     field: new THREE.MeshLambertMaterial({ map: T.field }),
     plinth: new THREE.MeshStandardMaterial({ map: T.plinth, roughness: 0.85 }),
     floor: new THREE.MeshStandardMaterial({ map: T.floor, roughness: 0.3 }),
@@ -1711,7 +1737,7 @@ export function createGarden(canvas, opts = {}) {
     const tx = x + (r() - 0.5) * spacing, tz = z + (r() - 0.5) * spacing;
     if (inBed(tx, tz) && !paved(tx, tz)) tufts.push([tx, tz]);
   }
-  const tuftMat = swayMaterial({ vertexColors: true, side: THREE.DoubleSide }, 0.16, false, true);
+  const tuftMat = dappled(swayMaterial({ vertexColors: true, side: THREE.DoubleSide }, 0.16, false, true));
   splitByBed(im(tuftGeo, tuftMat, tufts.length, (i, d, m) => { const [x, z] = tufts[i]; d.position.set(x, -0.36, z); d.scale.set(1, 0.7 + r() * 0.8, 1); d.rotation.set(0, r() * 6.3, 0); d.updateMatrix(); m.setColorAt(i, col.set(r() < 0.5 ? '#5f8a35' : '#6f9a3e').offsetHSL(0, 0, (r() - 0.5) * 0.08)); }, false), { to: GRASS });
 
   // ---- soft contact shadows where walls meet the ground and along the sunken beds ----
@@ -1970,6 +1996,36 @@ export function createGarden(canvas, opts = {}) {
   pond.listen((x, z) => ripple(x, z, 0.12));
   const beams = createSunbeams(scene, sunDir, new THREE.Vector3(0, TERRACE.h, TOMB.z), TOMB.half - TOMB.wall, uBeam, shared.uTime, fmat.uniforms.uScale);
 
+  // ---- turf ----
+  // round your feet the beds are real grass, blade by blade; it thins out into the painted lawn further away
+  const TURF = lowPower ? 7 : 11, CELL = 0.5, turfMax = Math.ceil(Math.PI * TURF * TURF / CELL / CELL * 0.72) + 60;
+  const turf = (() => {
+    const p = [], c = [], q = rng(404), k = new THREE.Color(), lo = new THREE.Color('#35521c'), hi = new THREE.Color('#8fb455');
+    for (let i = 0; i < 20; i++) {
+      const x = (q() - 0.5) * 0.62, z = (q() - 0.5) * 0.62, a = q() * 6.28, h = 0.1 + q() * 0.13, w = 0.008 + q() * 0.006, lean = 0.02 + q() * 0.08, b = q() * 6.28, ux = Math.cos(a) * w, uz = Math.sin(a) * w, lx = Math.cos(b) * lean, lz = Math.sin(b) * lean, tone = 0.8 + q() * 0.4;
+      const A = [x - ux, 0, z - uz], B2 = [x + ux, 0, z + uz], C = [x - ux * 0.75 + lx * 0.35, h * 0.6, z - uz * 0.75 + lz * 0.35], D = [x + ux * 0.75 + lx * 0.35, h * 0.6, z + uz * 0.75 + lz * 0.35], E2 = [x + lx, h, z + lz];
+      for (const v of [A, B2, C, B2, D, C, C, D, E2]) { p.push(...v); k.lerpColors(lo, hi, v[1] / 0.2).multiplyScalar(tone); c.push(k.r, k.g, k.b); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+    const m = new THREE.InstancedMesh(g, dappled(swayMaterial({ vertexColors: true, side: THREE.DoubleSide }, 0.13, false, true)), turfMax);
+    m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m;
+  })();
+  const turfAt = new THREE.Vector4(1e9, 0, 0, 0), hash = (x, z) => { const v = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return v - Math.floor(v); };
+  function layTurf() {
+    const c = camera.position; turf.visible = c.y < 6 && detail < 3 && Math.abs(c.x) < 56 && c.z < 60 && c.z > -56; if (!turf.visible) return;
+    camera.getWorldDirection(camDir); const yaw = Math.atan2(camDir.x, camDir.z);
+    if (Math.hypot(c.x - turfAt.x, c.z - turfAt.z) < 0.35 && Math.abs(yaw - turfAt.w) < 0.06) return; turfAt.set(c.x, 0, c.z, yaw);
+    const R = TURF * [1, 0.85, 0.65, 0][detail], fx = Math.sin(yaw), fz = Math.cos(yaw), e = turf.instanceMatrix.array; let k = 0;
+    for (let i = Math.floor((c.x - R) / CELL); i <= (c.x + R) / CELL; i++) for (let j = Math.floor((c.z - R) / CELL); j <= (c.z + R) / CELL; j++) {
+      const h = hash(i, j), x = (i + 0.5 + (h - 0.5) * 0.5) * CELL, z = (j + 0.5 + (hash(j, i) - 0.5) * 0.5) * CELL, dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz);
+      if (d > R || dx * fx + dz * fz < -1.2 - d * 0.1 || k >= turfMax || !turfOn(x, z)) continue;
+      const q = 1 - THREE.MathUtils.smoothstep(d, R * 0.55, R), y = (0.75 + h * 0.6) * q, a = h * 6.28 * 3, w = 0.55 + 0.45 * q, ca = Math.cos(a) * w, sa = Math.sin(a) * w, o = k++ * 16;
+      e[o] = ca; e[o + 1] = 0; e[o + 2] = -sa; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = y; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = sa; e[o + 9] = 0; e[o + 10] = ca; e[o + 11] = 0; e[o + 12] = x; e[o + 13] = -0.355; e[o + 14] = z; e[o + 15] = 1;
+    }
+    turf.count = k; turf.instanceMatrix.needsUpdate = true;
+  }
+  const turfOn = (x, z) => BEDS.some(([x0, x1, z0, z1]) => x > x0 + 0.5 && x < x1 - 0.5 && z > z0 + 0.5 && z < z1 - 0.5) && !paved(x, z);
+
   // things a tap can land on (tiny things such as flowers and grass are found by distance instead)
   const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, chinars.crown, chinars.trunk, farCrownMesh, trunkMesh, fruitMesh, ...peacocks.hits, ...elephants.hits, ...pond.hits];
 
@@ -2144,7 +2200,7 @@ export function createGarden(canvas, opts = {}) {
   // For phones that can't keep up: 1 = mirror redrawn less often, 2 = smaller mirror and fewer leaves, 3 = no mirror.
   const setDetail = (n) => { detail = n; seen.x = 1e9; };
   function update(dt, t) {
-    dressNear(); showBeds();
+    dressNear(); layTurf(); showBeds();
     const c = camera.position, inHall = Math.abs(c.x) < TOMB.half + 0.6 && Math.abs(c.z - TOMB.z) < TOMB.half + 0.6 && c.y > TERRACE.h && c.y < TERRACE.h + 13 ? 1 : 0;
     if (hall !== inHall) { hall = inHall > hall ? Math.min(1, hall + dt / 0.9) : Math.max(0, hall - dt / 0.9); if (night > 0) applyNight(); }
     if (night !== nightTo) { night = nightTo > night ? Math.min(nightTo, night + dt / 6.5) : Math.max(nightTo, night - dt / 6.5); applyNight(); }
