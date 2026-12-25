@@ -101,7 +101,7 @@ export const PLACES = [
     text: 'Narrow channels lined with stone carry water through the garden. The water moves slowly by gravity. Small fountains along the way add sound and keep the air cool.',
   },
   {
-    id: 'tomb', name: 'The Tomb', at: [0, 34, -75], plan: [18, -73],
+    id: 'tomb', name: 'The Tomb', at: [0, 34, -75], plan: [-17, -78],
     walk: [0, -24],
     text: 'The tomb stands on a high terrace at the end of the main axis. It is built of red sandstone with white marble outlines, and topped by a white marble dome and four small domed pavilions called chhatris.',
   },
