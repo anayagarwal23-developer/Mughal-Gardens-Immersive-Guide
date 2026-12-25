@@ -145,15 +145,23 @@ const WALK_HINT = finePointer
   : '<b>Tap anywhere</b> to walk there&ensp;·&ensp;<b>Drag</b> to look around';
 if (finePointer) $('#hint').innerHTML = '<b>Drag</b> to look&ensp;·&ensp;<b>Scroll</b> to zoom&ensp;·&ensp;<b>Click</b> anything to learn about it';
 // how far back to stand to look at each kind of thing
-const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, fountain: 6, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4 };
+const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, fountain: 6, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4, peacock: 4.2 };
+
+// at night, a tap on the sky sends up a firework that bursts just there
+function skyTap(r) {
+  if (!night || mode === 'fly') return;
+  Sound.start(); const k = 150 / Math.max(0.2, Math.hypot(r.direction.x, r.direction.z)), p = r.at(Math.min(k, 190), new THREE.Vector3());
+  G.fireworks.launch(p.x, Math.max(34, p.y), p.z, 22 + Math.random() * 8);
+}
 
 function onTap(cx, cy) {
   if (mode === 'tour' || mode === 'fly') return;
   ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObjects(G.pickables, false)[0];
-  if (!hit) { closeCard(); return; } // the sky
+  if (!hit) { closeCard(); skyTap(ray.ray); return; } // the sky
   const id = G.identify(hit, ray.ray);
+  if (id === 'peacock') G.peacocks.court(hit.object);
   // in walk mode the terrace top is somewhere to walk to as well
   if (WALKABLE.has(id) || (mode === 'walk' && id === 'terrace-top')) {
     closeCard();
@@ -449,7 +457,7 @@ const Sound = (() => {
     for (let k = 0; k < 3; k++) for (let i = 0; i < 4; i++) { const s = t + k * 0.42 + i * 0.045; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(v, s + 0.012); g.gain.linearRampToValueAtTime(0, s + 0.034); }
     o.connect(g).connect(master); o.start(t); o.stop(t + 1.2);
   }
-  let stepBuf;
+  let stepBuf, boomBuf;
   return {
     setNight(on) { night = on; },
     start() {
@@ -463,6 +471,19 @@ const Sound = (() => {
       src.connect(f).connect(water).connect(master); src.start();
       stepBuf = noiseBuf(0.12, false);
       const loop = () => { night ? cricket() : chirp(); setTimeout(loop, night ? 1300 + Math.random() * 1500 : 2500 + Math.random() * 6000); }; setTimeout(loop, 1500);
+    },
+    // a firework bursting far off: a soft low thump, then a crackle
+    boom(dist) {
+      if (!ctx || muted) return;
+      boomBuf ||= noiseBuf(1.6, true); const t = ctx.currentTime + Math.min(0.9, dist / 343), v = Math.min(0.5, 55 / dist);
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = boomBuf; f.type = 'lowpass'; f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(70, t + 0.9);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); s.connect(f).connect(g).connect(master); s.start(t);
+      for (let i = 0; i < 16; i++) { const c = ctx.createBufferSource(), h = ctx.createBiquadFilter(), k = ctx.createGain(), at = t + 0.75 + Math.random() * 1.3; c.buffer = stepBuf; h.type = 'highpass'; h.frequency.value = 2600; k.gain.setValueAtTime(0.012 + Math.random() * 0.014, at); k.gain.exponentialRampToValueAtTime(0.0003, at + 0.03); c.connect(h).connect(k).connect(master); c.start(at, 0, 0.04); }
+    },
+    whoosh() {
+      if (!ctx || muted) return;
+      const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = boomBuf ||= noiseBuf(1.6, true); f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(500, t); f.frequency.exponentialRampToValueAtTime(1700, t + 1.3);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09, t + 0.25); g.gain.exponentialRampToValueAtTime(0.001, t + 1.4); s.connect(f).connect(g).connect(master); s.start(t);
     },
     setWater(v) { if (water) water.gain.setTargetAtTime(v, ctx.currentTime, 0.4); },
     step() {
@@ -545,8 +566,15 @@ let night = false, nightTold = false;
 $('#btnNight').onclick = () => {
   night = !night; G.setNight(night); Sound.start(); Sound.click(); Sound.setNight(night);
   const b = $('#btnNight'); b.querySelector('use').setAttribute('href', night ? '#i-sun' : '#i-moon'); b.setAttribute('aria-label', night ? 'Back to daylight' : 'See the garden by moonlight');
-  if (night && !nightTold) { nightTold = true; toast('Some Mughal gardens were planted to be enjoyed by moonlight', 4200); }
+  clearTimeout(skyHint);
+  if (night) {
+    if (!calm) G.fireworks.show(6.8); // after the sunset, a display over the tomb
+    if (!nightTold) { nightTold = true; toast('Some Mughal gardens were planted to be enjoyed by moonlight', 4200); }
+    skyHint = setTimeout(() => { if (night && mode !== 'tour') toast('Tap the sky for fireworks', 4200); }, calm ? 6000 : 17000);
+  } else G.fireworks.stop();
 };
+let skyHint = 0;
+G.fireworks.listen((q) => Sound.boom(Math.max(90, camera.position.distanceTo(q)) * (mode === 'tour' ? 2.5 : 1)), () => Sound.whoosh());
 function paintMute() { const b = $('#btnSound'); b.setAttribute('aria-pressed', String(!Sound.muted)); b.setAttribute('aria-label', Sound.muted ? 'Sound off' : 'Sound on'); b.querySelector('use').setAttribute('href', Sound.muted ? '#i-mute' : '#i-sound'); }
 $('#btnSound').onclick = () => { Sound.start(); Sound.toggle(); paintMute(); if (mode === 'tour' && !tour.paused && !tour.spoken) { Narrator.stop(); tell(Narrator.time()); } };
 paintMute();
@@ -1000,7 +1028,7 @@ requestAnimationFrame((n) => { last = qualityLast = n; loop(n); });
 setTimeout(() => { $('#loading').classList.add('open'); setTimeout(() => $('#loading').remove(), 1200); }, 150); // the gate doors swing open
 
 // help with debugging from the console
-window.__garden = { goTo, get present() { return present; }, tour, get tourView() { return tourView; }, Narrator, finishFly: () => { if (fly) fly.t = 1; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, PLACES };
+window.__garden = { G, goTo, get present() { return present; }, tour, get tourView() { return tourView; }, Narrator, finishFly: () => { if (fly) fly.t = 1; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, PLACES };
 
 // keep working offline if the network drops during a visit (see sw.js)
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

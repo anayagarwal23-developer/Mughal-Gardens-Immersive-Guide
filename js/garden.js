@@ -1,6 +1,7 @@
 // Builds the 3D Mughal garden with three.js.
 import * as THREE from 'three';
 import { mergeGeometries } from './BufferGeometryUtils.js';
+import { createPeacocks, createFireworks } from './wonders.js';
 
 // ---------- layout (metres) ----------
 export const WALL_IN = { x0: -58.4, x1: 58.4, z0: -90.4, z1: 60.4 };
@@ -559,14 +560,14 @@ function waterMaterial(sunDir) {
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 }, uDeep: { value: new THREE.Color('#1f5560') }, uSky: { value: new THREE.Color('#8fb7dc') },
-      uSun: { value: sunDir.clone() }, uSunCol: { value: new THREE.Color('#fff0d0') }, uNight: { value: 0 }, uMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 },
+      uSun: { value: sunDir.clone() }, uSunCol: { value: new THREE.Color('#fff0d0') }, uNight: { value: 0 }, uDusk: { value: 0 }, uMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 },
     }]),
     vertexShader: `varying vec3 vW; varying vec4 vM; uniform mat4 uMirrorM;
       #include <fog_pars_vertex>
       void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vM = uMirrorM * w; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
       }`,
-    fragmentShader: `uniform float uTime, uNight, uMirrorOn; uniform sampler2D uMirror; uniform vec3 uDeep, uSky, uSun, uSunCol; varying vec3 vW; varying vec4 vM;
+    fragmentShader: `uniform float uTime, uNight, uDusk, uMirrorOn; uniform sampler2D uMirror; uniform vec3 uDeep, uSky, uSun, uSunCol; varying vec3 vW; varying vec4 vM;
       #include <fog_pars_fragment>
       void main(){
         vec2 p = vW.xz; float t = uTime;
@@ -590,7 +591,7 @@ function waterMaterial(sunDir) {
         vec3 deep = mix(uDeep * 0.7, uDeep * 1.25, crest);
         // little sun sparkles on the ripples
         float sp = pow(max(sin(p.x * 9.0 + t * 2.3) * sin(p.y * 8.0 - t * 1.9), 0.0), 24.0) * pow(max(dot(r, normalize(uSun)), 0.0), 10.0);
-        sky = mix(sky, vec3(0.05, 0.075, 0.15) * (0.35 + smoothstep(0.0, 0.14, r.y)), uNight); deep *= mix(vec3(1.0), vec3(0.10, 0.13, 0.24), uNight);
+        sky = mix(sky, vec3(0.05, 0.075, 0.15) * (0.35 + smoothstep(0.0, 0.14, r.y)), uNight); deep *= mix(vec3(1.0), vec3(0.10, 0.13, 0.24), uNight); sky = mix(sky, vec3(0.95, 0.42, 0.2), uDusk * 0.7);
         // the real reflection of the tomb, trees and sky, shaken by the ripples (more up and down than sideways, as on real water)
         if (uMirrorOn > 0.0) {
           vec2 uv = vM.xy / vM.w + d * vec2(0.09, 0.25);
@@ -610,9 +611,9 @@ function waterMaterial(sunDir) {
 function skyMaterial(sunDir) {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { uSun: { value: sunDir.clone() }, uTime: { value: 0 }, uNight: { value: 0 } },
+    uniforms: { uSun: { value: sunDir.clone() }, uTime: { value: 0 }, uNight: { value: 0 }, uDusk: { value: 0 } },
     vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform vec3 uSun; uniform float uTime, uNight; varying vec3 vP;
+    fragmentShader: `uniform vec3 uSun; uniform float uTime, uNight, uDusk; varying vec3 vP;
       float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
@@ -621,6 +622,8 @@ function skyMaterial(sunDir) {
         vec3 vD = normalize(vP); // per pixel, or the sun and moon are lost between the dome's corners
         float y = max(vD.y, 0.0);
         vec3 zen = mix(vec3(0.20,0.42,0.78), vec3(0.008,0.014,0.045), uNight), hor = mix(vec3(0.98,0.84,0.62), vec3(0.045,0.062,0.125), uNight), mid = mix(vec3(0.50,0.66,0.86), vec3(0.022,0.036,0.09), uNight);
+        float west = 0.5 + 0.5 * dot(normalize(vD.xz + 1e-5), normalize(uSun.xz)); // sunset burns brightest on the sun's side
+        hor = mix(hor, mix(vec3(1.0, 0.44, 0.28), vec3(1.25, 0.50, 0.13), west), uDusk); mid = mix(mid, mix(vec3(0.42, 0.26, 0.42), vec3(0.86, 0.36, 0.26), west), uDusk * 0.92); zen = mix(zen, vec3(0.13, 0.14, 0.36), uDusk * 0.8);
         vec3 c = mix(hor, mid, smoothstep(0.0, 0.18, y)); c = mix(c, zen, smoothstep(0.15, 0.75, y));
         if (vD.y < 0.0) c = hor * 0.95;
         // stars: one in a few cells of a fine grid over the sky, gently twinkling, hidden by cloud
@@ -638,6 +641,7 @@ function skyMaterial(sunDir) {
           float lit = 0.5 + 0.5 * fbm(cp * 1.7 + 3.0);
           vec3 ccol = mix(vec3(0.86, 0.80, 0.76), vec3(1.0, 0.95, 0.86), lit);
           ccol = mix(ccol, vec3(0.055, 0.07, 0.125) * (0.6 + lit), uNight);
+          ccol = mix(ccol, mix(vec3(0.52, 0.22, 0.30), vec3(1.25, 0.46, 0.20), lit * (0.35 + 0.65 * west)), uDusk);
           c = mix(c, ccol, cl * smoothstep(0.02, 0.22, vD.y) * 0.85);
         }
         float s = max(dot(vD, normalize(uSun)), 0.0);
@@ -1823,23 +1827,31 @@ export function createGarden(canvas, opts = {}) {
   const glowing = new Set(), DAY = { fog: horizon.clone(), sun: sun.color.clone(), sunI: sun.intensity, sky: hemi.color.clone(), gnd: hemi.groundColor.clone(), hemi: hemi.intensity, env: scene.environmentIntensity, far: farHills.color.clone() };
   const NIGHT = { fog: new THREE.Color().setRGB(0.045, 0.062, 0.125), sun: new THREE.Color('#a4bcff'), sunI: 2.3, sky: new THREE.Color('#6f8fdc'), gnd: new THREE.Color('#263052'), hemi: 0.95, env: 0.045, far: new THREE.Color().setRGB(0.03, 0.042, 0.09) };
   scene.traverse((o) => { const m = o.material; if (m?.emissive && (m.emissive.r + m.emissive.g + m.emissive.b > 0)) { m.userData.day = m.emissiveIntensity; glowing.add(m); } });
+  let hemiNow = hemi.intensity; const skyNow = hemi.color.clone(), EMBER = new THREE.Color('#ffb469'), DUSK = new THREE.Color('#ff8038'), ROSE = new THREE.Color('#d98a94'), DUSKHILL = new THREE.Color('#a8707c'), HAZE = new THREE.Color().setRGB(0.80, 0.34, 0.17);
   function applyNight() {
     const n = THREE.MathUtils.smoothstep(night, 0, 1), L = THREE.MathUtils.lerp;
     horizon.lerpColors(DAY.fog, NIGHT.fog, n); sun.color.lerpColors(DAY.sun, NIGHT.sun, n); sun.intensity = L(DAY.sunI, NIGHT.sunI, n);
     hemi.color.lerpColors(DAY.sky, NIGHT.sky, n); hemi.groundColor.lerpColors(DAY.gnd, NIGHT.gnd, n); hemi.intensity = L(DAY.hemi, NIGHT.hemi, n);
+    // the sun goes down in between: everything turns gold and rose, then blue
+    const dusk = Math.pow(Math.sin(Math.PI * Math.pow(night, 0.8)), 1.5); skyMat.uniforms.uDusk.value = water.uniforms.uDusk.value = dusk;
+    horizon.lerp(HAZE, dusk * 0.85); sun.color.lerp(DUSK, dusk * 0.85); sun.intensity *= 1 - dusk * 0.25; hemi.color.lerp(ROSE, dusk * 0.7);
     uLamp.value = n;
-    scene.environmentIntensity = L(DAY.env, NIGHT.env, n); farHills.color.lerpColors(DAY.far, NIGHT.far, n); scene.fog.color.copy(horizon);
+    scene.environmentIntensity = L(DAY.env, NIGHT.env, n); farHills.color.lerpColors(DAY.far, NIGHT.far, n).lerp(DUSKHILL, dusk * 0.8); scene.fog.color.copy(horizon);
     for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? m.userData.day * 0.32, n);
     for (const m of [skyMat, water, fmat, lampMat]) m.uniforms.uNight.value = n;
     sun.shadow.intensity = L(L(0.88, 0.62, n), 1, hall * n); // moonlight filters softly under the trees
     glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02;
     // day creatures go to roost
-    bfMesh.visible = n < 0.5; for (const b of [...birds, ...parrots]) b.g.visible = n < 0.5;
+    bfMesh.visible = n < 0.5; for (const b of [...birds, ...parrots]) b.g.visible = n < 0.5; peacocks.setAwake(n < 0.5);
+    hemiNow = hemi.intensity; skyNow.copy(hemi.color);
   }
   const setNight = (on, now) => { nightTo = on ? 1 : 0; if (now) { night = nightTo; applyNight(); } };
 
+  // peacocks on the walkways by day, fireworks over the tomb by night
+  const peacocks = createPeacocks(scene, heightAt), fireworks = createFireworks(scene, shared.uTime, fmat.uniforms.uScale, lowPower);
+
   // things a tap can land on (tiny things such as flowers and grass are found by distance instead)
-  const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, farCrownMesh, trunkMesh, fruitMesh];
+  const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, farCrownMesh, trunkMesh, fruitMesh, ...peacocks.hits];
 
   // the flower nearest a point in a bed, within reach of a fingertip
   function nearestFlower(x, z, maxD) {
@@ -1973,7 +1985,7 @@ export function createGarden(canvas, opts = {}) {
     });
   };
   const cypG = grouped(cypMesh), crownG = grouped(crownMesh), farG = grouped(farCrownMesh), trunkG = grouped(trunkMesh); grouped(fruitMesh);
-  const mirrored = [skyMesh, hillsNear, hillsFar, ...solids, ...cypG, ...crownG, ...(lowPower ? [] : [...farG, ...trunkG]), lamps, sun, hemi];
+  const mirrored = [skyMesh, hillsNear, hillsFar, ...solids, ...cypG, ...crownG, ...(lowPower ? [] : [...farG, ...trunkG]), lamps, fireworks.mesh, sun, hemi];
   for (const o of mirrored) o.layers.enable(1);
   mirrorCam.layers.set(1); mirrorCam.matrixAutoUpdate = false;
   const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
@@ -2004,7 +2016,8 @@ export function createGarden(canvas, opts = {}) {
     pe[2] = mirrorV.x; pe[6] = mirrorV.y; pe[10] = mirrorV.z + 1; pe[14] = mirrorV.w;
     mirrorCam.projectionMatrixInverse.copy(mirrorCam.projectionMatrix).invert();
     const bg = scene.background; scene.background = null;
-    renderer.setRenderTarget(mirrorRT); renderer.clear(); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null);
+    const pt = fmat.uniforms.uScale, full = pt.value; pt.value = full * h / renderer.domElement.height; // sparks and lamps keep their size in the smaller picture
+    renderer.setRenderTarget(mirrorRT); renderer.clear(); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null); pt.value = full;
     scene.background = bg;
   }
   // For phones that can't keep up: 1 = mirror redrawn less often, 2 = smaller mirror and fewer leaves, 3 = no mirror.
@@ -2013,9 +2026,10 @@ export function createGarden(canvas, opts = {}) {
     dressNear(); showBeds();
     const c = camera.position, inHall = Math.abs(c.x) < TOMB.half + 0.6 && Math.abs(c.z - TOMB.z) < TOMB.half + 0.6 && c.y > TERRACE.h && c.y < TERRACE.h + 13 ? 1 : 0;
     if (hall !== inHall) { hall = inHall > hall ? Math.min(1, hall + dt / 0.9) : Math.max(0, hall - dt / 0.9); if (night > 0) applyNight(); }
-    if (night !== nightTo) { night = nightTo > night ? Math.min(1, night + dt / 2.6) : Math.max(0, night - dt / 2.6); applyNight(); }
+    if (night !== nightTo) { night = nightTo > night ? Math.min(1, night + dt / 6.5) : Math.max(0, night - dt / 6.5); applyNight(); }
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
+    peacocks.update(dt, t, camera.position); const lit = fireworks.update(t); hemi.intensity = hemiNow + lit * 1.5; hemi.color.copy(skyNow).lerp(EMBER, Math.min(0.75, lit * 0.6));
     for (const b of birds) {
       const a = t * b.sp + b.ph;
       b.g.position.set(b.cx + Math.cos(a) * b.rad, b.h + Math.sin(t * 0.3 + b.ph) * 2, b.cz + Math.sin(a) * b.rad);
@@ -2053,5 +2067,5 @@ export function createGarden(canvas, opts = {}) {
     renderer.setRenderTarget(null); reflect(true);
   }
 
-  return { renderer, scene, camera, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
+  return { renderer, scene, camera, peacocks, fireworks, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
 }

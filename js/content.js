@@ -176,6 +176,7 @@ export const FLORA = [
 // What a tap on anything in the garden says. Plants reuse the FLORA texts;
 // places reuse PLACES; the rest are here.
 const EXTRA = {
+  peacock: { name: 'Peacock', kind: 'Bird', local: 'mor', text: 'Peacocks are native to India, and Mughal artists loved to paint them. The emperor Shah Jahan\'s most famous seat was called the Peacock Throne, after the jewelled peacocks on it. A male raises his long feathers and shivers them to show off, so stay a moment and watch.' },
   cenotaph: { name: 'The Cenotaph', kind: 'Inside the tomb', text: 'This marble block, called a cenotaph, marks the grave, but the body is not here. In great Mughal tombs such as Humayun\'s Tomb and the Taj Mahal, the real grave lies in a quiet chamber underneath, and the cenotaph in the hall above is the one visitors see.' },
   'tomb-inside': { name: 'The Tomb Hall', kind: 'Inside the tomb', text: 'The central hall is lined with white marble and rises high under the dome. Light comes in through the four great doorways and through stone screens called jali, carved with patterns of tiny holes, so the room stays cool and softly lit.' },
   dome: { name: 'The Marble Dome', kind: 'Building', text: 'A great onion-shaped dome of white marble crowns the tomb. It sits on a round base called a drum, and is topped by a gilded finial. Domes like this can be seen on Humayun\'s Tomb and the Taj Mahal.' },
