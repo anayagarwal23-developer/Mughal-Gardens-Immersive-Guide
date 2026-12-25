@@ -153,7 +153,7 @@ const WALK_HINT = finePointer
 if (finePointer) $('#hint').innerHTML = '<b>Drag</b> to look&ensp;·&ensp;<b>Scroll</b> to zoom&ensp;·&ensp;<b>Click</b> anything to learn about it';
 const LOOK_HINT = $('#hint').innerHTML;
 // how far back to stand to look at each kind of thing
-const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, fountain: 6, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4, peacock: 4.2 };
+const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, elephant: 6, fountain: 6, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4, peacock: 4.2 };
 
 // at night, a tap on the sky sends up a firework that bursts just there
 function skyTap(r) {
@@ -170,6 +170,7 @@ function onTap(cx, cy) {
   if (!hit) { closeCard(); skyTap(ray.ray); return; } // the sky
   const id = G.identify(hit, ray.ray);
   if (id === 'peacock') G.peacocks.court(hit.object);
+  if (id === 'elephant' && G.elephants.greet(hit.object)) { Sound.start(); Sound.trumpet(camera.position.distanceTo(hit.point)); }
   // in walk mode the terrace top is somewhere to walk to as well
   if (WALKABLE.has(id) || (mode === 'walk' && id === 'terrace-top')) {
     closeCard();
@@ -204,12 +205,16 @@ function onTap(cx, cy) {
   picked.position.set(gx, groundY + 0.08, gz); picked.material.opacity = 1; picked.userData.t = 0;
   picked.material.depthTest = false;
   picked.scale.setScalar(Math.max(0.6, Math.min(4, camera.position.distanceTo(hit.point) / 14)));
+  if (id === 'elephant') { // the ring goes round its feet, and close by the whole animal is shown above its card
+    const e = hit.object.parent.position, at = new THREE.Vector3(e.x, 2.5, e.z); picked.position.set(e.x, 0.08, e.z); picked.scale.setScalar(3.4); picked.material.depthTest = true;
+    if (mode === 'walk' && camera.position.distanceTo(at) < 13) { at.span = { low: 0, high: 5.6, r: 2.7 }; walk.facing = null; present = at; openCard(info, { point: at, id, arrived: true }); return; }
+  }
   openCard(info, { point: hit.point.clone(), id });
 }
 
 // walk (or fly down) to a spot; optionally turn to face something when you get there
 function goTo(x, z, face, onArrive) {
-  if (x < WALL_IN.x0 - 5 || x > WALL_IN.x1 + 5 || z < WALL_IN.z0 - 5 || z > WALL_IN.z1 + 12) { toast('That is outside the garden walls'); return; }
+  if (x < WALL_IN.x0 - 5 || x > WALL_IN.x1 + 5 || z < WALL_IN.z0 - 5 || z > WALL_IN.z1 + 15.5) { toast('That is outside the garden walls'); return; }
   [x, z] = clampWalk(x, z);
   if (mode === 'overview') {
     let look;
@@ -291,7 +296,12 @@ const tags = PLACES.map((pl) => {
 });
 const tmpV = new THREE.Vector3();
 const placed = [];
-const TAG_RANK = ['tomb', 'pool', 'beds', 'gate', 'qfountain', 'channel', 'cypress', 'terrace', 'wall', 'view'];
+const TAG_RANK = ['tomb', 'pool', 'elephant', 'beds', 'gate', 'qfountain', 'channel', 'cypress', 'terrace', 'wall', 'view'];
+// with the front wall between you and a place, its name shows only if you can see it through the gateway
+function behindGate([x, , z]) {
+  const c = camera.position, w = WALL_IN.z1; if (c.y > 8 || (c.z > w + 2) === (z > w + 2)) return false;
+  return [w - 3.6, w + 6].some((q) => Math.abs(c.x + (x - c.x) * (q - c.z) / (z - c.z)) > 3.3 && (q - c.z) * (q - z) < 0);
+}
 function updateTags() {
   const show = mode === 'overview' || mode === 'walk';
   placed.length = 0;
@@ -305,7 +315,7 @@ function updateTags() {
   for (const t of [...tags].sort((a, b) => byRank ? TAG_RANK.indexOf(a.pl.id) - TAG_RANK.indexOf(b.pl.id) : a.d - b.d)) {
     tmpV.copy(t.v).project(camera);
     const d = t.d;
-    const vis = show && tmpV.z < 1 && Math.abs(tmpV.x) < 1.05 && Math.abs(tmpV.y) < 1.05 && d < (mode === 'walk' ? 70 : 400) && d > 3 && !(t.pl.id === 'terrace' && mode === 'walk' && heightAt(walk.x, walk.z) > 1); // standing on the steps, their label would hang over the far gateway
+    const vis = show && !behindGate(t.pl.at) && tmpV.z < 1 && Math.abs(tmpV.x) < 1.05 && Math.abs(tmpV.y) < 1.05 && d < (mode === 'walk' ? 70 : 400) && d > 3 && !(t.pl.id === 'terrace' && mode === 'walk' && heightAt(walk.x, walk.z) > 1); // standing on the steps, their label would hang over the far gateway
     if (!vis) { if (t.on) { t.el.style.opacity = 0; t.el.style.pointerEvents = 'none'; t.on = false; } continue; }
     const sx = (tmpV.x + 1) / 2 * innerWidth, sy = (1 - tmpV.y) / 2 * innerHeight;
     t.w ||= t.el.offsetWidth || 120;
@@ -488,6 +498,14 @@ const Sound = (() => {
       const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = boomBuf; f.type = 'lowpass'; f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(70, t + 0.9);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); s.connect(f).connect(g).connect(master); s.start(t);
       for (let i = 0; i < 16; i++) { const c = ctx.createBufferSource(), h = ctx.createBiquadFilter(), k = ctx.createGain(), at = t + 0.75 + Math.random() * 1.3; c.buffer = stepBuf; h.type = 'highpass'; h.frequency.value = 2600; k.gain.setValueAtTime(0.012 + Math.random() * 0.014, at); k.gain.exponentialRampToValueAtTime(0.0003, at + 0.03); c.connect(h).connect(k).connect(master); c.start(at, 0, 0.04); }
+    },
+    trumpet(dist) { // a brassy call that climbs, wavers and falls away
+      if (!ctx || muted) return;
+      const t = ctx.currentTime + 0.55, v = Math.min(0.16, 1.6 / Math.max(6, dist)), g = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(1500, t + 0.35); f.frequency.linearRampToValueAtTime(800, t + 1.4); f.Q.value = 0.9;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.09); g.gain.setValueAtTime(v, t + 0.8); g.gain.exponentialRampToValueAtTime(0.0008, t + 1.5); f.connect(g).connect(master);
+      const lfo = ctx.createOscillator(), dep = ctx.createGain(); lfo.frequency.value = 27; dep.gain.value = 24; lfo.connect(dep); lfo.start(t); lfo.stop(t + 1.6);
+      for (const k of [1, 1.504, 2.01]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(260 * k, t); o.frequency.exponentialRampToValueAtTime(560 * k, t + 0.28); o.frequency.setValueAtTime(560 * k, t + 0.7); o.frequency.exponentialRampToValueAtTime(330 * k, t + 1.45); dep.connect(o.frequency); o.connect(f); o.start(t); o.stop(t + 1.6); }
+      const n = ctx.createBufferSource(), ng = ctx.createGain(); n.buffer = boomBuf ||= noiseBuf(1.6, true); ng.gain.value = 0.5; n.connect(ng).connect(f); n.start(t); n.stop(t + 1.5);
     },
     whoosh() {
       if (!ctx || muted) return;

@@ -1,7 +1,7 @@
 // Builds the 3D Mughal garden with three.js.
 import * as THREE from 'three';
 import { mergeGeometries } from './BufferGeometryUtils.js';
-import { createPeacocks, createFireworks, createFloats, createSunbeams, createChinars } from './wonders.js';
+import { createPeacocks, createFireworks, createFloats, createSunbeams, createChinars, createElephants } from './wonders.js';
 import { plant } from './postcard.js';
 
 // ---------- layout (metres) ----------
@@ -55,6 +55,14 @@ function wayRound(a, b, blocks) {
 const inDoorway = (x, z) => { const a = Math.abs(x), b = Math.abs(z - TOMB.z), m = Math.max(a, b); return Math.min(a, b) < 1.3 && m > TOMB.half - TOMB.wall - 0.7 && m < TOMB.half + 1.8; };
 const floorOf = (x, z) => inTomb(x, z, 0) || inDoorway(x, z) ? 'hall' : onTerrace(x, z) ? 'terrace' : onSteps(x, z) ? 'steps' : 'ground';
 export function walkRoute(fx, fz, tx, tz) {
+  // through the gateway: down one side of the passage and out onto the forecourt, or back in
+  const A0 = outsideGate(fz), B0 = outsideGate(tz);
+  if (A0 || B0) {
+    const lane = (x) => (x < 0 ? -1 : 1) * 2.3, far = GATE.out + 0.6;
+    if (A0 && B0) { const p = fz < GATE.out, q = tz < GATE.out; return p === q ? [[tx, tz]] : [[lane(p ? fx : tx), far], [tx, tz]]; }
+    if (A0) { const l = lane(fz < GATE.out ? fx : tx); return [...(fz < GATE.out ? [] : [[l, far]]), [l, GATE.in], ...walkRoute(l, GATE.in, tx, tz)]; }
+    const l = lane(tz < GATE.out ? tx : fx); return [...walkRoute(fx, fz, l, GATE.in), ...(tz < GATE.out ? [] : [[l, far]]), [tx, tz]];
+  }
   const rank = { ground: 0, steps: 1, terrace: 2, hall: 3 }, A = floorOf(fx, fz), B = floorOf(tx, tz);
   // the doorway nearest to a point outside the hall, as [outside, inside]
   const door = (x, z) => { const dx = x, dz = z - TOMB.z, d = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz) || 1]; return [TOMB.half + 3, TOMB.half - TOMB.wall - 1.2].map((r) => [d[0] * r, TOMB.z + d[1] * r]); };
@@ -118,7 +126,15 @@ export function floorAt(x, z) {
 // keeps a walking target out of solid things
 // trees in the garden, as [x, z, radius]: you walk round them, not into their crowns
 const TREES = [];
+// outside the gateway: its passage, 5 m wide, and the paved forecourt beyond, where the elephants wait
+const GATE = { in: WALL_IN.z1 - 1.5, out: WALL_IN.z1 + 7.6, x: 2.6, hx: 8.4, z1: WALL_IN.z1 + 14.4 };
+export const ELEPHANTS = [-1, 1].map((s) => ({ x: s * 6.1, y: 0, z: WALL_IN.z1 + 11, yaw: s * -(Math.PI / 2 + 0.5) }));
+export const outsideGate = (z) => z > GATE.in + 0.01;
 export function clampWalk(x, z) {
+  if (z > GATE.in && Math.abs(x) < 12) {
+    if (z < GATE.out && Math.abs(x) > GATE.x) { if (z > WALL_IN.z1 + 4) z = GATE.out; else if (Math.abs(x) < 4) x = Math.sign(x) * GATE.x; else z = GATE.in; }
+    if (z > GATE.in) { x = Math.max(-GATE.hx, Math.min(GATE.hx, x)); z = Math.min(GATE.z1, z); return avoidTrees(x, z); }
+  }
   x = Math.max(WALL_IN.x0 + 1.2, Math.min(WALL_IN.x1 - 1.2, x));
   z = Math.max(WALL_IN.z0 + 1.2, Math.min(WALL_IN.z1 - 1.5, z));
   const out = (cx, cz, hx, hz) => {
@@ -575,12 +591,12 @@ class Builder {
 const M4 = () => new THREE.Matrix4();
 
 // ---------- materials with swaying foliage ----------
-const shared = { uTime: { value: 0 } };
+const shared = { uTime: { value: 0 }, uFill: { value: 0.3 } };
 function swayMaterial(params, amount, leafy = false, cards = false) {
   const m = new THREE.MeshLambertMaterial(params);
   m.customProgramCacheKey = () => `sway ${amount} ${leafy} ${cards}`; // or plants would share one another's sway
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = shared.uTime;
+    sh.uniforms.uTime = shared.uTime; sh.uniforms.uFill = shared.uFill;
     // leaf cards are lit like the crown they sit on, whichever side of the card you see
     if (cards) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     if (leafy) {
@@ -589,7 +605,9 @@ function swayMaterial(params, amount, leafy = false, cards = false) {
         sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         float leaves = ln(vLeaf * 2.2) * 0.6 + ln(vLeaf * 6.5) * 0.4;
         diffuseColor.rgb *= 0.72 + leaves * 0.55;
-        diffuseColor.rgb += vec3(0.05, 0.04, -0.01) * smoothstep(0.6, 1.0, leaves);`);
+        diffuseColor.rgb += vec3(0.05, 0.04, -0.01) * smoothstep(0.6, 1.0, leaves);`)
+        // daylight finding its way through the leaves, in the tree's own colour, so the shaded side glows softly and is never black
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uFill;').replace(/^/, 'uniform float uFill;\n');
       sh.vertexShader = 'varying vec3 vLeaf;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
         #ifdef USE_INSTANCING
         vLeaf = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
@@ -1214,7 +1232,7 @@ export function createGarden(canvas, opts = {}) {
       for (const [ox, oy] of [[0, 0], [0, -S], [S, 0], [-S, 0]]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.quadraticCurveTo(x + ox + (q() - 0.5) * 12, y + oy + h / 2, x + ox + (q() - 0.5) * 8, y + oy + h); g.stroke(); }
     }
   });
-  const trunkMat = new THREE.MeshLambertMaterial({ color: '#8a6a50', map: barkTex, emissive: '#1a110a' });
+  const trunkMat = new THREE.MeshLambertMaterial({ color: '#b59b80', map: barkTex, emissive: '#2a2018' });
   const leafTile = foliageTile(false), needleTile = foliageTile(true); leafTile.anisotropy = needleTile.anisotropy = T.floor.anisotropy;
   // (the tiles are darker than white on average, so the colours are raised to match)
   const cypressMat = swayMaterial({ color: new THREE.Color('#34522a').multiplyScalar(1.55), map: needleTile, emissiveMap: needleTile }, 0.012, true);
@@ -1273,9 +1291,9 @@ export function createGarden(canvas, opts = {}) {
   for (let x = -24; x <= 24; x += 6) if (Math.abs(x) > 7) cyp.push([x, -55, 1.05]);
   // fruit trees inside beds, as a grid
   const kinds = [
-    { leaf: '#3d6b2a', fruit: '#e8922a', s: [2.2, 2.6] }, // orange
-    { leaf: '#2f5a22', fruit: '#d8b034', s: [3.0, 3.6] }, // mango
-    { leaf: '#4e7a2c', fruit: '#b8322a', s: [1.8, 2.2] }, // pomegranate
+    { leaf: '#4a7a30', fruit: '#e8922a', s: [2.2, 2.6] }, // orange
+    { leaf: '#3a6f2a', fruit: '#d8b034', s: [3.0, 3.6] }, // mango
+    { leaf: '#708a34', fruit: '#b8322a', s: [1.8, 2.2] }, // pomegranate
   ];
   BEDS.forEach(([x0, x1, z0, z1], bi) => {
     const kind = (bi + ((x0 < 0) ? 1 : 0)) % 3;
@@ -1289,6 +1307,7 @@ export function createGarden(canvas, opts = {}) {
   for (const [x, z] of cyp) TREES.push([x, z, 0.9]);
   // pomegranates are small, so their crowns hang at eye height: keep visitors outside the leaves, not just off the trunk
   for (const t of fruitTrees) TREES.push([t.x, t.z, t.kind === 3 ? 1.6 : t.kind === 2 ? t.s * 1.02 : t.s * 0.62]);
+  for (const e of ELEPHANTS) TREES.push([e.x, e.z, 2.5]);
   // outside the walls
   for (let i = 0; i < (lowPower ? 150 : 380); i++) {
     const a = r() * Math.PI * 2, d = 80 + Math.pow(r(), 1.4) * 330;
@@ -1429,6 +1448,7 @@ export function createGarden(canvas, opts = {}) {
   crownMesh.userData.what = (i) => treeId(fruitTrees[i]);
   const chinars = createChinars(scene, fruitTrees.filter((t) => t.kind === 3).map((t) => ({ x: t.x, y: heightAt(t.x, t.z), z: t.z, s: t.s, clear: (x, z) => !inBed(x, z) && heightAt(x, z) < 0.1 && x > WALL_IN.x0 + 0.3 && x < WALL_IN.x1 - 0.3 && z > WALL_IN.z0 + 0.3 && z < WALL_IN.z1 - 0.3 })), { sway: swayMaterial, canvasTex, boxUV, low: lowPower });
   const farCrownMesh = im(crownFar, leafMat, farCrowns.length, placeCrown(farCrowns));
+  dress(farCrownMesh, crownLeafGeo, leafCardMat, 1.1);
   farCrownMesh.userData.what = () => 'village-tree';
   // a soft dark patch on the ground under each tree, so trees sit in the ground instead of floating
   const blobTex = canvasTex(64, (g, s) => { const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); gr.addColorStop(0, '#fff'); gr.addColorStop(0.55, '#888'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, s, s); });
@@ -1928,8 +1948,8 @@ export function createGarden(canvas, opts = {}) {
     scene.environmentIntensity = L(DAY.env, NIGHT.env, n); farHills.color.lerpColors(DAY.far, NIGHT.far, n).lerp(DUSKHILL, dusk * 0.8); scene.fog.color.copy(horizon);
     for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? m.userData.day * 0.32, n);
     for (const m of [skyMat, water, fmat, lampMat]) m.uniforms.uNight.value = n;
-    sun.shadow.intensity = L(L(0.88, 0.62, n), 1, hall * n); // moonlight filters softly under the trees
-    glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02; floats?.show(night > 0.3); chinars.setNight(n);
+    sun.shadow.intensity = L(L(0.8, 0.62, n), 1, hall * n); // moonlight filters softly under the trees
+    glowMat.opacity = 0.7 * n; lamps.visible = glowMesh.visible = n > 0.02; floats?.show(night > 0.3); chinars.setNight(n); shared.uFill.value = 0.24 * (1 - n);
     // day creatures go to roost
     bfMesh.visible = n < 0.5; for (const b of [...birds, ...parrots]) b.g.visible = n < 0.5; peacocks.setAwake(n < 0.5);
     hemiNow = hemi.intensity; skyNow.copy(hemi.color); uBeam.value.copy(sun.color).multiplyScalar(sun.intensity / DAY.sunI * L(1, 0.35, n));
@@ -1939,11 +1959,12 @@ export function createGarden(canvas, opts = {}) {
 
   // peacocks on the walkways by day, fireworks over the tomb by night
   const peacocks = createPeacocks(scene, heightAt), fireworks = createFireworks(scene, shared.uTime, fmat.uniforms.uScale, lowPower);
+  const elephants = createElephants(scene, ELEPHANTS, { canvasTex, plant, low: lowPower });
   floats = createFloats(scene, lampMat, -0.1);
   const beams = createSunbeams(scene, sunDir, new THREE.Vector3(0, TERRACE.h, TOMB.z), TOMB.half - TOMB.wall, uBeam, shared.uTime, fmat.uniforms.uScale);
 
   // things a tap can land on (tiny things such as flowers and grass are found by distance instead)
-  const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, chinars.crown, chinars.trunk, farCrownMesh, trunkMesh, fruitMesh, ...peacocks.hits];
+  const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, chinars.crown, chinars.trunk, farCrownMesh, trunkMesh, fruitMesh, ...peacocks.hits, ...elephants.hits];
 
   // the flower nearest a point in a bed, within reach of a fingertip
   function nearestFlower(x, z, maxD) {
@@ -2038,6 +2059,7 @@ export function createGarden(canvas, opts = {}) {
     if (ax < 11.5 && Math.abs(z - tz) < 11.5 && y > TERRACE.h - 0.1) return 'tomb';
     if (ax < 5.2 && z > TERRACE.z1 - 0.5 && z < -51.5) return 'steps';
     if (x > TERRACE.x0 - 0.3 && x < TERRACE.x1 + 0.3 && z > TERRACE.z0 && z < TERRACE.z1 + 0.3) return y > TERRACE.h - 0.2 ? 'terrace-top' : 'terrace';
+    if (y < 0.3 && z > W.z1 - 4.5 && z < W.z1 + 15.3 && ax < 9.2 && (ax < 3.4 || z > W.z1 + 5.8)) return 'path';
     if (ax < 12 && z > W.z1 - 4.5) return y > 9.5 && ax > 8 ? 'chhatri-gate' : 'gate';
     for (const cx of [W.x0, W.x1]) for (const cz of [W.z0, W.z1]) if (Math.hypot(x - cx, z - cz) < 5) return 'tower';
     if (x < W.x0 + 0.25 || x > W.x1 - 0.25 || z < W.z0 + 0.25 || z > W.z1 - 0.25 || y > 1.2) return 'wall';
@@ -2122,7 +2144,7 @@ export function createGarden(canvas, opts = {}) {
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     peacocks.update(dt, t, camera.position); const lit = fireworks.update(t); hemi.intensity = hemiNow + lit * 1.5; hemi.color.copy(skyNow).lerp(EMBER, Math.min(0.75, lit * 0.6));
-    floats.update(t); chinars.update(t, c); beams.visible = c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
+    elephants.update(dt, t, c); floats.update(t); chinars.update(t, c); beams.visible = c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
     for (const b of birds) {
       const a = t * b.sp + b.ph;
       b.g.position.set(b.cx + Math.cos(a) * b.rad, b.h + Math.sin(t * 0.3 + b.ph) * 2, b.cz + Math.sin(a) * b.rad);
@@ -2160,5 +2182,5 @@ export function createGarden(canvas, opts = {}) {
     renderer.setRenderTarget(null); reflect(true);
   }
 
-  return { trees: treeSizes, renderer, scene, camera, peacocks, fireworks, sunrise, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
+  return { trees: treeSizes, renderer, scene, camera, peacocks, elephants, fireworks, sunrise, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
 }

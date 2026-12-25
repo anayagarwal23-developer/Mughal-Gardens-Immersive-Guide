@@ -11,7 +11,7 @@ export function planSVG(places, mini = false, trees = []) {
   // you are here: a dot with a cone showing which way you face (moved by app.js)
   const me = `<g class="me" style="display:none"><path class="cone" d="M0 0 L${-7 * k} ${-14 * k} A${15.6 * k} ${15.6 * k} 0 0 1 ${7 * k} ${-14 * k} Z"/><circle r="${3.4 * k}"/></g>`;
   if (mini) {
-    let s = `<svg viewBox="${W.x0 - 4} ${W.z0 - 4} ${W.x1 - W.x0 + 8} ${W.z1 - W.z0 + 12}" aria-hidden="true">`;
+    let s = `<svg viewBox="${W.x0 - 4} ${W.z0 - 4} ${W.x1 - W.x0 + 8} ${W.z1 - W.z0 + 20}" aria-hidden="true">`;
     s += r(W.x0 - 1.6, W.x1 + 1.6, W.z0 - 1.6, W.z1 + 1.6, 'wall') + r(W.x0, W.x1, W.z0, W.z1, 'pave');
     for (const [x0, x1, z0, z1] of bedRects()) s += `<rect x="${x0}" y="${z0}" width="${x1 - x0}" height="${z1 - z0}" fill="#7d9a4f" stroke="#f3ecdf" stroke-width="0.4"/>`;
     s += r(-1.2, 1.2, -52, W.z1 - 2, 'water') + r(W.x0 + 2, W.x1 - 2, -1.2, 1.2, 'water') + r(-7.6, 7.6, -7.6, 7.6, 'rim') + r(-7, 7, -7, 7, 'water');
@@ -105,6 +105,8 @@ export function planSVG(places, mini = false, trees = []) {
     up.push([y, g]); }
   s += up.sort((a, b) => a[0] - b[0]).map((u) => u[1]).join('');
 
+  // the two elephants waiting outside
+  for (const m of [-1, 1]) s += `<g transform="translate(${m * 30} ${W.z1 + 9.4}) scale(${m * -1.15} 1.15)"><ellipse cx=".5" cy="0" rx="5.6" ry=".7" fill="#23160f" opacity=".2"/><path d="M-4.4 0V-3.400C-5 -5.200 -4 -7 -1.800 -7.200C.4 -7.400 1.600 -7 2.600 -7.200C3.600 -8.300 5.700 -7.900 5.900 -6C6.100 -4.400 6.200 -3 6 -1.700C5.900 -.9 6.700 -.7 7 -1.200L7.500 -.8C6.900 .2 5 .2 5 -1.500C5 -2.600 4.900 -3.200 4.600 -3.700C4 -3.300 3.400 -3.200 2.900 -3.300V0H1.200V-2.500H-2.600V0Z" fill="#7d6f66" stroke="#4a3f38" stroke-width=".25"/><path d="M3.100 -6.900C2 -6.200 2 -4.400 2.900 -3.700C3.700 -4.400 4.100 -5.800 3.900 -6.700Z" fill="#94857a" stroke="#4a3f38" stroke-width=".2"/><path d="M5.200 -3.900C6 -3.300 6.900 -3.300 7.600 -3.900" stroke="#fbf6ec" stroke-width=".5" fill="none" stroke-linecap="round"/><circle cx="4.900" cy="-5.700" r=".25" fill="#1a1210"/><path d="M-3.300 -7H1.400V-3H-3.300Z" fill="#9c2126" stroke="#d9a336" stroke-width=".45"/><path d="M-3 -7.200H1V-8.500H-3ZM-2.800 -8.500V-11M.8 -8.500V-11" fill="#b8322e" stroke="#c8932e" stroke-width=".35"/><path d="M-3.400 -10.900C-2.600 -13 .6 -13 1.400 -10.900Z" fill="#9c2126" stroke="#d9a336" stroke-width=".4"/></g>`;
   s += me; // under the numbered pins, so it never covers one
   s += `<g class="compass" transform="translate(${W.x1 - 6} ${W.z1 + 9.5})"><circle r="4.6" fill="#fbf3e1" stroke="#d9b463" stroke-width=".5"/>${star(0, 0, 1.9, '#d9b463')}<path d="M0 -8.2 L1.5 -1 L0 .4 L-1.5 -1 Z"/><text x="-8" y="1.8">N</text></g>`;
   s += `<text class="lbl" x="0" y="${W.z1 + 13}">Entrance</text>`;

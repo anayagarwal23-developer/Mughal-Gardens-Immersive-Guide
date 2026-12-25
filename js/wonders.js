@@ -387,3 +387,113 @@ export function createChinars(scene, trees, { sway, canvasTex, boxUV, low }) {
     },
   };
 }
+
+// ---------- elephants ----------
+// Two of the emperor's elephants in ceremonial dress, waiting on the paving outside the gateway.
+// They flap their ears and swing their trunks; a tap on one and it lifts its trunk and trumpets.
+export function createElephants(scene, places, { canvasTex, plant, low }) {
+  const SKIN = '#85776c', DARK = '#64584f', PINK = '#a8877a', GOLD = '#d9a336', RED = '#a01f22', IVORY = '#efe4c8';
+  const solid = (g, color) => { const q = g.index ? g.toNonIndexed() : g, c = new THREE.Color(color), n = q.attributes.position.count; q.deleteAttribute('uv'); q.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3)); return q; };
+  const box = (w, h, d, x, y, z, c) => solid(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
+  const hoop = (r, w, x, y, z, c, sx = 1, sz = 1) => solid(new THREE.TorusGeometry(r, w, 6, 20).rotateX(Math.PI / 2).scale(sx, 1, sz).translate(x, y, z), c);
+  const mottle = (g, k = 0.13) => { const p = g.attributes.position, c = g.attributes.color; for (let i = 0; i < p.count; i++) { const s = 1 + k * (Math.sin(p.getY(i) * 23 + p.getZ(i) * 5) * 0.4 + Math.sin(p.getX(i) * 31 + p.getZ(i) * 27) * 0.35 + Math.min(0, p.getY(i) - 1.2) * 0.35); c.setXYZ(i, c.getX(i) * s, c.getY(i) * s, c.getZ(i) * s); } return g; };
+  const S = low ? 14 : 20;
+  const leg = (x, z, back) => mergeGeometries([
+    tube([[x * 0.86, 1.95, z, 0.3, 0.42, SKIN], [x, 1.45, z, 0.29, 0.34, SKIN], [x, 0.95, z + (back ? -0.05 : 0.02), 0.215, 0.235, SKIN], [x, 0.5, z + (back ? 0.02 : 0), 0.19, 0.2, SKIN], [x, 0.2, z, 0.205, 0.22, DARK], [x, 0.02, z + 0.02, 0.235, 0.255, DARK]], 14),
+    ...[-0.8, -0.27, 0.27, 0.8].map((a) => ball(x + Math.sin(a) * 0.215, 0.08, z + 0.02 + Math.cos(a) * 0.235, 0.052, 0.062, 0.04, '#cdbba4', 6, 5)), hoop(0.215, 0.024, x, 0.36, z, GOLD), hoop(0.205, 0.016, x, 0.44, z, GOLD)]);
+  const skinGeo = mottle(mergeGeometries([
+    tube([[0, 1.95, -1.62, 0.02, 0.02, SKIN], [0, 1.95, -1.56, 0.3, 0.36, SKIN], [0, 1.95, -1.38, 0.55, 0.64, SKIN], [0, 1.96, -1.05, 0.73, 0.82, SKIN], [0, 1.98, -0.55, 0.83, 0.92, SKIN], [0, 1.97, 0, 0.86, 0.95, SKIN], [0, 1.98, 0.5, 0.8, 0.9, SKIN], [0, 2.04, 0.95, 0.66, 0.79, SKIN], [0, 2.14, 1.3, 0.5, 0.64, SKIN], [0, 2.22, 1.6, 0.4, 0.5, SKIN]], S),
+    leg(0.46, 0.78), leg(-0.46, 0.78), leg(0.44, -0.98, true), leg(-0.44, -0.98, true),
+    tube([[0, 2.2, -1.56, 0.06, 0.06, SKIN], [0, 1.8, -1.72, 0.045, 0.045, SKIN], [0.04, 1.3, -1.74, 0.03, 0.03, SKIN], [0.06, 1.05, -1.72, 0.05, 0.05, '#2c2420'], [0.07, 0.86, -1.7, 0.01, 0.01, '#2c2420']], 8),
+  ]));
+  // the head turns about the neck
+  const headGeo = mottle(mergeGeometries([
+    ball(0, 0.02, 0.3, 0.43, 0.52, 0.5, SKIN, 18, 14), ball(0.17, 0.34, 0.26, 0.27, 0.29, 0.3, SKIN, 14, 10), ball(-0.17, 0.34, 0.26, 0.27, 0.29, 0.3, SKIN, 14, 10), ball(0, -0.12, 0.56, 0.31, 0.36, 0.3, SKIN, 14, 10), ball(0, -0.44, 0.42, 0.18, 0.16, 0.3, DARK, 10, 8),
+    ...[-1, 1].flatMap((s) => [ball(s * 0.36, 0.02, 0.54, 0.055, 0.06, 0.06, DARK, 8, 6), ball(s * 0.392, 0.022, 0.565, 0.028, 0.032, 0.035, '#120d0a', 8, 6), ball(s * 0.408, 0.034, 0.583, 0.007, 0.008, 0.008, '#fff', 5, 4),
+      tube([[s * 0.2, -0.24, 0.66, 0.06, 0.06, IVORY], [s * 0.25, -0.46, 0.86, 0.055, 0.055, IVORY], [s * 0.28, -0.56, 1.1, 0.045, 0.045, IVORY], [s * 0.26, -0.54, 1.34, 0.03, 0.03, IVORY], [s * 0.23, -0.46, 1.5, 0.006, 0.006, IVORY]], 10),
+      ball(s * 0.24, -0.41, 0.81, 0.078, 0.05, 0.05, GOLD, 10, 6), ball(s * 0.283, -0.555, 1.1, 0.06, 0.06, 0.03, GOLD, 10, 6)]),
+  ]), 0.1);
+  const earGeo = (() => { // fan-shaped, narrowing to a point below, with a pink, freckled edge
+    const sh = new THREE.Shape(); sh.moveTo(0, 0.3); sh.bezierCurveTo(0.2, 0.44, 0.52, 0.4, 0.62, 0.18); sh.bezierCurveTo(0.68, -0.05, 0.5, -0.32, 0.34, -0.62); sh.bezierCurveTo(0.2, -0.56, 0.06, -0.3, 0, -0.22);
+    const g = new THREE.ShapeGeometry(sh, 10).toNonIndexed(), p = g.attributes.position, c = new Float32Array(p.count * 3), a = new THREE.Color(SKIN), b = new THREE.Color(PINK), k = new THREE.Color();
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, -0.3 * x * x + 0.05 * Math.sin(y * 9) * x); k.copy(a).lerp(b, smooth(x, 0.3, 0.6) * 0.8); c.set([k.r, k.g, k.b], i * 3); }
+    g.deleteAttribute('uv'); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals(); return g; })();
+
+  // the great cloth over the back (jhool): crimson, bordered in gold, sprigged with flowers. Half is painted, hem at the bottom, spine at the top, and mirrored
+  const clothTex = canvasTex(512, (g, s) => {
+    g.fillStyle = '#8f1a20'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < 5; y++) for (let x = 0; x < 6; x++) { g.save(); g.translate(s * (x + (y % 2 ? 0.5 : 0) + 0.25) / 6, s * 0.72 - y * s * 0.155); g.scale(0.56, 0.62); plant(g, (x + y) % 4); g.restore(); }
+    const band = (d, w, c) => { g.fillStyle = c; g.fillRect(0, s - d - w, s, w); g.fillRect(d, 0, w, s - d); g.fillRect(s - d - w, 0, w, s - d); };
+    band(26, 58, '#17443f'); band(22, 6, '#e6b64a'); band(84, 6, '#e6b64a'); band(94, 3, '#f3e3bd');
+    const dot = (x, y) => { g.save(); g.translate(x, y); for (let i = 0; i < 6; i++) { g.rotate(1.0472); g.fillStyle = '#e9c465'; g.beginPath(); g.ellipse(12, 0, 9, 5, 0, 0, 7); g.fill(); } g.fillStyle = '#c23a2c'; g.beginPath(); g.arc(0, 0, 6, 0, 7); g.fill(); g.restore(); };
+    for (let i = 0; i < 10; i++) { dot(55 + i * (s - 110) / 9, s - 55); if (i < 9) { dot(55, i * (s - 110) / 9); dot(s - 55, i * (s - 110) / 9); } }
+    for (let x = 0; x < s; x += 9) { g.fillStyle = x % 18 ? '#d79a2c' : '#f2cf74'; g.fillRect(x, s - 22, 8, 22); }
+  });
+  clothTex.wrapT = THREE.MirroredRepeatWrapping; clothTex.anisotropy = 4;
+  const clothGeo = (() => { // hangs over the back like a saddle cloth, in soft folds below
+    const pts = []; for (let i = 0; i <= 8; i++) pts.push([0.93, 1.02 + i * 0.105]); for (let i = 1; i <= 14; i++) { const a = i / 14 * Math.PI; pts.push([Math.cos(a) * 0.93, 1.9 + Math.sin(a) * 1.09]); } for (let i = 1; i <= 8; i++) pts.push([-0.93, 1.9 - i * 0.11]);
+    const run = [0]; for (let i = 1; i < pts.length; i++) run.push(run[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); const L = run[run.length - 1], NZ = 16, pos = [], uv = [], idx = [];
+    pts.forEach(([x, y], i) => { for (let j = 0; j <= NZ; j++) { const u = j / NZ, z = -1.12 + u * 1.75, hang = Math.max(0, (1.75 - y) / 0.75), k = 1 - 0.05 * Math.pow(Math.abs(u * 2 - 1), 3); pos.push(x * k * (1 + hang * 0.035 * Math.sin(z * 11)), 1.9 + (y - 1.9) * (y > 1.9 ? k : 1), z); uv.push(u, run[i] / L * 2); if (i && j) { const n = i * (NZ + 1) + j, m = n - NZ - 1; idx.push(m - 1, n - 1, m, m, n - 1, n); } } });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; })();
+  // the howdah: a gilded seat with a cushioned floor and a domed canopy on four slender posts; and ropes and bells
+  const y0 = 3.02, dome = new THREE.SphereGeometry(1, 20, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.64, 0.42, 0.8).translate(0, y0 + 1.42, -0.25);
+  const gearGeo = mergeGeometries([
+    box(1.16, 0.09, 1.42, 0, y0, -0.25, '#7d4a22'), box(1.2, 0.04, 1.46, 0, y0 + 0.06, -0.25, GOLD), ball(0, y0 + 0.1, -0.25, 0.5, 0.13, 0.62, '#b8322e', 12, 6),
+    ...[-1, 1].flatMap((s) => [box(0.05, 0.3, 1.4, s * 0.56, y0 + 0.24, -0.25, RED), box(0.07, 0.045, 1.44, s * 0.56, y0 + 0.41, -0.25, GOLD), box(0.07, 0.03, 1.44, s * 0.56, y0 + 0.13, -0.25, GOLD), box(1.12, 0.3 + (s < 0 ? 0.14 : -0.1), 0.05, 0, y0 + 0.24 + (s < 0 ? 0.07 : -0.05), -0.25 + s * 0.69, RED), box(1.16, 0.045, 0.07, 0, y0 + (s < 0 ? 0.55 : 0.36), -0.25 + s * 0.69, GOLD),
+      ...[0, 1, 2, 3, 4].map((i) => ball(s * 0.595, y0 + 0.27, -0.77 + i * 0.26, 0.015, 0.075, 0.075, GOLD, 8, 6)),
+      ...[-1, 1].map((e) => tube([[s * 0.53, y0 + 0.05, -0.25 + e * 0.66, 0.028, 0.028, GOLD], [s * 0.53, y0 + 0.75, -0.25 + e * 0.66, 0.02, 0.02, GOLD], [s * 0.53, y0 + 1.44, -0.25 + e * 0.66, 0.028, 0.028, GOLD]], 7))]),
+    solid(dome, '#a9252a'), solid(new THREE.TorusGeometry(1, 0.035, 6, 28).rotateX(Math.PI / 2).scale(0.65, 1.2, 0.81).translate(0, y0 + 1.42, -0.25), GOLD),
+    ...Array.from({ length: 22 }, (_, i) => { const a = i / 22 * 6.2832; return ball(Math.cos(a) * 0.65, y0 + 1.33, -0.25 + Math.sin(a) * 0.81, 0.026, 0.07, 0.026, i % 2 ? GOLD : IVORY, 5, 4); }),
+    ...[0, 1, 2, 3].map((i) => solid(new THREE.TorusGeometry(1, 0.016, 4, 20, Math.PI).rotateY(i * Math.PI / 4).scale(0.645, 0.425, 0.805).translate(0, y0 + 1.42, -0.25), GOLD)),
+    ball(0, y0 + 1.88, -0.25, 0.07, 0.07, 0.07, GOLD), ball(0, y0 + 1.99, -0.25, 0.04, 0.06, 0.04, GOLD), tube([[0, y0 + 2.02, -0.25, 0.02, 0.02, GOLD], [0, y0 + 2.2, -0.25, 0.003, 0.003, GOLD]], 6),
+    // a collar of gold with a bell on each side
+    solid(new THREE.TorusGeometry(1, 0.04, 6, 26).scale(0.62, 0.75, 1.3).rotateX(-0.12).translate(0, 2.08, 1.08), GOLD), ...[-0.9, -0.45, 0, 0.45, 0.9].map((a) => ball(Math.sin(a) * 0.62, 2.08 - Math.cos(a) * 0.79, 1.18, 0.06, 0.085, 0.06, GOLD, 8, 6)),
+  ]);
+  // the cloth over the forehead, coming to a point between the eyes
+  const browGeo = (() => {
+    const N = 10, pos = [], col = [], idx = [], c = new THREE.Color(), v = new THREE.Vector3();
+    const surf = (x, y) => { let z = 0; for (const [cx, cy, cz, a, b, d] of [[0, 0.02, 0.3, 0.43, 0.52, 0.5], [0.17, 0.34, 0.26, 0.27, 0.29, 0.3], [-0.17, 0.34, 0.26, 0.27, 0.29, 0.3], [0, -0.12, 0.56, 0.31, 0.36, 0.3]]) { const k = 1 - ((x - cx) / a) ** 2 - ((y - cy) / b) ** 2; if (k > 0) z = Math.max(z, cz + d * Math.sqrt(k)); } return z; };
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) { const t = i / N, w = 0.36 * Math.pow(1 - t, 0.8) + 0.012, e = j / N * 2 - 1, x = e * w, y = 0.5 - t * 0.62; v.set(x, y, surf(x, y) + 0.03); pos.push(v.x, v.y, v.z); const edge = Math.max(Math.abs(e), i === 0 ? 0 : 0) > 0.78 || t > 0.93; c.set(edge ? GOLD : (i + j) % 4 === 0 && (i - j + 20) % 4 === 0 ? '#f0cf78' : '#8f1a20'); col.push(c.r, c.g, c.b); if (i && j) { const n = i * (N + 1) + j, m = n - N - 1; idx.push(m - 1, n - 1, m, m, n - 1, n); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; })();
+
+  const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, emissive: '#1b1613' }), gear = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25, side: THREE.DoubleSide, emissive: '#1a0e06' }), cloth = new THREE.MeshStandardMaterial({ map: clothTex, roughness: 0.8, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: clothTex, emissiveIntensity: 0.1 });
+  const NR = 18, NS = 12, hitGeo = new THREE.BoxGeometry(2, 3.6, 4.6).translate(0, 2, 0.4);
+  const herd = places.map(({ x, y, z, yaw }, i) => {
+    const g = new THREE.Group(), head = new THREE.Group(); head.position.set(0, 2.36, 1.42);
+    const ears = [-1, 1].map((s) => { const e = new THREE.Mesh(earGeo, skin); e.position.set(s * 0.38, 0.16, 0.16); e.scale.set(s, 1, 1); head.add(e); return e; });
+    const tg = new THREE.BufferGeometry(), tp = new Float32Array((NR + 1) * NS * 3), tc = new Float32Array(tp.length), idx = [], c = new THREE.Color(), pink = new THREE.Color(PINK);
+    for (let r = 0; r <= NR; r++) for (let s = 0; s < NS; s++) { c.set(SKIN).lerp(pink, smooth(r / NR, 0.35, 1) * 0.45).multiplyScalar(r % 2 ? 0.86 : 1.04); tc.set([c.r, c.g, c.b], (r * NS + s) * 3); if (r) { const a = (r - 1) * NS + s, b = (r - 1) * NS + (s + 1) % NS; idx.push(a, b, a + NS, b, b + NS, a + NS); } }
+    tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('color', new THREE.BufferAttribute(tc, 3)); tg.setIndex(idx);
+    const trunk = new THREE.Mesh(tg, skin); trunk.frustumCulled = false; head.add(new THREE.Mesh(headGeo, skin), new THREE.Mesh(browGeo, gear), trunk);
+    const hit = new THREE.Mesh(hitGeo, skin); hit.visible = false; hit.userData.what = () => 'elephant';
+    g.add(new THREE.Mesh(skinGeo, skin), new THREE.Mesh(clothGeo, cloth), new THREE.Mesh(gearGeo, gear), head, hit);
+    g.traverse((o) => { if (o.isMesh && o !== hit) { o.castShadow = true; o.receiveShadow = true; } });
+    g.position.set(x, y, z); g.rotation.y = yaw; g.scale.setScalar(1.08); scene.add(g);
+    return { g, head, ears, trunk, tp, hit, ph: i * 2.3 + 0.4, up: 0, want: 0 };
+  });
+  const pose = (e, t) => {
+    const u = smooth(e.up, 0, 1), sway = Math.sin(t * 0.7 + e.ph) * (1 - u), p = e.tp; let x = 0, y = -0.1, z = 0.72, k = 0;
+    for (let r = 0; r <= NR; r++) {
+      const q = r / NR, low_ = -1.02 - 0.62 * smooth(q, 0, 0.35) + (1.5 + 0.35 * Math.sin(t * 0.9 + e.ph)) * Math.pow(q, 5) + 0.12 * Math.sin(t * 0.55 + e.ph) * q, high = -0.75 + 3.0 * smooth(q, 0.02, 0.62) - 0.9 * smooth(q, 0.62, 1), a = lerp(low_, high, u), side = sway * 0.22 * q;
+      const dy = Math.sin(a), dz = Math.cos(a), rad = lerp(0.235, 0.068, Math.pow(q, 0.62)) * (r % 2 ? 0.975 : 1.02) * (r === NR ? 0.7 : 1);
+      for (let s = 0; s < NS; s++, k++) { const b = s / NS * 6.2832, cx = Math.cos(b) * rad, cy = Math.sin(b) * rad; p[k * 3] = x + cx; p[k * 3 + 1] = y + dz * cy; p[k * 3 + 2] = z - dy * cy; }
+      const len = 1.98 / NR; x += side * len; y += dy * len; z += dz * len;
+    }
+    const geo = e.trunk.geometry; geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+    e.head.rotation.set(-0.2 * u + Math.sin(t * 0.6 + e.ph) * 0.03, Math.sin(t * 0.33 + e.ph * 2) * 0.13 * (1 - u), 0);
+    const flap = Math.pow(0.5 + 0.5 * Math.sin(t * 1.5 + e.ph), 2) * (0.45 + 0.55 * smooth(Math.sin(t * 0.31 + e.ph), -0.2, 0.5));
+    e.ears.forEach((m, i) => { const s = i ? 1 : -1; m.rotation.set(0, s * (0.95 - 0.75 * flap - 0.5 * u), s * 0.06); });
+  };
+  herd.forEach((e) => pose(e, 0));
+  return {
+    hits: herd.map((e) => e.hit),
+    greet(hit) { const e = herd.find((q) => q.hit === hit); if (!e || e.want > 0) return false; e.want = 3.6; return true; },
+    update(dt, t, cam) {
+      for (const e of herd) {
+        const d = Math.hypot(cam.x - e.g.position.x, cam.z - e.g.position.z);
+        if (e.want > 0) e.want -= dt; e.up = THREE.MathUtils.clamp(e.up + (e.want > 0 ? dt / 0.9 : -dt / 1.5), 0, 1);
+        if (d < 60 && cam.y < 40 && e.g.visible) pose(e, t);
+      }
+    },
+  };
+}
