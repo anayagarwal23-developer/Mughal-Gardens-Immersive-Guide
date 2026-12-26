@@ -14,6 +14,7 @@
 <link rel="modulepreload" href="js/garden.js">
 <link rel="modulepreload" href="js/wonders.js">
 <link rel="modulepreload" href="js/making.js">
+<link rel="modulepreload" href="js/inlay.js">
 </head>
 <body data-mode="overview" class="welcoming">
 <canvas id="scene" aria-label="3D view of a Mughal garden"></canvas>
@@ -165,10 +166,29 @@
   </div>
 </section>
 
+<!-- inlay your own flower -->
+<section id="inlay" class="sheet inlay" aria-label="Inlay your own flower">
+  <div class="sheethead"><div><span class="kicker">In the workshop</span><h2 class="display">Inlay a flower</h2></div><button class="round close" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+  <div class="inlaybody">
+    <canvas id="inlayCanvas" role="img" aria-label="A marble slab with a flower cut into it. Touch a hollow to set the stone you have chosen"></canvas>
+    <div class="inlayside">
+      <p id="inlayTip" class="inlaytip" aria-live="polite"></p>
+      <div id="stones" class="stones" role="group" aria-label="Stones"></div>
+      <p id="stoneName" class="stonename"></p>
+      <div class="inlaybtns">
+        <button id="inlayNext" class="btn soft">Next flower</button>
+        <button id="inlaySave" class="btn primary">Finish it for me</button>
+      </div>
+      <details class="inlayhow"><summary>How the real ones were made</summary><p>The Mughals called this parchin kari. A craftsman scratched the pattern on the marble and cut each hollow by hand. Slivers of stone were ground on a wheel until they fitted exactly, then glued in and polished until the whole surface was smooth. The stones came from far away: lapis lazuli from Afghanistan, turquoise from Tibet, carnelian from Arabia. The finest work is inside the Taj Mahal.</p></details>
+    </div>
+  </div>
+</section>
+
 <section id="flora" class="sheet" aria-label="Flowers and trees">
   <div class="sheethead"><div><span class="kicker">In the beds</span><h2 class="display">Flowers &amp; trees</h2></div><button class="round close" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
   <div class="sheetbody">
     <p class="lead">Plants the Mughals loved and planted in their gardens. The word in italics is the name used in Persian or Hindi.</p>
+    <button id="inlayOpen" class="inlayopen"><canvas width="150" height="200" aria-hidden="true"></canvas><span><b class="display">Inlay your own flower</b><small>Set lapis, jade and carnelian into white marble, as the craftsmen of the Taj Mahal did, and keep the picture.</small></span><svg aria-hidden="true"><use href="#i-next"/></svg></button>
     <div id="floraGrid" class="floragrid"></div>
   </div>
 </section>
@@ -185,6 +205,7 @@
       <li><span class="howicon"><svg aria-hidden="true"><use href="#i-pin"/></svg></span><span>Tap a <b>name tag</b> to read about a place.</span></li>
       <li><span class="howicon"><svg aria-hidden="true"><use href="#i-flower"/></svg></span><span>Tap a <b>flower or tree</b> to read about it.</span></li>
       <li><span class="howicon"><svg aria-hidden="true"><use href="#i-camera"/></svg></span><span>The <b>camera</b> makes a postcard of what you see, to save or share.</span></li>
+      <li><span class="howicon"><svg aria-hidden="true"><use href="#i-flower"/></svg></span><span>In <b>Plants</b>, or at the tomb, you can <b>inlay your own flower</b> in marble.</span></li>
       <li><span class="howicon"><svg aria-hidden="true"><use href="#i-moon"/></svg></span><span>The button at the top changes the <b>time of day</b>: morning, day, evening or night. Slide the sun slowly to watch it rise or set. In the evening and at night, tap the sky for fireworks; in the morning and by day, tap it for rain.</span></li>
       <li><span class="howicon"><svg aria-hidden="true"><use href="#i-above"/></svg></span><span><b>Above</b> shows the whole garden; pinch to zoom.</span></li>
       <li><span class="howicon"><svg aria-hidden="true"><use href="#i-build"/></svg></span><span>From above, <b>Watch it being built</b> starts with bare ground and raises the garden step by step.</span></li>
