@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createGarden, heightAt, floorAt, clampWalk, avoidTrees, WALL_IN, TOMB, walkRoute, stepWalk, CANOPY, onCarpet } from './garden.js';
+import { createGarden, heightAt, floorAt, clampWalk, avoidTrees, WALL_IN, TOMB, walkRoute, smoothWay, stepWalk, CANOPY, onCarpet } from './garden.js';
 import { STEPS } from './making.js';
 import { MAKING, WATER, TOUR, PLACES, FLORA, describe } from './content.js';
 import { PAGE, drawPage } from './postcard.js';
@@ -26,7 +26,7 @@ const EYE = 1.65;
 let mode = 'overview'; // overview | walk | fly | tour
 const orbit = { yaw: 0.65, pitch: 0.62, dist: 175, target: new THREE.Vector3(0, 0, -14) };
 let baseFov = 64;
-const walk = { x: 0, z: 55, yaw: 0, pitch: 0.06, y: EYE, tx: null, tz: null };
+const walk = { x: 0, z: 55, yaw: 0, pitch: 0.06, y: EYE, tx: null, tz: null, pace: 0, spin: 0 };
 let fly = null;
 let lastInput = performance.now();
 
@@ -286,9 +286,9 @@ function goTo(x, z, face, onArrive) {
     return;
   }
   // round the pools and buildings, up the steps, through the doorways
-  const route = walkRoute(walk.x, walk.z, x, z);
+  const route = smoothWay(walk.x, walk.z, walkRoute(walk.x, walk.z, x, z));
   layTrail(route);
-  walk.sit = false; [walk.tx, walk.tz] = route.shift(); walk.route = route;
+  walk.sit = false; [walk.tx, walk.tz] = route.shift(); walk.route = route; walk.best = Infinity; walk.held = 0;
   walk.face = face || null; walk.autoTurn = true; walk.arrive = onArrive || null;
   hoverMark = false; marker.position.set(x, floorAt(x, z) + 0.06, z); marker.material.opacity = 0.95; marker.scale.setScalar(1);
   Sound.click();
@@ -1123,26 +1123,38 @@ function loop(now) {
     const wantFov = walk.fov || baseFov;
     if (Math.abs(camera.fov - wantFov) > 0.05 && Math.abs(viewOff) < 1) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
     if (walk.tx !== null) {
-      const dx = walk.tx - walk.x, dz = walk.tz - walk.z, d = Math.hypot(dx, dz) || 1e-6; // never exactly 0: it is divided by below
-      const last = !walk.route?.length; let left = d; // only slow down for the end of the walk, not at every corner
-      if (!last) { let px = walk.tx, pz = walk.tz; for (const [qx, qz] of walk.route) { left += Math.hypot(qx - px, qz - pz); px = qx; pz = qz; } }
+      const way = [[walk.tx, walk.tz], ...(walk.route || [])];
+      let left = 0; { let px = walk.x, pz = walk.z; for (const [qx, qz] of way) { left += Math.hypot(qx - px, qz - pz); px = qx; pz = qz; } }
+      // look a little way ahead along the walk: the view turns into a bend before we reach it, and we slow down for it
+      let ax = walk.x, az = walk.z, ahead = Math.min(left, 2.2 + walk.pace * 0.42);
+      for (const [qx, qz] of way) { const l = Math.hypot(qx - ax, qz - az); if (l >= ahead) { ax += (qx - ax) / (l || 1) * ahead; az += (qz - az) / (l || 1) * ahead; break; } ahead -= l; ax = qx; az = qz; }
+      const aim = Math.atan2(walk.x - ax, walk.z - az), off = Math.abs(Math.atan2(Math.sin(aim - walk.yaw), Math.cos(aim - walk.yaw)));
       const h = heightAt(walk.x, walk.z), climbing = h > 0.05 && h < 4.45; // take the steps at a calmer pace
-      const sp = Math.max(4.2, Math.min(climbing ? 5.5 : 14, left * 0.9));
-      if (d < (last ? 0.15 : 0.3)) { if (walk.route?.length) [walk.tx, walk.tz] = walk.route.shift(); else { walk.tx = walk.tz = null; const a = walk.arrive; walk.arrive = null; if (a) setTimeout(a, 350); } }
-      if (walk.tx === null && walk.face) walk.facing = walk.face;
-      else {
-        const s = Math.min(d, sp * dt * Math.min(1, left / 1.2 + 0.35));
-        let nx = walk.x + dx / d * s, nz = walk.z + dz / d * s;
-        const [ax, az] = avoidTrees(nx, nz);
-        // pushed by a tree: step sideways round it rather than stopping dead
-        if (ax !== nx || az !== nz) { const px = -dz / d, pz = dx / d, sgn = Math.sign((ax - nx) * px + (az - nz) * pz) || 1; nx = ax + px * sgn * s * 0.6; nz = az + pz * sgn * s * 0.6; [nx, nz] = avoidTrees(nx, nz); }
-        walk.x = nx; walk.z = nz;
-        // turn gently to face the way we are walking, like Street View
-        if (walk.autoTurn && d > 2) turnToward(Math.atan2(-dx, -dz), dt * 2.2);
-        // gently turn toward where we are going if it's off to the side
-        stepAcc += s; if (stepAcc > 1.4) { stepAcc = 0; Sound.step(); }
+      let want = Math.min(climbing ? 5.5 : 13, 0.5 + left * 1.05); if (walk.autoTurn) want = Math.min(want, Math.max(2.4, want * (1 - 0.6 * Math.min(1, off / 1.1))));
+      walk.pace += (want - walk.pace) * Math.min(1, dt * (want > walk.pace ? 2.4 : 5)); // gather speed and lose it gently
+      let s = Math.min(left, walk.pace * dt), nx = walk.x, nz = walk.z; stepAcc += s;
+      for (;;) { // along the line, through as many of its points as this step reaches
+        const l = Math.hypot(walk.tx - nx, walk.tz - nz);
+        if (l > s && l > 0.02) { nx += (walk.tx - nx) / l * s; nz += (walk.tz - nz) / l * s; break; }
+        nx = walk.tx; nz = walk.tz; s -= Math.min(s, l);
+        if (walk.route?.length) [walk.tx, walk.tz] = walk.route.shift(); else { walk.tx = walk.tz = null; break; }
       }
-    }
+      // a tree in the way: ease round it on the side we are already on
+      const [cx, cz] = avoidTrees(nx, nz);
+      if (cx !== nx || cz !== nz) {
+        const mx = nx - walk.x, mz = nz - walk.z, m = Math.hypot(mx, mz) || 1e-6, px = -mz / m, pz = mx / m, sgn = Math.sign((cx - nx) * px + (cz - nz) * pz) || 1;
+        [nx, nz] = avoidTrees(cx + px * sgn * m * 0.6, cz + pz * sgn * m * 0.6);
+      }
+      // held up (a point of the walk lies behind something): go on to the next one
+      if (left < walk.best - 0.05) { walk.best = left; walk.held = 0; } else if ((walk.held += dt) > 1.2) { walk.held = 0; walk.best = Infinity; if (walk.route?.length) [walk.tx, walk.tz] = walk.route.shift(); else walk.tx = walk.tz = null; }
+      walk.x = nx; walk.z = nz;
+      if (walk.tx === null) { walk.pace = 0; if (walk.face) walk.facing = walk.face; const a = walk.arrive; walk.arrive = null; if (a) setTimeout(a, 350); }
+      else { // the head turns smoothly too: it starts and stops turning gently, and never whips round
+        const d = walk.autoTurn && left > 1.6 ? Math.atan2(Math.sin(aim - walk.yaw), Math.cos(aim - walk.yaw)) : 0;
+        walk.spin += (THREE.MathUtils.clamp(d * 3, -2.2, 2.2) - walk.spin) * Math.min(1, dt * 6); walk.yaw += walk.spin * dt;
+      }
+      if (stepAcc > 1.4) { stepAcc = 0; Sound.step(); }
+    } else walk.pace = walk.spin = 0;
     if (present && card.classList.contains('open')) { if (walk.tx !== null || keys.size) present = null; else framePlant(dt); }
     // after arriving, turn to look at what was tapped
     if (walk.facing && walk.tx === null) {

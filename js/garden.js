@@ -58,6 +58,59 @@ function wayRound(a, b, blocks) {
   }
   const out = []; for (let v = 1; v > 0; v = from[v]) out.unshift(nodes[v]); return out;
 }
+// On the ground people keep to the walkways, as visitors would: the way is found along the middle of the paths and round the
+// paving of the pools. Going over a flower bed or along a water channel counts as much longer than it is, so it only
+// happens when the place that was tapped is itself in a bed.
+const PATH_NODES = (() => {
+  const n = [], X = [-55.2, -28.5, -3.3, 3.3, 28.5, 55.2];
+  for (const x of X) for (const z of [-51, -27.5, -3.3, 3.3, 28.5, 55.6]) if (Math.hypot(x, z) > 9 && !QF.some(([a, b]) => a === x && b === z)) n.push([x, z]);
+  for (const s of [-1, 1]) { n.push([s * 55.2, -54]); for (const q of [-1, 1]) n.push([s * 8.8, q * 8.8], [s * 3.3, q * 9], [s * 9, q * 3.3]); }
+  for (const [x, z] of QF) { for (const s of [-1, 1]) { n.push([x, z + s * 3.7], [x + s * 3.7, z]); for (const q of [-1, 1]) n.push([x + s * 2.7, z + q * 2.7]); } }
+  return n;
+})();
+const wayCost = new Map(); // between two fixed points it never changes
+function stretch(p, q) { // how long the straight line from p to q feels
+  const L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.ceil(L / 0.6)); let off = 0;
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t, ax = Math.abs(x), az = Math.abs(z);
+    if (inBed(x, z)) off += 5; else if ((ax < 1.5 && az > 8 && z > -52 && z < WALL_IN.z1 - 2) || (az < 1.5 && ax > 8 && ax < WALL_IN.x1 - 2)) off += 1.5; }
+  return L * (1 + off / n);
+}
+function alongPaths(a, b) {
+  const blocks = BLOCKS.ground, clear = (p, q) => !blocks.some((k) => crosses(p[0], p[1], q[0], q[1], k)), N = PATH_NODES.length;
+  const extra = [];
+  for (const [x, z] of [a, b]) { // the ways out of the bed we are in, and the far side of the channel
+    for (const [x0, x1, z0, z1] of BEDS) if (x > x0 && x < x1 && z > z0 && z < z1) extra.push([x0 - 1.2, z], [x1 + 1.2, z], [x, z0 - 1.2], [x, z1 + 1.2]);
+    if (Math.abs(x) < 5.2) extra.push([-Math.sign(x) * 3.3, z]); if (Math.abs(z) < 5.2) extra.push([x, -Math.sign(z) * 3.3]);
+  }
+  const nodes = [...PATH_NODES, a, b, ...extra.filter(([x, z]) => !blocks.some((k) => x > k[0] && x < k[1] && z > k[2] && z < k[3]))], A = N, B = N + 1;
+  const dist = nodes.map(() => Infinity), from = nodes.map(() => -1), done = nodes.map(() => false); dist[A] = 0;
+  for (;;) {
+    let u = -1; for (let i = 0; i < nodes.length; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+    if (u < 0) return wayRound(a, b, blocks);
+    if (u === B) break;
+    done[u] = true;
+    for (let v = 0; v < nodes.length; v++) if (!done[v]) {
+      const p = nodes[u], q = nodes[v], L = Math.hypot(p[0] - q[0], p[1] - q[1]); if (dist[u] + L >= Math.min(dist[v], dist[B])) continue;
+      const key = u < N && v < N ? Math.min(u, v) * 1000 + Math.max(u, v) : -1; let c = key < 0 ? undefined : wayCost.get(key);
+      if (c === undefined) { c = clear(p, q) ? stretch(p, q) : Infinity; if (key >= 0) wayCost.set(key, c); }
+      const d = dist[u] + c + 0.3; // a straight way is better than one with many small bends
+      if (d < dist[v]) { dist[v] = d; from[v] = u; }
+    }
+  }
+  const out = []; for (let v = B; v !== A; v = from[v]) out.unshift(nodes[v]); return out;
+}
+// round off the corners, so the way is one smooth line
+export function smoothWay(fx, fz, pts) {
+  const all = [[fx, fz], ...pts], out = [];
+  for (let i = 1; i < all.length - 1; i++) {
+    const [ax, az] = all[i - 1], [x, z] = all[i], [bx, bz] = all[i + 1], la = Math.hypot(ax - x, az - z), lb = Math.hypot(bx - x, bz - z);
+    const wide = z > STEPS.z1 + 1 && z < WALL_IN.z1 - 3, r = Math.min(wide ? 2.6 : 0.6, la * 0.48, lb * 0.48);
+    if (r < 0.05) { out.push([x, z]); continue; }
+    const p = [x + (ax - x) / la * r, z + (az - z) / la * r], q = [x + (bx - x) / lb * r, z + (bz - z) / lb * r];
+    for (let k = 0; k <= 6; k++) { const t = k / 6, s = 1 - t; const g = [s * s * p[0] + 2 * s * t * x + t * t * q[0], s * s * p[1] + 2 * s * t * z + t * t * q[1]]; const [cx, cz] = avoidTrees(...g); if (!wide || (cx === g[0] && cz === g[1])) out.push(g); }
+  }
+  out.push(all[all.length - 1]); return out;
+}
 const inDoorway = (x, z) => { const a = Math.abs(x), b = Math.abs(z - TOMB.z), m = Math.max(a, b); return Math.min(a, b) < 1.3 && m > TOMB.half - TOMB.wall - 0.7 && m < TOMB.half + 1.8; };
 const floorOf = (x, z) => inTomb(x, z, 0) || inDoorway(x, z) ? 'hall' : onTerrace(x, z) ? 'terrace' : onSteps(x, z) ? 'steps' : 'ground';
 export function walkRoute(fx, fz, tx, tz) {
@@ -87,7 +140,7 @@ export function walkRoute(fx, fz, tx, tz) {
   else if (up) pts = [...climb(true), [[tx, tz], B]];
   else { const c = climb(false); pts = c.map(([q], i) => [q, i === c.length - 1 ? A : c[i + 1][1]]).reverse(); pts.push([[tx, tz], c.length ? c[0][1] : B]); }
   const out = []; let at = [fx, fz];
-  for (const [q, floor] of pts) { out.push(...(BLOCKS[floor] ? wayRound(at, q, BLOCKS[floor]) : [q])); at = q; }
+  for (const [q, floor] of pts) { out.push(...(floor === 'ground' ? alongPaths(at, q) : BLOCKS[floor] ? wayRound(at, q, BLOCKS[floor]) : [q])); at = q; }
   return out;
 }
 // one step under keyboard control: slides along walls and railings instead of climbing them
