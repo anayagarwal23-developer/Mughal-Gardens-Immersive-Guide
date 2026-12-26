@@ -472,6 +472,21 @@ function makeTextures(maxAniso) {
     g.fillStyle = '#a5452b'; g.fillRect(s - 14, 0, 14, s); g.fillRect(0, s - 14, s, 14);
   });
   ceiling.wrapS = ceiling.wrapT = THREE.MirroredRepeatWrapping;
+  // carved stone screens in the bays outside: a lattice of six-sided holes with small stars between them, cut right through.
+  // The holes are dark by day; `screenGlow` is the same holes alone, for the lamplight behind them at night
+  const screenDraw = (glow) => (g, s) => {
+    const hole = (x, y, R, n, a0, k = 1) => { const p = new Path2D(); for (let i = 0; i < n * (k < 1 ? 2 : 1); i++) { const q = a0 + i * Math.PI * 2 / (n * (k < 1 ? 2 : 1)), rr = k < 1 && i % 2 ? R * k : R; p.lineTo(x + Math.cos(q) * rr, y + Math.sin(q) * rr); } p.closePath(); return p; };
+    g.fillStyle = glow ? '#000' : '#dccdb8'; g.fillRect(0, 0, s, s); if (!glow) noise(g, s, 900, ['#c9b79e', '#efe4d2', '#d2c0a6'], 1, 4, 0.3, rng(12));
+    const h = s / 2, cells = []; // a hexagon in the middle of every cell and every other row moved along by half
+    for (let j = -1; j < 4; j++) for (let i = -1; i < 4; i++) cells.push([i * h + (j & 1 ? h / 2 : 0) + h / 4, j * h + h / 2]);
+    const holes = []; for (const [x, y] of cells) { holes.push(hole(x, y, h * 0.42, 6, Math.PI / 6)); for (const e of [-1, 1]) holes.push(hole(x + h / 2, y + e * h * 0.13, h * 0.1, 3, e * Math.PI / 2)); }
+    for (const p of holes) {
+      if (glow) { g.fillStyle = '#ffe9bf'; g.fill(p); continue; }
+      g.lineWidth = s / 42; g.strokeStyle = 'rgba(120,92,66,.5)'; g.stroke(p); g.fillStyle = '#4a3322'; g.fill(p); // the thickness of the stone, lit from the upper left
+      g.save(); g.clip(p); g.translate(s / 60, s / 45); g.fillStyle = '#0d0604'; g.fill(p); g.restore();
+    }
+  };
+  const screen = canvasTex(256, screenDraw(false)), screenGlow = canvasTex(256, screenDraw(true));
   // the gateway's passage, unrolled: x runs through the gate (10 m), y from the ground up one wall to the crown of the vault.
   // Panels of flowers on the walls, a band of stars, and a net of red and cream stars over the vault
   const passage = canvasTex(1024, (g, s) => {
@@ -499,8 +514,8 @@ function makeTextures(maxAniso) {
     g.restore();
   });
   passage.wrapT = THREE.MirroredRepeatWrapping;
-  for (const t of [passage, bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, railing, frieze, ceiling]) t.anisotropy = maxAniso;
-  return { passage, bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, railing, frieze, ceiling };
+  for (const t of [screen, screenGlow, passage, bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, railing, frieze, ceiling]) t.anisotropy = maxAniso;
+  return { screen, screenGlow, passage, bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, railing, frieze, ceiling };
 }
 
 // ---------- geometry helpers ----------
@@ -537,7 +552,12 @@ function archBandGeo(ow, oh, iw, ih) {
   const outer = archPoints(0, 0, ow, oh), inner = archPoints(0, 0, iw, ih).reverse();
   return new THREE.ShapeGeometry(new THREE.Shape([...outer, ...inner]));
 }
-function archShapeGeo(w, h) { return new THREE.ShapeGeometry(new THREE.Shape(archPoints(0, 0, w, h))); }
+function archShapeGeo(w, h, seg = 8) { return new THREE.ShapeGeometry(new THREE.Shape(archPoints(0, 0, w, h, seg))); }
+// a raised moulding round an arch, `out` wide on every side and `deep` proud of the wall
+function mouldingGeo(w, h, out, deep) {
+  const s = new THREE.Shape(archPoints(0, -out, w + out * 2, h + out * 2.1, 16)); s.holes.push(new THREE.Path(archPoints(0, 0, w, h, 16).reverse()));
+  const g = new THREE.ExtrudeGeometry(s, { depth: deep, bevelEnabled: false }), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 2, uv.getY(i) / 2); return g;
+}
 // a band of inlaid stars, w long and h high, centred on (x, y); always a whole number of stars
 function friezeGeo(w, h, x, y, z = 0) {
   const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, n = Math.max(1, Math.round(w / h));
@@ -555,7 +575,7 @@ function frameGeos(w, h, x, y, t, z) {
   return [P(w, t, x, y + t / 2), P(w, t, x, y + h - t / 2), P(t, h - 2 * t, x - w / 2 + t / 2, y + h / 2), P(t, h - 2 * t, x + w / 2 - t / 2, y + h / 2)];
 }
 // a flat panel w x h with an arched opening, extruded by depth along +z
-function archedPanel(w, h, depth, aw, ah, ay = 0) {
+function archedPanel(w, h, depth, aw, ah, ay = 0, bays = []) { // bays: more arched openings, as [x, y, w, h]
   let s;
   if (ay === 0) {
     // the opening reaches the ground: trace it as part of the outline (a hole touching the edge is not cut)
@@ -564,6 +584,7 @@ function archedPanel(w, h, depth, aw, ah, ay = 0) {
     s = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(w / 2, h), new THREE.Vector2(-w / 2, h)]);
     s.holes.push(new THREE.Path(archPoints(0, ay, aw, ah).reverse()));
   }
+  for (const [x, y, bw, bh] of bays) s.holes.push(new THREE.Path(archPoints(x, y, bw, bh, 16).reverse()));
   const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 8 });
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / TILE, uv.getY(i) / TILE);
   return g;
@@ -726,8 +747,12 @@ function waterMaterial(sunDir) {
       void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vM = uMirrorM * w; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
       }`,
-    fragmentShader: `uniform vec4 uDrop[6]; uniform float uFlow, uTime, uNight, uDusk, uStorm, uMirrorOn; uniform sampler2D uMirror; uniform vec3 uDeep, uSky, uSun, uSunCol; varying vec3 vW; varying vec4 vM;
+    fragmentShader: `uniform vec4 uDrop[6]; uniform sampler2D uFloor; uniform float uFlow, uTime, uNight, uDusk, uStorm, uMirrorOn; uniform sampler2D uMirror; uniform vec3 uDeep, uSky, uSun, uSunCol; varying vec3 vW; varying vec4 vM;
       #include <fog_pars_fragment>
+      // sunlight gathered by the ripples into bright moving threads on the floor
+      float threads(vec2 q, float t){ q *= 2.3; q += 0.55 * vec2(sin(q.y * 1.3 + t), cos(q.x * 1.1 - t * 0.8));
+        float a = 1.0 - abs(sin(q.x + 0.75 * sin(q.y * 1.7 + t * 0.7))), b = 1.0 - abs(sin(q.y * 1.1 + 0.8 * sin(q.x * 1.45 - t * 0.6)));
+        return pow(max(a, b), 9.0) + 0.6 * pow(a * b, 2.0); }
       void main(){
         vec2 p = vW.xz; float t = uTime; if (length(p) > uFlow) discard; // the water finds its way out from the middle while the garden is being made
         vec2 d = vec2(0.0);
@@ -756,6 +781,16 @@ function waterMaterial(sunDir) {
         // deep water: darker where it is calm, a little brighter on ripple crests
         float crest = clamp(0.5 + (d.x - d.y) * 4.0, 0.0, 1.0);
         vec3 deep = mix(uDeep * 0.7, uDeep * 1.25, crest);
+        // looking down into it the water is clear: the paved floor shows through, bent by the ripples, with threads of sunlight moving over it
+        { bool pool = max(abs(p.x), abs(p.y)) < 7.01; float D = pool ? 0.55 : 0.32;
+          vec3 rd = refract(-v, normalize(vec3(d.x * 0.6, 1.0, d.y * 0.6)), 0.75); float go = D / max(-rd.y, 0.2); vec2 f = p + rd.xz * go;
+          // where the line of sight meets the side of the pool or channel first, that is marble
+          float wall = 0.0; if (pool) wall = max(abs(f.x), abs(f.y)) - 7.0; else if (vW.y < 0.0) wall = min(abs(f.x), abs(f.y)) - 1.2;
+          vec3 bed = texture2D(uFloor, f * vec2(0.25, -0.25)).rgb * vec3(0.62, 0.95, 0.95); bed = mix(bed, vec3(0.6, 0.7, 0.68), smoothstep(0.0, 0.02, wall));
+          float edge = pool ? 7.0 - max(abs(f.x), abs(f.y)) : 1.0; bed *= 0.72 + 0.28 * smoothstep(0.0, 0.7, edge); // a little shade at the foot of the rim
+          bed *= 0.7 + min(threads(f, t * 0.9), 1.3) * 0.75 * (1.0 - uNight) * (1.0 - uStorm * 0.8);
+          bed *= mix(vec3(1.0), vec3(0.09, 0.12, 0.2), uNight) * mix(vec3(1.0), vec3(1.0, 0.72, 0.55), uDusk * 0.7);
+          float clear = exp(-go * (pool ? 0.95 : 1.5)); deep = mix(deep * 1.15, bed * vec3(0.66, 1.0, 1.06), clear); }
         // little sun sparkles on the ripples
         float sp = pow(max(sin(p.x * 9.0 + t * 2.3) * sin(p.y * 8.0 - t * 1.9), 0.0), 24.0) * pow(max(dot(r, normalize(uSun)), 0.0), 10.0);
         sky = mix(sky, vec3(0.05, 0.075, 0.15) * (0.35 + smoothstep(0.0, 0.14, r.y)), uNight); deep *= mix(vec3(1.0), vec3(0.10, 0.13, 0.24), uNight); sky = mix(sky, vec3(0.95, 0.42, 0.2), uDusk * 0.7);
@@ -913,6 +948,7 @@ export function createGarden(canvas, opts = {}) {
     railing: new THREE.MeshStandardMaterial({ map: T.railing, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55 }),
     door: new THREE.MeshStandardMaterial({ map: T.door, roughness: 0.65 }),
     ceiling: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.3 }, map: T.ceiling, emissiveMap: T.ceiling, emissive: '#ffe6c4', emissiveIntensity: 0.42, roughness: 0.9 }),
+    screen: new THREE.MeshStandardMaterial({ userData: { nightGlow: 1.5 }, map: T.screen, emissiveMap: T.screenGlow, emissive: '#ff9a3a', emissiveIntensity: 0, roughness: 0.7 }),
     jali: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.75 }, map: T.jaliMap, emissiveMap: T.jaliMap, emissive: '#ffe2a8', emissiveIntensity: 0.55, roughness: 0.6 }),
   };
 
@@ -970,9 +1006,29 @@ export function createGarden(canvas, opts = {}) {
     if (deep) { m.emissiveMap = make(true); m.emissive.set('#ff9a3a'); m.emissiveIntensity = 0; m.userData.nightGlow = 1.5; }
     return m;
   };
-  mats.niche = nicheMat(2.6, 4.2); mats.niche2 = nicheMat(2.8, 3.3, false, [1, 2]); mats.bay = nicheMat(3.0, 5.4, true); mats.gateBay = nicheMat(2.7, 4.5, true); mats.gateBay2 = nicheMat(2.7, 4.0, true); mats.drumBay = nicheMat(1.3, 2.6, true);
+  mats.niche = nicheMat(2.6, 4.2); mats.niche2 = nicheMat(2.8, 3.3, false, [1, 2]); mats.drumBay = nicheMat(1.3, 2.6, true);
+
+  // the back wall of a recess: stone in shade, darkest up under the arch and along its sides
+  const recessTex = canvasTex(256, (g, S) => {
+    g.drawImage(T.sandstone.image, 0, 0, S, S); const v = g.createLinearGradient(0, 0, 0, S); v.addColorStop(0, 'rgba(38,12,4,.62)'); v.addColorStop(0.5, 'rgba(38,12,4,.3)'); v.addColorStop(1, 'rgba(38,12,4,.12)'); g.fillStyle = v; g.fillRect(0, 0, S, S);
+    for (const a of [0, 1]) { const q = g.createLinearGradient(a ? S : 0, 0, a ? S * 0.72 : S * 0.28, 0); q.addColorStop(0, 'rgba(30,9,3,.5)'); q.addColorStop(1, 'rgba(30,9,3,0)'); g.fillStyle = q; g.fillRect(0, 0, S, S); }
+  });
+  mats.recess = new THREE.MeshStandardMaterial({ map: recessTex, roughness: 0.95 });
+  // joints and carving stand out a little in the raking light (left off on the simplest phones)
+  if (!lowPower) for (const [k, q] of [['sand', 1.6], ['pave', 1.4], ['plinth', 1.2], ['recess', 1.2], ['screen', 2.2], ['frieze', 0.8]]) { mats[k].bumpMap = mats[k].map; mats[k].bumpScale = q; }
 
   const B = new Builder();
+  // a real recess in a wall whose face is at z = 0 of m: back wall, carved stone screen in a marble frame, sill, and a moulding round the opening
+  const recess = (m, x, y, w, h, deep) => {
+    const at = (z) => m.clone().multiply(M4().makeTranslation(x, y, z));
+    { const g = archShapeGeo(w + 0.02, h, 16), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h); B.add('recess', g, at(-deep)); }
+    const sw = w * 0.64, sh = h * 0.54, sy = h * 0.3;
+    { const g = archShapeGeo(sw, sh, 16).translate(0, sy, 0), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.9, uv.getY(i) * 1.9); B.add('screen', g, at(-deep + 0.03)); }
+    B.add('marble', mouldingGeo(sw, sh, 0.1, 0.13).translate(0, sy, 0), at(-deep));
+    B.add('marble', boxFrom(-sw / 2 - 0.26, sw / 2 + 0.26, sy - 0.24, sy - 0.1, 0, 0.3, 2), at(-deep));
+    for (const g of frameGeos(w * 0.74, sy - 0.62, 0, 0.18, 0.05, 0.02)) B.add('marble', g, at(-deep));
+    B.add('marble', mouldingGeo(w, h, 0.22, 0.09), at(-0.01));
+  };
   const W = WALL_IN;
 
   // ground: lawn inside, fields outside
@@ -1107,7 +1163,7 @@ export function createGarden(canvas, opts = {}) {
     const ry = k * Math.PI / 2;
     const face = M4().makeRotationY(ry).multiply(M4().makeTranslation(0, 0, half));
     const base = M4().makeTranslation(0, ty, tz).multiply(face);
-    B.add('sand', archedPanel(2 * half + 2, panelH, 1.2, 7.2, 11.5), base.clone());
+    B.add('sand', archedPanel(2 * half + 2, panelH, 1.2, 7.2, 11.5, 0, [-1, 1].flatMap((sx) => [0.6, 7.6].map((yy) => [sx * 7.6, yy, 3, 5.4]))), base.clone());
     // marble outline of the main iwan
     B.add('marble', archBandGeo(8.2, 12.3, 7.2, 11.5), base.clone().multiply(M4().makeTranslation(0, 0, 1.22)));
     // the wall of the hall behind, with a real doorway you can walk through
@@ -1123,9 +1179,7 @@ export function createGarden(canvas, opts = {}) {
     B.add('jali', archShapeGeo(2.4, 3.6).translate(0, 7.8, 0), base.clone().multiply(M4().makeTranslation(0, 0, -WT - 0.02)).multiply(M4().makeRotationY(Math.PI)));
     // two storeys of side arches
     for (const sx of [-1, 1]) for (const [yy, hh] of [[0.6, 5.4], [7.6, 5.4]]) {
-      const m = base.clone().multiply(M4().makeTranslation(sx * 7.6, yy, 1.23));
-      B.add('marble', archShapeGeo(3.6, hh + 0.4).translate(0, -0.2, -0.005), m.clone());
-      B.add(hh === 5.4 ? 'bay' : 'dark', archShapeGeo(3.0, hh), m.clone());
+      recess(base.clone().multiply(M4().makeTranslation(0, 0, 1.2)), sx * 7.6, yy, 3.0, hh, 0.95);
     }
     // marble bands framing the panel
     B.add('marble', boxFrom(-half - 1, half + 1, panelH - 0.6, panelH - 0.25, 1.2, 1.32, 2), base.clone());
@@ -1260,17 +1314,14 @@ export function createGarden(canvas, opts = {}) {
   // ---- gateway ----
   const gz = W.z1 + wt / 2, gw = 22, gh = 15, gd = 10;
   const gBase = M4().makeTranslation(0, -0.36, gz - gd / 2);
-  B.add('sand', archedPanel(gw, gh, gd, 7, 11.5), gBase.clone());
+  B.add('sand', archedPanel(gw, gh, gd, 7, 11.5, 0, [-1, 1].flatMap((sx) => [[sx * 7.5, 1.2, 2.7, 4.5], [sx * 7.5, 7.7, 2.7, 4]])), gBase.clone());
   B.add('passage', passageGeo(gd), gBase.clone());
   for (const zo of [-0.02, gd + 0.02]) {
     const flip = zo < 0 ? M4().makeRotationY(Math.PI) : M4();
     const m = M4().makeTranslation(0, -0.36, gz - gd / 2 + zo).multiply(flip);
     B.add('marble', archBandGeo(8.2, 12.4, 7, 11.5), m.clone());
     for (const sx of [-1, 1]) {
-      B.add('marble', archShapeGeo(3.3, 5).translate(sx * 7.5, 1, -0.005), m.clone());
-      B.add('gateBay', archShapeGeo(2.7, 4.5).translate(sx * 7.5, 1.2, 0), m.clone());
-      B.add('marble', archShapeGeo(3.3, 4.5).translate(sx * 7.5, 7.5, -0.005), m.clone());
-      B.add('gateBay2', archShapeGeo(2.7, 4.0).translate(sx * 7.5, 7.7, 0), m.clone());
+      recess(m, sx * 7.5, 1.2, 2.7, 4.5, 0.9); recess(m, sx * 7.5, 7.7, 2.7, 4.0, 0.9);
     }
     B.add('marble', boxFrom(-gw / 2, gw / 2, gh - 1.4, gh - 1.0, -0.06, 0.06, 2), m.clone());
     B.add('frieze', friezeGeo(gw, 0.8, 0, gh - 1.85, 0.04), m.clone());
@@ -1297,6 +1348,7 @@ export function createGarden(canvas, opts = {}) {
 
   // ---- water ----
   const water = waterMaterial(sunDir);
+  water.uniforms.uFloor = { value: T.paving };
   const waterGeos = [];
   const WP = (x0, x1, z0, z1, y) => waterGeos.push(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, y, (z0 + z1) / 2));
   WP(-1.2, 1.2, -52, -7, -0.12); WP(-1.2, 1.2, 7, W.z1 - 2, -0.12);
