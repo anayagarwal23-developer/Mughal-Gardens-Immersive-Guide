@@ -41,22 +41,58 @@ function placeOpening(dt) {
   openT += dt; const k = calm.matches ? 0 : 1 - Math.exp(-openT / 22);
   camera.position.set(Math.sin(openT * 0.13) * 0.5 * (calm.matches ? 0 : 1), 2.5 - 0.5 * k, 56 - 13 * k); camera.lookAt(0, 9.5, -75);
 }
-// Arriving: outside the closed gate, between the elephants. The doors swing open, and we go in through the painted passage
-// and come to rest where the opening picture begins. A tap takes us straight in.
-const arrival = { t: -1, len: 6.2 };
+// Arriving. The doors of the drawn gate open and we go in through its arch, which looks out on the real gate across the
+// forecourt. As we come up between the elephants the real doors swing open too, and we go in through the painted passage
+// and come to rest where the opening picture begins. One movement throughout; a tap takes us straight in.
+const arrival = { t: -1, at: 2.2, len: 7.9 }; // at: when the drawing is behind us and the real gate begins
 const arriving = () => arrival.t >= 0;
+const smooth5 = (k) => { k = Math.min(1, Math.max(0, k)); return k * k * k * (k * (6 * k - 15) + 10); }; // starts and stops without a jolt
+const heavy = (k) => { k = Math.min(1, Math.max(0, k)); return 1 - Math.pow(1 - k, 2.2) * (1 + 1.2 * k); }; // heavy doors: slow to start, easing to a stop
 function placeArrival(dt) {
-  if (arrival.wait > 0) { arrival.wait -= dt; dt = 0; } // the drawing is still moving on to the gate
-  arrival.t += dt; const t = arrival.t, S = THREE.MathUtils.smoothstep;
-  const swing = Math.min(1, Math.max(0, (t - 0.7) / 2.9)), open = 1 - Math.pow(1 - swing, 2.2) * (1 + 1.2 * swing); // heavy doors: slow to start, easing to a stop
+  arrival.t += dt; if (arrival.drawing) arrival.drawing(arrival.t);
+  const t = arrival.t - arrival.at, S = THREE.MathUtils.smoothstep;
+  const open = heavy((t - 0.35) / 2.6);
   if (arrival.open !== open) { arrival.open = open; G.setDoors(1 - open); }
-  const k = Math.min(1, Math.max(0, (t - 1.0) / (arrival.len - 1.0))), e = k * k * k * (k * (6 * k - 15) + 10); // starts and stops without a jolt
-  const z = arrival.z0 + (56 - arrival.z0) * e; camera.position.set(0, 1.9 + 0.6 * e + Math.sin(e * 19) * 0.022 * (1 - e), z);
-  const a = S(e, 0, 0.8); camera.lookAt(0, 4.1 + 5.4 * a, z - 14 - (131 - 14) * a);
-  if (t >= arrival.len) endArrival();
+  const e = smooth5((t - 0.7) / (arrival.len - arrival.at - 0.7)), far = 58 * (1 - smooth5((t + 1.9) / 3.5));
+  const z = arrival.z0 + (56 - arrival.z0) * e + far; camera.position.set(0, 1.9 + 0.6 * e + Math.sin(e * 19) * 0.022 * (1 - e), z);
+  const a = S(e, 0, 0.8); camera.lookAt(0, 4.1 + 5.4 * a, z - 14 - far - (131 - 14) * a);
+  if (arrival.t >= arrival.len) endArrival();
 }
-function endArrival() { if (!arriving()) return; arrival.t = -1; G.setDoors(0); document.body.classList.remove('arriving'); openT = 0; placeOpening(0); }
-function startArrival() { arrival.t = 0; arrival.wait = 0.9; arrival.z0 = innerWidth > innerHeight ? 80 : 83; document.body.classList.add('arriving'); G.setDoors(1); placeArrival(0); }
+function endArrival() { if (!arriving()) return; arrival.t = -1; arrival.drawing = null; $('#loading')?.remove(); G.setDoors(0); document.body.classList.remove('arriving'); openT = 0; placeOpening(0); }
+function startArrival() { arrival.t = 0; arrival.z0 = innerWidth > innerHeight ? 80 : 83; arrival.drawing = openDrawing(); document.body.classList.add('arriving'); G.setDoors(1); placeArrival(0); }
+// The drawn gate, frame by frame. Its arch is cut right through the dark screen, so once the doors are open the garden
+// itself is on the other side. In the drawing the arch runs from 50 to 150 across and stands on 210.
+function openDrawing() {
+  const el = $('#loading'), svg = el.querySelector('.gate'), box = el.querySelector('.gatebox'), dark = el.querySelector('.dark'), halo = el.querySelector('.halo'), words = el.querySelector('p');
+  const b = box.getBoundingClientRect(), u0 = b.width / 200, W = innerWidth, H = innerHeight, x0 = b.left + 100 * u0, y0 = b.top + 140 * u0;
+  box.style.height = b.height + 'px';
+  const NS = 'http://www.w3.org/2000/svg', all = document.createElementNS(NS, 'g'); all.append(...svg.childNodes); svg.append(all); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const beyond = svg.querySelector('.beyond'), leaves = [...svg.querySelectorAll('.leaf')].map((g, i) => {
+    g.replaceChildren(...[['#4d2c19', 'none', 0], ['none', '#2c170b', 1], ['none', '#d9a94e', 3], ['#1a0d06', 'none', 0]].map(([fill, stroke, w]) => { const p = document.createElementNS(NS, 'path'); for (const [k, v] of Object.entries({ fill, stroke, 'stroke-width': w, 'stroke-linecap': w === 3 ? 'round' : 'butt' })) p.setAttribute(k, v); return p; }));
+    return { hinge: i ? 150 : 50, side: i ? -1 : 1, paths: [...g.children] };
+  });
+  // each leaf turns away from us on its hinge, drawn in true perspective
+  const swing = (th) => { for (const { hinge, side, paths } of leaves) {
+    const P = (d, y) => { const f = 1 / (1 + d * Math.sin(th) / 150); return `${(hinge + side * d * Math.cos(th) * f + side * (1 - f) * (50)).toFixed(2)} ${(146 + (y - 146) * f).toFixed(2)}`; };
+    const face = `M${P(0, 40)}L${P(50, 40)}L${P(50, 212)}L${P(0, 212)}Z`; let lines = '', studs = '';
+    for (const d of [12.5, 25, 37.5, 49.5]) lines += `M${P(d, 40)}L${P(d, 212)}`;
+    for (const y of [106, 130, 154, 178, 200]) for (let i = 0; i < 5; i++) studs += `M${P(6 + i * 8.5, y)}h.01`;
+    paths[0].setAttribute('d', face); paths[1].setAttribute('d', lines); paths[2].setAttribute('d', studs); paths[3].setAttribute('d', face); paths[3].setAttribute('opacity', 0.45 * Math.sin(th));
+  } };
+  // how far in until the arch has passed the edges of the screen
+  const past = 1.15 * Math.max((1.28 * W + H) / 184, H / 140), S = THREE.MathUtils.smoothstep;
+  el.classList.add('open');
+  return (t) => {
+    const k = smooth5((t - 0.95) / 1.75);
+    if (k >= 1) { arrival.drawing = null; el.remove(); return; }
+    swing(1.38 * heavy((t - 0.1) / 1.5));
+    const u = u0 * Math.pow(past / u0, k), c = smooth5(k * 1.6), x = x0 + (W / 2 - x0) * c, y = y0 + (H / 2 - y0) * c;
+    all.setAttribute('transform', `translate(${x} ${y}) scale(${u}) translate(-100 -140)`);
+    const q = (px, py) => `${(x + (px - 100) * u).toFixed(1)} ${(y + (py - 140) * u).toFixed(1)}`;
+    dark.style.clipPath = `path(evenodd, "M-2 -2H${W + 2}V${H + 2}H-2ZM${q(50, 210)}L${q(50, 112)}C${q(50, 86)} ${q(74, 74)} ${q(100, 48)}C${q(126, 74)} ${q(150, 86)} ${q(150, 112)}L${q(150, 210)}Z")`;
+    beyond.setAttribute('opacity', 1 - S(t, 0.55, 1.25)); halo.style.opacity = 1 - S(t, 0.8, 1.3); words.style.opacity = 1 - S(t, 0.8, 1.2);
+  };
+}
 function placeWalk() {
   camera.position.set(walk.x, walk.y, walk.z);
   camera.rotation.set(walk.pitch, walk.yaw, 0, 'YXZ');
@@ -1249,16 +1285,8 @@ if (!calm.matches) startArrival();
 renderer.render(scene, camera);
 requestAnimationFrame((n) => { last = qualityLast = n; loop(n); });
 
-// the drawing of the closed gate moves on to the real one, line for line, and gives way to it
-const loadingEl = $('#loading');
-if (calm.matches) { loadingEl.classList.add('gone'); setTimeout(() => loadingEl.remove(), 300); }
-else {
-  const px = (x, y) => { const v = new THREE.Vector3(x, y, G.doorZ + 0.45).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; };
-  const [l, y] = px(-3.5, 0), [r] = px(3.5, 0), box = loadingEl.querySelector('.gatebox'), b = box.getBoundingClientRect(), u = b.width / 200; // the arch in the drawing: from 50 to 150 across, standing on 210
-  box.style.transformOrigin = `${100 * u}px ${210 * u}px`; box.style.transform = `translate(${(l + r) / 2 - b.left - 100 * u}px, ${y - b.top - 210 * u}px) scale(${(r - l) / (100 * u)})`;
-  loadingEl.classList.add('open'); setTimeout(() => loadingEl.remove(), 1500);
-  addEventListener('pointerdown', (e) => { if (arriving() && arrival.t > 0.5 && !e.target.closest('button')) endArrival(); });
-}
+if (calm.matches) { const el = $('#loading'); el.classList.add('gone'); setTimeout(() => el.remove(), 300); }
+else addEventListener('pointerdown', (e) => { if (arriving() && arrival.t > 0.5 && !e.target.closest('button')) endArrival(); });
 
 // help with debugging from the console
 window.__garden = { G, arrival, goTo, get present() { return present; }, tour, get tourView() { return tourView; }, Narrator, finishFly: (t = 1) => { if (fly) fly.t = t; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, followWater, startMaking, makingAt: (t) => { makingT = makingTo = t; for (let i = 0; i < 200; i++) placeMaking(0.0001 + (i ? 0 : 0)); const m = MAKING[making]; orbit.yaw = m.yaw; orbit.pitch = m.pitch; orbit.dist = m.dist * makingFar(); orbit.target.set(...m.target); }, PLACES };

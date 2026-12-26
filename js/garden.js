@@ -1035,11 +1035,11 @@ export function createGarden(canvas, opts = {}) {
   T.grass.repeat.set(30, 40); T.field.repeat.set(7, 7);
   const lawn = new THREE.Mesh(new THREE.PlaneGeometry(W.x1 - W.x0, W.z1 - W.z0), mats.lawn);
   lawn.rotation.x = -Math.PI / 2; lawn.position.set(0, -0.35, (W.z0 + W.z1) / 2); lawn.receiveShadow = true; scene.add(lawn);
-  const outside = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), mats.field);
+  const outside = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400, 24, 24), mats.field);
   outside.rotation.x = -Math.PI / 2; outside.position.y = -0.4; outside.receiveShadow = true; scene.add(outside);
   T.earth.wrapS = T.earth.wrapT = THREE.RepeatWrapping;
-  const earthMat = new THREE.MeshLambertMaterial({ map: T.earth, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  const earthPlane = (w, l, x, z, turn = 0) => { const g = new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * Math.round(l / 12)); const m = new THREE.Mesh(g.rotateY(turn).translate(x, -0.37, z), earthMat); m.receiveShadow = true; scene.add(m); return m; };
+  const earthMat = new THREE.MeshLambertMaterial({ map: T.earth, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
+  const earthPlane = (w, l, x, z, turn = 0) => { const g = new THREE.PlaneGeometry(w, l, 1, Math.round(l / 12)).rotateX(-Math.PI / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * Math.round(l / 12)); const m = new THREE.Mesh(g.rotateY(turn).translate(x, -0.37, z), earthMat); m.receiveShadow = true; scene.add(m); return m; };
   const road = earthPlane(12, 600, 0, W.z1 + 302);
   const forecourt = earthPlane(17, 84, 0, W.z1 + 22, Math.PI / 2); // a track along the outside of the wall
 
