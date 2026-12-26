@@ -41,6 +41,22 @@ function placeOpening(dt) {
   openT += dt; const k = calm.matches ? 0 : 1 - Math.exp(-openT / 22);
   camera.position.set(Math.sin(openT * 0.13) * 0.5 * (calm.matches ? 0 : 1), 2.5 - 0.5 * k, 56 - 13 * k); camera.lookAt(0, 9.5, -75);
 }
+// Arriving: outside the closed gate, between the elephants. The doors swing open, and we go in through the painted passage
+// and come to rest where the opening picture begins. A tap takes us straight in.
+const arrival = { t: -1, len: 6.2 };
+const arriving = () => arrival.t >= 0;
+function placeArrival(dt) {
+  if (arrival.wait > 0) { arrival.wait -= dt; dt = 0; } // the drawing is still moving on to the gate
+  arrival.t += dt; const t = arrival.t, S = THREE.MathUtils.smoothstep;
+  const swing = Math.min(1, Math.max(0, (t - 0.7) / 2.9)), open = 1 - Math.pow(1 - swing, 2.2) * (1 + 1.2 * swing); // heavy doors: slow to start, easing to a stop
+  if (arrival.open !== open) { arrival.open = open; G.setDoors(1 - open); }
+  const k = Math.min(1, Math.max(0, (t - 1.0) / (arrival.len - 1.0))), e = k * k * k * (k * (6 * k - 15) + 10); // starts and stops without a jolt
+  const z = arrival.z0 + (56 - arrival.z0) * e; camera.position.set(0, 1.9 + 0.6 * e + Math.sin(e * 19) * 0.022 * (1 - e), z);
+  const a = S(e, 0, 0.8); camera.lookAt(0, 4.1 + 5.4 * a, z - 14 - (131 - 14) * a);
+  if (t >= arrival.len) endArrival();
+}
+function endArrival() { if (!arriving()) return; arrival.t = -1; G.setDoors(0); document.body.classList.remove('arriving'); openT = 0; placeOpening(0); }
+function startArrival() { arrival.t = 0; arrival.wait = 0.9; arrival.z0 = innerWidth > innerHeight ? 80 : 83; document.body.classList.add('arriving'); G.setDoors(1); placeArrival(0); }
 function placeWalk() {
   camera.position.set(walk.x, walk.y, walk.z);
   camera.rotation.set(walk.pitch, walk.yaw, 0, 'YXZ');
@@ -882,7 +898,7 @@ function finishTour() {
 function paintPause(paused) { const b = $('#tourPause'); b.querySelector('use').setAttribute('href', paused ? '#i-play' : '#i-pause'); b.setAttribute('aria-label', paused ? 'Play' : 'Pause'); }
 $('#btnTour').onclick = () => startTour(0);
 // first screen
-function leaveWelcome() { $('#welcome').classList.add('gone'); document.body.classList.remove('welcoming'); Sound.start(); }
+function leaveWelcome() { endArrival(); $('#welcome').classList.add('gone'); document.body.classList.remove('welcoming'); Sound.start(); }
 $('#welcomeTour').onclick = () => { leaveWelcome(); startTour(0); };
 $('#welcomeExplore').onclick = () => { leaveWelcome(); Sound.click();
   // rise from the gate until the whole plan lies below
@@ -1103,7 +1119,8 @@ function loop(now) {
   } else if (mode === 'tour' || mode === 'water') placeTour(dt);
   else if (mode === 'making') placeMaking(dt);
   else if (mode === 'overview') {
-    if (document.body.classList.contains('welcoming')) placeOpening(dt);
+    if (arriving()) placeArrival(dt);
+    else if (document.body.classList.contains('welcoming')) placeOpening(dt);
     else { if (now - lastInput > 4000) orbit.yaw += dt * 0.035; placeOrbit(); }
   } else if (mode === 'walk') {
     // keyboard walking
@@ -1191,7 +1208,7 @@ function loop(now) {
   const sidePanel = panelsAtSide();
   // the welcome screen does the same, so the garden shows above (or beside) the title instead of under it;
   // and an open info card lifts the view if it would cover the thing it is about
-  const welcomeCard = document.body.classList.contains('welcoming') && $('.wcard');
+  const welcomeCard = document.body.classList.contains('welcoming') && !(arriving() && arrival.t < arrival.len - 1.6) && $('.wcard');
   const wantOff = mode === 'tour' ? (sidePanel ? (tourPanel.offsetWidth + 20) * 0.9 : tourPanel.offsetHeight * 0.85)
     : welcomeCard ? (sidePanel ? welcomeCard.offsetWidth * 0.9 : welcomeCard.offsetHeight * 0.75)
     : water >= 0 || mode === 'making' ? (sidePanel ? (card.offsetLeft > innerWidth / 2 ? -1 : 1) * (card.offsetWidth + 20) * 0.9 : (card.offsetHeight + 20) * 0.9)
@@ -1228,12 +1245,23 @@ function loop(now) {
 // build the shaders, render shadows once things are in place, then start
 await G.prepare();
 if (!calm.matches) G.sunrise();
+if (!calm.matches) startArrival();
 renderer.render(scene, camera);
 requestAnimationFrame((n) => { last = qualityLast = n; loop(n); });
-setTimeout(() => { $('#loading').classList.add('open'); setTimeout(() => $('#loading').remove(), 1200); }, 150); // the gate doors swing open
+
+// the drawing of the closed gate moves on to the real one, line for line, and gives way to it
+const loadingEl = $('#loading');
+if (calm.matches) { loadingEl.classList.add('gone'); setTimeout(() => loadingEl.remove(), 300); }
+else {
+  const px = (x, y) => { const v = new THREE.Vector3(x, y, G.doorZ + 0.45).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; };
+  const [l, y] = px(-3.5, 0), [r] = px(3.5, 0), box = loadingEl.querySelector('.gatebox'), b = box.getBoundingClientRect(), u = b.width / 200; // the arch in the drawing: from 50 to 150 across, standing on 210
+  box.style.transformOrigin = `${100 * u}px ${210 * u}px`; box.style.transform = `translate(${(l + r) / 2 - b.left - 100 * u}px, ${y - b.top - 210 * u}px) scale(${(r - l) / (100 * u)})`;
+  loadingEl.classList.add('open'); setTimeout(() => loadingEl.remove(), 1500);
+  addEventListener('pointerdown', (e) => { if (arriving() && arrival.t > 0.5 && !e.target.closest('button')) endArrival(); });
+}
 
 // help with debugging from the console
-window.__garden = { G, goTo, get present() { return present; }, tour, get tourView() { return tourView; }, Narrator, finishFly: (t = 1) => { if (fly) fly.t = t; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, followWater, startMaking, makingAt: (t) => { makingT = makingTo = t; for (let i = 0; i < 200; i++) placeMaking(0.0001 + (i ? 0 : 0)); const m = MAKING[making]; orbit.yaw = m.yaw; orbit.pitch = m.pitch; orbit.dist = m.dist * makingFar(); orbit.target.set(...m.target); }, PLACES };
+window.__garden = { G, arrival, goTo, get present() { return present; }, tour, get tourView() { return tourView; }, Narrator, finishFly: (t = 1) => { if (fly) fly.t = t; }, screen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; }, walkState: () => ({ ...walk }), walk, pickAt: (sx, sy) => { ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(G.pickables, false)[0]; return h ? G.identify(h, ray.ray) : 'sky'; }, camera, renderer, scene, get quality() { return quality; }, tuneQuality, get mode() { return mode; }, startTour, goToPlace, followWater, startMaking, makingAt: (t) => { makingT = makingTo = t; for (let i = 0; i < 200; i++) placeMaking(0.0001 + (i ? 0 : 0)); const m = MAKING[making]; orbit.yaw = m.yaw; orbit.pitch = m.pitch; orbit.dist = m.dist * makingFar(); orbit.target.set(...m.target); }, PLACES };
 
 // keep working offline if the network drops during a visit (see sw.js)
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

@@ -1334,11 +1334,25 @@ export function createGarden(canvas, opts = {}) {
   for (let x = -gw / 2 + 0.6; x <= gw / 2; x += 1.6) B.add('sand', box(0.8, 0.9, gd * 0.8, x, gh + 0.05, gz));
   for (const sx of [-1, 1]) chhatri(sx * (gw / 2 - 1.8), gh - 0.36, gz, 1.5);
 
-  // the great wooden gate stands open against the sides of the passage
+  // the great wooden gate: two doors on hinges at the outer end of the passage. They stand open against its sides, and are
+  // closed only when a visitor first arrives (angle: 0 open, 1 closed)
+  const doorsGroup = new THREE.Group(), doorLeaves = [], DOOR_Z = gz + gd / 2 - 0.45;
   for (const sx of [-1, 1]) {
-    const z1 = gz + gd / 2 - 0.35, g = new THREE.BoxGeometry(3.3, 7.6, 0.16); B.add('door', g.rotateY(Math.PI / 2), M4().makeTranslation(sx * 3.36, 3.86, z1 - 1.65));
-    B.add('gold', new THREE.TorusGeometry(0.2, 0.035, 6, 16).rotateY(Math.PI / 2).translate(sx * 3.2, 2, z1 - 2.7));
+    const leaf = new THREE.Group(); leaf.position.set(sx * 3.44, 0.03, DOOR_Z); const wide = 3.43, parts = { door: [], gold: [], frame: [] };
+    parts.door.push(new THREE.BoxGeometry(wide, 7.6, 0.16).translate(-sx * wide / 2, 3.8, 0));
+    for (const face of [-1, 1]) { // rails and stiles standing proud of the boards, a boss in each panel, and a ring to pull
+      for (const y of [0.16, 2.6, 5.05, 7.44]) parts.frame.push(new THREE.BoxGeometry(wide, 0.3, 0.07).translate(-sx * wide / 2, y, face * 0.11));
+      for (const x of [0.14, wide - 0.14]) parts.frame.push(new THREE.BoxGeometry(0.28, 7.6, 0.075).translate(-sx * x, 3.8, face * 0.11));
+      for (const y of [1.38, 3.83, 6.25]) for (const x of [0.99, 2.44]) parts.gold.push(new THREE.SphereGeometry(0.13, 10, 6).scale(1, 1, 0.6).translate(-sx * x, y, face * 0.09), new THREE.TorusGeometry(0.27, 0.028, 5, 18).translate(-sx * x, y, face * 0.09));
+      parts.gold.push(new THREE.TorusGeometry(0.17, 0.03, 6, 18).translate(-sx * (wide - 0.32), 2.28, face * 0.17), new THREE.SphereGeometry(0.06, 8, 6).translate(-sx * (wide - 0.32), 2.45, face * 0.16));
+    }
+    mats.doorFrame ||= new THREE.MeshStandardMaterial({ color: '#4a2a17', roughness: 0.6 }); mats.brass ||= mats.gold.clone();
+    for (const [k, m] of [['door', mats.door], ['frame', mats.doorFrame], ['gold', mats.brass]]) { const o = new THREE.Mesh(mergeGeometries(parts[k].map((g) => g.toNonIndexed())), m); o.castShadow = o.receiveShadow = true; leaf.add(o); }
+    doorsGroup.add(leaf); doorLeaves.push([leaf, sx]);
   }
+  scene.add(doorsGroup);
+  const setDoors = (k) => { for (const [leaf, sx] of doorLeaves) leaf.rotation.y = -sx * (1 - k) * Math.PI / 2 * 0.985; renderer.shadowMap.needsUpdate = true; };
+  setDoors(0);
   // paved apron outside, two steps above the road
   P(-3.5, 3.5, W.z1, gz + gd / 2 - 0.1); P(-9, 9, gz + gd / 2 - 0.1, W.z1 + 15); B.add('marble', boxFrom(-9.3, 9.3, -0.4, 0.01, W.z1 + 15, W.z1 + 15.35, 2));
   for (const sx of [-1, 1]) B.add('marble', boxFrom(sx > 0 ? 9 : -9.35, sx > 0 ? 9.35 : -9, -0.4, 0.01, gz + gd / 2, W.z1 + 15.35, 2));
@@ -1451,8 +1465,8 @@ export function createGarden(canvas, opts = {}) {
   const crownNear = makeCrown(1), crownFar = crownNear;
 
   const cyp = [], fruitTrees = [], outsideTrees = [];
-  for (let z = -48; z <= 52; z += 6) if (Math.abs(z) > 8) for (const x of [-6.8, 6.8]) cyp.push([x, z, 1 + r() * 0.12]);
-  for (let x = -50; x <= 50; x += 6) if (Math.abs(x) > 11) for (const z of [-6.8, 6.8]) cyp.push([x, z, 0.95 + r() * 0.12]);
+  for (let z = -48; z <= 52; z += 6) if (Math.abs(z) > 8) for (const x of [-6.8, 6.8]) cyp.push([x, z === 30 ? 31.2 : z, 1 + r() * 0.12]); // (30 and 28 would stand on the side paths)
+  for (let x = -50; x <= 50; x += 6) if (Math.abs(x) > 11) for (const z of [-6.8, 6.8]) cyp.push([x === 28 ? 25.6 : x, z, 0.95 + r() * 0.12]);
   for (let x = -24; x <= 24; x += 6) if (Math.abs(x) > 7) cyp.push([x, -55, 1.05]);
   // fruit trees inside beds, as a grid
   const kinds = [
@@ -2170,7 +2184,7 @@ export function createGarden(canvas, opts = {}) {
   pond.listen((x, z) => ripple(x, z, 0.12));
   const beams = createSunbeams(scene, sunDir, new THREE.Vector3(0, TERRACE.h, TOMB.z), TOMB.half - TOMB.wall, uBeam, shared.uTime, fmat.uniforms.uScale);
 
-  const visitors = [...scene.children.filter((o) => !natural.has(o)), ...birds.map((b) => b.g), ...parrots.map((b) => b.g), bfMesh, glowMesh, lamps];
+  const visitors = [doorsGroup, ...scene.children.filter((o) => !natural.has(o) && o !== doorsGroup), ...birds.map((b) => b.g), ...parrots.map((b) => b.g), bfMesh, glowMesh, lamps];
 
   // ---- turf ----
   // round your feet the beds are real grass, blade by blade; it thins out into the painted lawn further away
@@ -2437,5 +2451,5 @@ export function createGarden(canvas, opts = {}) {
     renderer.setRenderTarget(null); reflect(true);
   }
 
-  return { making, endMaking, waterMesh, pond, canopy, works, storm, ripple, trees: treeSizes, renderer, scene, camera, peacocks, elephants, fireworks, sunrise, setHour, hourFor, get travelling() { return sunMoved || hour !== hourTo; }, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
+  return { setDoors, doorZ: DOOR_Z, making, endMaking, waterMesh, pond, canopy, works, storm, ripple, trees: treeSizes, renderer, scene, camera, peacocks, elephants, fireworks, sunrise, setHour, hourFor, get travelling() { return sunMoved || hour !== hourTo; }, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
 }

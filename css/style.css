@@ -228,18 +228,22 @@ body.touring .tour { transform: none; }
 .loading.hidden { opacity: 0; pointer-events: none; display: grid !important; }
 #nogl.hidden { display: none !important; }
 .loading p { margin: 20px 0 0; text-wrap: balance; }
-/* the garden gate: ajar while the garden is built, then the doors swing open onto it */
-.gatebox { position: relative; width: 176px; margin: 0 auto; transition: transform .9s cubic-bezier(.5, 0, .75, .4); transform-origin: 50% 66%; }
+/* the garden gate: shut while the garden is built; then the drawing moves on to the real gate, which opens */
+.gatebox { position: relative; width: 176px; margin: 0 auto; transition: transform .95s cubic-bezier(.6, 0, .25, 1); }
 .gate { display: block; width: 100%; height: auto; position: relative; }
 .halo { position: absolute; inset: -34% -40%; border-radius: 50%; background: radial-gradient(closest-side, rgba(246, 192, 106, .34), rgba(246, 192, 106, 0)); animation: halo-breathe 2.6s ease-in-out infinite alternate; }
 @keyframes halo-breathe { from { opacity: .35; } to { opacity: 1; } }
-.leaf { transform-box: fill-box; transform: scaleX(.86); transition: transform .8s cubic-bezier(.45, 0, .3, 1); }
-.leaf.l { transform-origin: 0 50%; }
-.leaf.r { transform-origin: 100% 50%; }
-.loading.open { pointer-events: none; transition: opacity .55s ease-in .5s; opacity: 0; }
-.loading.open .leaf { transform: scaleX(.1); }
-.loading.open .gatebox { transform: scale(1.9); }
-.loading.open p { opacity: 0; transition: opacity .25s; }
+.loading.open { pointer-events: none; animation: gate-real .5s ease-in-out .75s forwards; }
+.loading.open p, .loading.open .halo { opacity: 0; animation: none; transition: opacity .3s; }
+@keyframes gate-real { to { opacity: 0; } }
+.loading.gone { opacity: 0; pointer-events: none; transition: opacity .25s; }
+/* the first screen waits until we are through the gate */
+.welcome { transition: opacity .8s, visibility .8s; }
+.wcard { transition: transform .9s var(--ease); }
+body.arriving .welcome { opacity: 0; visibility: hidden; }
+body.arriving #scene, body.welcoming #tags .tag { pointer-events: none !important; }
+body.arriving .wcard { transform: translateY(26px); }
+body.welcoming.arriving .top { opacity: 0; pointer-events: none; }
 @media (orientation: landscape) and (max-height: 520px) { .gatebox { width: 140px; } }
 
 @media (min-width: 760px) {
