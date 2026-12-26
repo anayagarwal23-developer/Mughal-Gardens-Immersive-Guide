@@ -1438,26 +1438,33 @@ export function createGarden(canvas, opts = {}) {
       new THREE.CylinderGeometry(0.028, 0.062, len, 5, 1, true).translate(0, len / 2, 0).rotateZ(-0.75).rotateY(-a).translate(Math.cos(a) * 0.05, y, Math.sin(a) * 0.05));
     const m = mergeGeometries([g, ...limbs]); m.computeVertexNormals(); return m;
   })();
+  // A crown is a gathering of boughs, each a clump of leaves of its own: a ring of large ones, smaller ones above, and a top.
+  // Every bough catches the light by itself, and it is dark in the hollows where they meet.
+  const BOUGHS = [[0, 0.1, 0, 0.58], [0.05, 0.74, -0.06, 0.38]];
+  for (let k = 0; k < 6; k++) { const a = k * 1.0472 + 0.35 * Math.sin(k * 2.3), d = 0.68 + 0.09 * Math.sin(k * 3.9); BOUGHS.push([Math.cos(a) * d, -0.12 + 0.15 * Math.sin(k * 2.7), Math.sin(a) * d, 0.4 + 0.06 * Math.cos(k * 1.9)]); }
+  for (let k = 0; k < 4; k++) { const a = k * 1.5708 + 0.8 + 0.2 * Math.sin(k * 4.1); BOUGHS.push([Math.cos(a) * 0.48, 0.42 + 0.1 * Math.cos(k * 2.6), Math.sin(a) * 0.48, 0.35 + 0.03 * Math.sin(k * 5)]); }
+  const boughAt = (x, y, z) => { // which bough a point belongs to, and how open to the sky it is there (0 in a hollow, 1 outside)
+    let best = null, d1 = 9, d2 = 9; for (const b of BOUGHS) { const d = Math.hypot(x - b[0], (y - b[1]) / 0.88, z - b[2]) / b[3]; if (d < d1) { d2 = d1; d1 = d; best = b; } else if (d < d2) d2 = d; }
+    return [best, THREE.MathUtils.smoothstep(d2, 1.0, 1.5)];
+  };
+  const leafLight = (x, y, z, out) => { // the direction the leaves here face, for the light: mostly their bough's, partly the whole crown's
+    const [b, open] = boughAt(x, y, z), w = new THREE.Vector3(x, (y - 0.05) * 1.2, z).normalize(); out.set(x - b[0], (y - b[1]) * 1.15, z - b[2]).normalize().multiplyScalar(0.72).addScaledVector(w, 0.42).normalize();
+    return (0.3 + 0.75 * open) * THREE.MathUtils.clamp(0.86 + (y - b[1]) / b[3] * 0.3 + y * 0.1, 0.55, 1.25);
+  };
   const makeCrown = (detail) => {
-    const rr = rng(3), parts = [];
-    for (const [cx, cy, cz, sc] of [[0, 0.15, 0, 0.82], [0.42, -0.08, 0.2, 0.62], [-0.38, -0.05, -0.25, 0.64], [0.05, 0.05, -0.45, 0.55], [-0.1, 0.55, 0.12, 0.5]]) {
-      const g = new THREE.IcosahedronGeometry(1, detail).toNonIndexed();
-      const p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const ox = p.getX(i), oy = p.getY(i), oz = p.getZ(i);
-        const k = 0.9 + 0.2 * (0.5 + 0.5 * Math.sin(ox * 5.1 + oy * 3.7 + oz * 4.3 + cx * 9.0 + cz * 7.0));
-        p.setXYZ(i, cx + p.getX(i) * sc * k, cy + p.getY(i) * sc * k * 0.85, cz + p.getZ(i) * sc * k);
+    const rr = rng(3), pos = [], A = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    for (const [cx, cy, cz, sc] of BOUGHS) {
+      const g = new THREE.IcosahedronGeometry(1, detail), q = g.index ? g.toNonIndexed().attributes.position : g.attributes.position;
+      for (let i = 0; i < q.count; i += 3) {
+        for (let j = 0; j < 3; j++) { const ox = q.getX(i + j), oy = q.getY(i + j), oz = q.getZ(i + j), k = 0.93 + 0.14 * (0.5 + 0.5 * Math.sin(ox * 5.1 + oy * 3.7 + oz * 4.3 + cx * 9 + cz * 7)); A[j].set(cx + ox * sc * k, cy + oy * sc * k * 0.88, cz + oz * sc * k); }
+        // leave out the pieces buried inside another bough: nobody sees them
+        if (A.every((v) => BOUGHS.some((b) => (b[0] !== cx || b[2] !== cz) && Math.hypot(v.x - b[0], (v.y - b[1]) / 0.88, v.z - b[2]) < b[3] * 0.9))) continue;
+        for (const v of A) pos.push(v.x, v.y, v.z);
       }
-      parts.push(g);
     }
-    const g = mergeGeometries(parts);
-    const p = g.attributes.position, n = new Float32Array(p.count * 3), c = new Float32Array(p.count * 3);
-    const v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.set(p.getX(i), (p.getY(i) - 0.1) * 1.3, p.getZ(i)).normalize(); n.set([v.x, v.y, v.z], i * 3);
-      const b = THREE.MathUtils.clamp(0.8 + (p.getY(i) + 0.6) * 0.24 + (rr() - 0.5) * 0.08, 0.74, 1.12);
-      c.set([b, b, b * 0.95], i * 3);
-    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const p = g.attributes.position, n = new Float32Array(p.count * 3), c = new Float32Array(p.count * 3), v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { const b = leafLight(p.getX(i), p.getY(i), p.getZ(i), v) * (0.97 + rr() * 0.06); n.set([v.x, v.y, v.z], i * 3); c.set([b, b, b * 0.95], i * 3); }
     g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
     return boxUV(g.translate(0, 1, 0), 1.35);
   };
@@ -1556,7 +1563,7 @@ export function createGarden(canvas, opts = {}) {
     return g;
   };
   const crownLeafGeo = (() => {
-    const q = rng(21), cards = [], N = lowPower ? 90 : 150;
+    const q = rng(21), cards = [], N = lowPower ? 130 : 240, lit = new THREE.Vector3();
     // the outside of the crown: cast in from every direction and take the first leaf-covered point
     const probe = new THREE.Mesh(crownNear, new THREE.MeshBasicMaterial()), rc = new THREE.Raycaster(), C = new THREE.Vector3(0, 1.1, 0);
     for (let i = 0; i < N; i++) {
@@ -1565,8 +1572,9 @@ export function createGarden(canvas, opts = {}) {
       const hit = rc.intersectObject(probe)[0]; if (!hit) continue;
       const jit = () => new THREE.Vector3(q() - 0.5, q() - 0.5, q() - 0.5);
       const o = hit.point.clone().addScaledVector(dir, 0.015);
-      const n = new THREE.Vector3(o.x, (o.y - 1.1) * 1.3, o.z).normalize().addScaledVector(jit(), 0.45).normalize();
-      cards.push([o, dir.clone().addScaledVector(jit(), 1.3).normalize(), jit().normalize(), 0.25 + q() * 0.09, n, THREE.MathUtils.clamp(1.12 + (o.y - 1) * 0.3 + (q() - 0.5) * 0.3, 0.8, 1.5)]);
+      const b = leafLight(o.x, o.y - 1, o.z, lit), n = lit.clone().addScaledVector(jit(), 0.4).normalize();
+      // each sprig leans out from its own bough, so the edge of the crown is broken and leafy
+      cards.push([o, dir.clone().addScaledVector(lit, 0.6).addScaledVector(jit(), 1.3).normalize(), lit.clone().addScaledVector(jit(), 1.1).normalize(), 0.17 + q() * 0.09, n, THREE.MathUtils.clamp(b * 1.35 + (q() - 0.5) * 0.24, 0.4, 1.7)]);
     }
     return cardGeo(cards);
   })();
@@ -1644,7 +1652,7 @@ export function createGarden(canvas, opts = {}) {
   const fruitGeo = ball(0), fruitNear = ball(1);
   const fruits = [];
   // the crowns are lumpy, so measure how far the leaves reach in each direction and hang the fruit just outside them
-  const AZ = 24, EL = 10, reach = new Float32Array(AZ * EL), C0 = 1.1;
+  const AZ = 48, EL = 20, reach = new Float32Array(AZ * EL), C0 = 1.1;
   const bin = (az, el) => (Math.min(AZ - 1, Math.floor((az / (Math.PI * 2) + 0.5) * AZ)) * EL + Math.min(EL - 1, Math.max(0, Math.floor((el / Math.PI + 0.5) * EL))));
   {
     const probe = new THREE.Mesh(crownNear, new THREE.MeshBasicMaterial()), rc = new THREE.Raycaster(), C = new THREE.Vector3(0, C0, 0);
@@ -1660,8 +1668,8 @@ export function createGarden(canvas, opts = {}) {
     const rot = ti * 1.7, cr = Math.cos(rot), sr = Math.sin(rot), y0 = heightAt(t.x, t.z) + t.s * 0.55;
     for (let k = 0; k < 19; k++) {
       // the later ones hang round the sides at eye level, where people on the paths see them
-      const more = k >= 9, az = ((more ? (k - 9 + fr()) / 10 : r()) - 0.5) * Math.PI * 2, el = more ? -0.45 + fr() * 0.85 : -0.35 + r() * 1.25;
-      const d = reach[bin(az, el)] + 0.09;
+      const more = k >= 9; let az = ((more ? (k - 9 + fr()) / 10 : r()) - 0.5) * Math.PI * 2, el = more ? -0.45 + fr() * 0.85 : -0.35 + r() * 1.25;
+      const at = bin(az, el), d = reach[at] + 0.1; az = ((Math.floor(at / EL) + 0.5) / AZ - 0.5) * Math.PI * 2; el = ((at % EL + 0.5) / EL - 0.5) * Math.PI; // exactly where it was measured, so none hang in the air
       const lx = Math.cos(az) * Math.cos(el) * d, ly = C0 + Math.sin(el) * d, lz = Math.sin(az) * Math.cos(el) * d;
       // same turn, stretch and position as the crown instance
       const wx = (lx * cr + lz * sr) * t.s, wz = (-lx * sr + lz * cr) * t.s;
