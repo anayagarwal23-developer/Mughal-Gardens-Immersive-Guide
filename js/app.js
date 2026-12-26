@@ -3,7 +3,6 @@ import { createGarden, heightAt, floorAt, clampWalk, avoidTrees, WALL_IN, TOMB, 
 import { STEPS } from './making.js';
 import { MAKING, WATER, TOUR, PLACES, FLORA, describe } from './content.js';
 import { PAGE, drawPage } from './postcard.js';
-import { STONES, createInlay } from './inlay.js';
 import { planSVG, floraSVG } from './drawings.js';
 
 const $ = (s) => document.querySelector(s);
@@ -417,12 +416,11 @@ function openCard(info, opts = {}) {
     go.onclick = () => goToPlace(info.place);
   } else go.hidden = true; // nowhere to take you: no button
   // anything to do with water can show where it comes from
-  const more = $('#cardMore'), flows = opts.water || opts.making || ['lift', 'pool', 'fountain', 'qfountain', 'channel'].includes(info.id), carved = !flows && ['tomb', 'tomb-inside', 'cenotaph'].includes(info.id);
-  more.hidden = !(flows || carved); card.classList.toggle('water', !!(opts.water || opts.making)); more.classList.toggle('primary', !!opts.making); more.classList.toggle('water', !opts.making); more.querySelector('use').setAttribute('href', opts.making ? '#i-next' : carved ? '#i-flower' : '#i-drop');
+  const more = $('#cardMore'), flows = opts.water || opts.making || ['lift', 'pool', 'fountain', 'qfountain', 'channel'].includes(info.id);
+  more.hidden = !flows; card.classList.toggle('water', !!(opts.water || opts.making)); more.classList.toggle('primary', !!opts.making); more.classList.toggle('water', !opts.making); more.querySelector('use').setAttribute('href', opts.making ? '#i-next' : '#i-drop');
   if (!opts.making) endMaking();
   if (opts.water) { more.querySelector('span').textContent = water + 1 < WATER.length ? 'Next' : 'Back to the garden'; more.onclick = () => { if (water + 1 < WATER.length) followWater(water + 1); else closeCard(); }; }
   else if (opts.making) more.onclick = nextMaking;
-  else if (carved) { more.querySelector('span').textContent = 'Inlay your own flower'; more.onclick = openInlay; }
   else { more.querySelector('span').textContent = 'Follow the water'; more.onclick = () => followWater(0); if (info.id === 'lift') go.hidden = true; if (water >= 0) endWater(); }
   card.classList.add('open'); Sound.click();
   if (present && opts.arrived) cardLift = { off: 0, side: panelsAtSide() }; else liftFor(opts.point);
@@ -638,43 +636,17 @@ $('#snap').onclick = async () => {
   const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
   const blob = await takePostcard().catch(() => null);
   if (!blob) { toast('Sorry, the postcard could not be made'); return; }
-  showPhoto(blob, 'mughal-garden.jpg');
-};
-function showPhoto(blob, name) {
   URL.revokeObjectURL(postcardURL); postcardURL = URL.createObjectURL(blob);
-  postcard = new File([blob], name, { type: 'image/jpeg' });
+  postcard = new File([blob], 'mughal-garden.jpg', { type: 'image/jpeg' });
   $('#photoImg').src = postcardURL;
-  $('#photoSave').textContent = navigator.canShare?.({ files: [postcard] }) ? 'Save or share' : 'Save picture';
+  $('#photoSave').textContent = navigator.canShare?.({ files: [postcard] }) ? 'Save or share' : 'Save postcard';
   openSheet('#photo');
-}
+};
 $('#photoSave').onclick = async () => {
   if (navigator.canShare?.({ files: [postcard] })) {
     try { await navigator.share({ files: [postcard] }); return; } catch (e) { if (e.name === 'AbortError') return; } // closed the share panel: nothing to do
   }
-  const a = document.createElement('a'); a.href = postcardURL; a.download = postcard.name; a.click(); toast('Picture saved');
-};
-
-// ---------------- inlay your own flower ----------------
-let inHand = STONES[0].id, inlayDone = false;
-const inlay = createInlay($('#inlayCanvas'), { calm: () => calm.matches, onChange({ n, of }) {
-  inlayDone = n === of; $('#inlaySave').textContent = inlayDone ? 'Save or share' : 'Finish it for me';
-  $('#inlayTip').textContent = inlayDone ? 'Finished! Keep a picture of it.' : n ? `${n} of ${of} set. Tap a stone again to take it out.` : 'Choose a stone, then tap the flower.';
-} });
-$('#stones').innerHTML = STONES.map((s) => `<button data-stone="${s.id}" aria-label="${s.name}" style="--a:${s.lite};--b:${s.c};--c:${s.dark}"></button>`).join('');
-function holdStone(id) { inHand = id; const s = STONES.find((q) => q.id === id); for (const b of document.querySelectorAll('#stones button')) b.setAttribute('aria-pressed', String(b.dataset.stone === id)); $('#stoneName').innerHTML = `<b>${s.name}</b> ${s.from}`; }
-for (const b of document.querySelectorAll('#stones button')) b.onclick = () => { Sound.click(); holdStone(b.dataset.stone); };
-holdStone(inHand);
-function openInlay() { openSheet('#inlay'); inlay.open(); }
-$('#inlayOpen').onclick = openInlay;
-// a finished one in miniature on its button, painted the first time the plants are opened
-$('#btnFlora').addEventListener('click', () => { const m = createInlay(document.createElement('canvas'), { calm: () => true, onChange() {} }); m.open(); m.finish(); const c = $('#inlayOpen canvas'); c.getContext('2d').drawImage(m.slab, 0, 0, c.width, c.height); }, { once: true });
-$('#inlayCanvas').onclick = (e) => { if (inlay.touch(e.clientX, e.clientY, inHand)) Sound.click(); };
-$('#inlay details').addEventListener('toggle', (e) => { if (e.target.open) e.target.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
-$('#inlayNext').onclick = () => { Sound.click(); inlay.next(); };
-$('#inlaySave').onclick = async () => {
-  if (!inlayDone) { Sound.click(); inlay.finish(); return; }
-  const blob = await inlay.picture(location.host); if (!blob) { toast('Sorry, the picture could not be made'); return; }
-  showPhoto(blob, 'my-mughal-flower.jpg');
+  const a = document.createElement('a'); a.href = postcardURL; a.download = 'mughal-garden.jpg'; a.click(); toast('Postcard saved');
 };
 
 // ---------------- moonlight ----------------

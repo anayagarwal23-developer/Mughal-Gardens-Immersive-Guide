@@ -476,25 +476,3 @@ body[data-mode="overview"]:not(.welcoming, .touring):not(:has(.card.open)):not(:
 .speed.on { color: var(--sand-d); background: rgba(200, 101, 58, .16); }
 .speed:active { transform: translateY(-50%) scale(.95); }
 @media (max-width: 370px) { .controls { gap: 10px; } .speed { min-width: 42px; padding: 0 4px; font-size: 13px; } }
-
-/* ---------- inlay your own flower ---------- */
-.inlaybody { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 22px 14px calc(10px + var(--safe-b)); overflow: auto; }
-#inlayCanvas { flex: 1 1 0; min-height: 230px; max-width: 100%; width: auto; aspect-ratio: 3 / 4; object-fit: contain; border-radius: 8px; box-shadow: 0 0 0 5px #8f3f28, 0 0 0 7px #e6c574, 0 14px 34px rgba(40, 16, 6, .35); cursor: pointer; touch-action: manipulation; }
-.inlayside { flex: none; width: 100%; max-width: 440px; text-align: center; }
-.inlaytip { margin: 4px 0 8px; font-size: 14.5px; font-weight: 600; color: var(--ink2); }
-.stones { display: flex; justify-content: space-between; gap: 4px; }
-.stones button { flex: 0 1 44px; min-width: 0; aspect-ratio: 1; border-radius: 50%; border: 3px solid #fff; background: radial-gradient(circle at 34% 28%, #fff8 0 7%, #fff0 22%), radial-gradient(circle at 40% 35%, var(--a), var(--b) 45%, var(--c)); box-shadow: 0 3px 9px rgba(40, 16, 6, .35); transition: transform .2s var(--ease), box-shadow .2s; }
-.stones button[aria-pressed="true"] { transform: scale(1.12); box-shadow: 0 0 0 3px var(--sand), 0 4px 12px rgba(40, 16, 6, .4); }
-.stonename { margin: 9px 0 10px; font-size: 14px; color: var(--muted); } .stonename b { color: var(--ink); font-size: 15px; margin-right: 3px; }
-.inlaybtns { display: grid; grid-template-columns: 1fr 1.35fr; gap: 10px; } .inlaybtns .btn { padding: 0 10px; font-size: 15.5px; }
-.btn.soft { background: rgba(35, 22, 15, .07); color: var(--ink); }
-.inlayhow { margin-top: 10px; font-size: 14px; color: var(--ink2); } .inlayhow summary { cursor: pointer; padding: 6px 0; font-weight: 600; color: var(--sand-d); } .inlayhow p { margin: 4px 0 0; line-height: 1.5; text-align: left; }
-.inlayopen { display: flex; align-items: center; gap: 14px; width: 100%; max-width: 900px; margin: 0 auto 16px; padding: 10px 14px 10px 10px; text-align: left; border-radius: 18px; color: #fdf6ea; background: linear-gradient(150deg, #a34e33, #7b2f1c); box-shadow: 0 8px 22px rgba(100, 40, 20, .3); }
-.inlayopen canvas { width: 66px; height: 88px; border-radius: 6px; flex: none; box-shadow: 0 0 0 2px #e6c574; } .inlayopen span { flex: 1; } .inlayopen b { display: block; font-size: 23px; line-height: 1.1; } .inlayopen small { display: block; margin-top: 4px; font-size: 13.5px; line-height: 1.4; opacity: .88; } .inlayopen svg { width: 22px; height: 22px; opacity: .8; }
-.inlayopen:active { transform: scale(.985); }
-@media (orientation: landscape) and (max-height: 520px) {
-  .inlaybody { flex-direction: row; justify-content: center; gap: clamp(20px, 5vw, 60px); padding: 18px 24px calc(18px + var(--safe-b)); }
-  #inlayCanvas { flex: none; height: 100%; min-height: 0; } .inlayside { width: 360px; }
-}
-@media (orientation: landscape) and (max-height: 520px) { .inlay .sheethead { padding-top: 8px; padding-bottom: 8px; } .inlay .sheethead h2 { font-size: 24px; } .inlay .kicker { display: none; } .inlaybody { overflow: hidden; padding: 16px 20px 12px; } .inlayside { max-height: 100%; overflow: auto; padding: 4px; } }
-.inlay { container-type: inline-size; } @media (orientation: portrait), (min-height: 521px) { #inlayCanvas { max-height: calc((100cqw - 28px) * 4 / 3); } }

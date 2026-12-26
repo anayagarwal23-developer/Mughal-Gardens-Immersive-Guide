@@ -21,7 +21,7 @@ export function plant(g, kind) {
 }
 
 // the outline of a scalloped arch over a window from x to x + w: it springs from a small step at each side and rises to a point
-export function arch(x, y, w, rise, down) {
+function arch(x, y, w, rise, down) {
   const p = new Path2D(), n = 5, step = 0.045, pts = [];
   for (let i = 0; i <= n; i++) { const a = i / n * Math.PI / 2; pts.push([step + (1 - step) * (1 - Math.cos(a)), Math.pow(Math.sin(a), 1.12)]); }
   const half = (s) => { // s = 1: left side, going up; the right side is its mirror image
