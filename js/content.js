@@ -84,6 +84,20 @@ const ELEPHANT = 'Mughal emperors rode elephants in processions, in battle and o
 const LIFT = 'Outside the west wall, two bullocks draw water up from a well with a rope, a roller and a big leather bucket. Every fountain and channel in the garden depends on them. Follow the water to see how it gets there.';
 const CANOPY = 'For a visit to the garden, servants laid out carpets and put up a cloth awning, called a shamiana, to make a room in the open air. Akbar\'s court historian Abu\'l-Fazl described the awnings, tents and carpets kept in the royal stores. Tap the carpet to sit down and look over the garden.';
 
+// "Watch it being built": what is told while the garden rises from bare ground (the timing is in making.js)
+export const MAKING = [
+  { title: 'First, the lines', text: 'A garden began as a drawing on bare earth. In a painting of Babur at work on his garden, made about 1590, two men stretch a string along the watercourse to keep it straight. Two lines cross in the middle, and the ground is in four parts.',
+    yaw: 0.12, pitch: 1.02, dist: 186, target: [0, 0, -16] },
+  { title: 'Then the water', text: 'Water decided everything else. When Babur made his garden at Agra, he had the great well dug first. The channels run out from the middle along the lines, and the paths are built up beside them, higher than the beds.',
+    yaw: -0.28, pitch: 0.72, dist: 128, target: [0, 0, 2] },
+  { title: 'Walls all around', text: 'High walls keep out dust, animals and the hot wind, and a great gateway lets you in. Our word paradise comes from an old Persian word for a place with a wall around it.',
+    yaw: 0.5, pitch: 0.4, dist: 150, target: [0, 0, 2] },
+  { title: 'The tomb rises', text: 'This was the slowest part. Work on the Taj Mahal began about 1632. The tomb took some 16 years, and everything around it about five more. A French traveller, Tavernier, wrote that 20,000 people worked on it.',
+    yaw: 0.34, pitch: 0.2, dist: 98, target: [0, 13, -72] },
+  { title: 'Last, the planting', text: 'Cypresses line the paths, and fruit trees and flowers fill the beds. Babur wrote that he planted roses and narcissus in beds that matched each other. Then came the gardeners\' work, which never ends.',
+    yaw: -0.35, pitch: 0.46, dist: 152, target: [0, 0, -12] },
+];
+
 // "Follow the water": the garden's waterworks, shown step by step
 export const WATER = [
   {

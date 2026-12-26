@@ -105,6 +105,7 @@ export function createWaterworks(scene, { mats, boxFrom, plant, canvasTex, beds,
   const bodies = [...all.children.filter((o) => o.isMesh && o.userData.what), ...[team, driver, tipper].flatMap((q) => q.children.filter((o) => o.userData.what))];
   const zone = new THREE.Mesh(new THREE.BoxGeometry(5, 9, 28).translate(X, 4, -6)); zone.visible = false; zone.userData.what = what; all.add(zone);
   return {
+    group: all,
     hits: [zone, ...bodies], group: all,
     show(n) { if (n === 1) frontA = Math.max(frontA, 0.01); if (n < show || !n) { if (n < 1) frontA = 0; if (n < 3) frontB = 0; } show = n; },
     setNight(n) { wet.uniforms.uNight.value = n; },

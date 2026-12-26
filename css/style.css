@@ -441,3 +441,16 @@ body.nudge :is(.toast, .hint) { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .dn-knob, .daynight::after { transition: none; } body.nudge .daynight { animation: none; box-shadow: 0 0 0 4px rgba(240, 208, 142, .7); } }
 /* following the water: the bar at the bottom makes way, so more of the garden shows above the card */
 @media (max-width: 759px) and (orientation: portrait) { .card.water { bottom: calc(14px + var(--safe-b)); } .card.water p { margin-bottom: 8px; } }
+
+/* watch it being built: offered from above, between the camera and the edge */
+.makingbtn { position: fixed; z-index: 19; left: 50%; bottom: calc(92px + var(--safe-b)); transform: translate(-50%, 8px); display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px 0 14px; border-radius: 999px; font-size: 14.5px; font-weight: 650; white-space: nowrap; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .35s, transform .35s var(--ease); }
+.makingbtn svg { width: 24px; height: 24px; color: var(--gold-l); }
+body[data-mode="overview"]:not(.welcoming, .touring):not(:has(.card.open)):not(:has(.sheet.open)) .makingbtn { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+.makingbtn:active { transform: translate(-50%, 0) scale(.97) !important; }
+.dust { position: fixed; inset: 0; z-index: 18; background: #dcbf96; opacity: 0; pointer-events: none; transition: opacity .9s ease; }
+.dust.on { opacity: 1; transition: opacity .4s ease; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .makingbtn { left: auto; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(78px + var(--safe-b)); transform: translateY(8px); font-size: 13.5px; }
+  body[data-mode="overview"]:not(.welcoming, .touring):not(:has(.card.open)):not(:has(.sheet.open)) .makingbtn, .makingbtn:active { transform: none !important; }
+  .card.water { bottom: calc(12px + var(--safe-b)); }
+}
