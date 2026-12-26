@@ -1413,16 +1413,36 @@ export function createGarden(canvas, opts = {}) {
   const trunkMat = new THREE.MeshLambertMaterial({ color: '#b59b80', map: barkTex, emissive: '#2a2018' });
   const leafTile = foliageTile(false), needleTile = foliageTile(true); leafTile.anisotropy = needleTile.anisotropy = T.floor.anisotropy;
   // (the tiles are darker than white on average, so the colours are raised to match)
-  const cypressMat = swayMaterial({ color: new THREE.Color('#34522a').multiplyScalar(1.55), map: needleTile, emissiveMap: needleTile }, 0.012, true);
+  const cypressMat = swayMaterial({ vertexColors: true, color: new THREE.Color('#34522a').multiplyScalar(1.75), map: needleTile, emissiveMap: needleTile }, 0.012, true);
   const leafMat = swayMaterial({ vertexColors: true, color: new THREE.Color(1.55, 1.55, 1.55), map: leafTile, emissiveMap: leafTile }, 0.02, true);
   // light coming through and bouncing under the leaves, so the shaded side of a crown is deep green, not black
   leafMat.emissive.set('#203611').multiplyScalar(1.5); cypressMat.emissive.set('#16260b').multiplyScalar(1.5);
   const fruitMat = new THREE.MeshLambertMaterial(); // ripe fruit keeps its colour in the shade of the leaves
   fruitMat.onBeforeCompile = (sh) => { sh.uniforms.uFill = shared.uFill; sh.fragmentShader = 'uniform float uFill;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uFill;'); };
 
+  // A cypress is a flame of many upright plumes pressed together, each ending in its own soft point, with dark furrows between.
+  const CYP = [[0.75, 0.12], [1.05, 0.62], [1.7, 0.95], [2.7, 1.14], [3.8, 1.17], [5, 1.02], [6.2, 0.78], [7.3, 0.5], [8.2, 0.25], [8.8, 0.09], [9.15, 0]];
+  const PLUMES = []; { const q = rng(77); for (let k = 0; k < 38; k++) { const t = (k + 0.5) / 38; PLUMES.push([k * 2.39996, 0.3 + t * 5.9 + (q() - 0.5) * 0.4, 2.7 + q() * 0.9 - t * 0.5, 0.5 + q() * 0.14 + t * 0.2]); } }
+  const plumeAt = (a, y) => { // 0 in a furrow, 1 along the crest of a plume
+    let h = 0;
+    for (const [pa, y0, len, w0] of PLUMES) {
+      const t = (y - y0) / len; if (t <= 0 || t >= 1) continue;
+      let d = a - pa; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
+      const w = w0 * Math.min(1, t * 5) * Math.pow(1 - t, 0.6); if (d < w) h = Math.max(h, (1 - (d / w) ** 2) * (0.72 + 0.28 * Math.sin(t * Math.PI)));
+    }
+    return h;
+  };
+  const cypRad = (a, y) => { let j = 1; while (j < CYP.length - 1 && CYP[j][0] < y) j++; const [y0, r0] = CYP[j - 1], [y1, r1] = CYP[j]; return Math.max(0, r0 + (r1 - r0) * (y - y0) / (y1 - y0)) * (0.68 + 0.33 * plumeAt(a, y)); };
   const cypGeo = (() => {
-    const g = lathe([[0.001, 0.9], [0.75, 1.3], [1.15, 2.6], [1.2, 4.0], [1.0, 5.6], [0.65, 7.2], [0.25, 8.4], [0.001, 9.0]], 9), uv = g.attributes.uv, p = g.attributes.position;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, p.getY(i) / 1.9);
+    const A = lowPower ? 18 : 26, R = lowPower ? 13 : 18, pos = [], uv = [], c = [], idx = [];
+    for (let j = 0; j <= R; j++) for (let i = 0; i <= A; i++) {
+      const y = 0.75 + 8.4 * Math.pow(j / R, 0.95), a = (i % A + (j % 2) * 0.5) / A * Math.PI * 2, rad = cypRad(a, y), h = plumeAt(a, y);
+      pos.push(Math.cos(a) * rad, y, Math.sin(a) * rad); uv.push((i + (j % 2) * 0.5) / A * 4, y / 1.9);
+      const l = (0.3 + 0.95 * h) * (0.86 + y * 0.03); c.push(l * (0.96 + h * 0.1), l, l * 0.94);
+      if (j < R && i < A) { const k = j * (A + 1) + i, u = k + A + 1; if (j % 2) idx.push(k, u, u + 1, k, u + 1, k + 1); else idx.push(k, u, k + 1, k + 1, u, u + 1); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const n = g.attributes.normal; for (let j = 0; j <= R; j++) { const k = j * (A + 1), e = k + A; const v = new THREE.Vector3(n.getX(k) + n.getX(e), n.getY(k) + n.getY(e), n.getZ(k) + n.getZ(e)).normalize(); n.setXYZ(k, v.x, v.y, v.z); n.setXYZ(e, v.x, v.y, v.z); } // no seam up the side
     return g;
   })();
   // a trunk that flares into roots at the ground and forks into branches under the leaves
@@ -1579,13 +1599,14 @@ export function createGarden(canvas, opts = {}) {
     return cardGeo(cards);
   })();
   const cypLeafGeo = (() => {
-    const q = rng(22), cards = [], N = lowPower ? 90 : 150, prof = [[0.9, 0.3], [1.3, 0.75], [2.6, 1.15], [4, 1.2], [5.6, 1], [7.2, 0.65], [8.4, 0.25], [9, 0]];
+    const q = rng(22), cards = [], N = lowPower ? 120 : 230;
     for (let i = 0; i < N; i++) {
-      const y = 1 + 7.7 * (1 - Math.sqrt(1 - (i + 0.5) / N * 0.985)), a = i * 2.39996;
-      const j = prof.findIndex(e => e[0] > y), [y0, r0] = prof[j - 1], [y1, r1] = prof[j], rad = r0 + (r1 - r0) * (y - y0) / (y1 - y0);
-      const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), o = d.clone().multiplyScalar(rad + 0.01); o.y = y;
-      const f = d.clone().add(new THREE.Vector3((q() - 0.5) * 1.1, 0.12, (q() - 0.5) * 1.1)).normalize();
-      cards.push([o, f, new THREE.Vector3((q() - 0.5) * 0.25, 1, (q() - 0.5) * 0.25), 0.42 + q() * 0.14 - y * 0.018, new THREE.Vector3(d.x + (q() - 0.5) * 0.4, 0.2, d.z + (q() - 0.5) * 0.4).normalize(), 1.05 + q() * 0.4]);
+      const y = 0.95 + 7.9 * (1 - Math.sqrt(1 - (i + 0.5) / N * 0.985)), a = i * 2.39996, h = plumeAt(a, y);
+      const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), o = d.clone().multiplyScalar(cypRad(a, y) + 0.01); o.y = y;
+      const f = d.clone().add(new THREE.Vector3((q() - 0.5) * 1.3, 0.05, (q() - 0.5) * 1.3)).normalize();
+      // every sprig points up and leans a little outward, brighter along a plume and dark in the furrows
+      const up = new THREE.Vector3((q() - 0.5) * 0.3, 1, (q() - 0.5) * 0.3).addScaledVector(d, 0.1 + q() * 0.28);
+      cards.push([o, f, up, 0.34 + q() * 0.13 - y * 0.014, new THREE.Vector3(d.x + (q() - 0.5) * 0.5, 0.25, d.z + (q() - 0.5) * 0.5).normalize(), 0.42 + h * 1.15 + q() * 0.25]);
     }
     return cardGeo(cards);
   })();
