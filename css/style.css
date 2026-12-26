@@ -454,3 +454,9 @@ body[data-mode="overview"]:not(.welcoming, .touring):not(:has(.card.open)):not(:
   body[data-mode="overview"]:not(.welcoming, .touring):not(:has(.card.open)):not(:has(.sheet.open)) .makingbtn, .makingbtn:active { transform: none !important; }
   .card.water { bottom: calc(12px + var(--safe-b)); }
 }
+/* the pace of the tour */
+.controls { position: relative; }
+.speed { position: absolute; right: 0; top: 50%; transform: translateY(-50%); min-width: 50px; height: 42px; padding: 0 8px; border-radius: 14px; font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink2); background: rgba(35, 22, 15, .06); cursor: pointer; }
+.speed.on { color: var(--sand-d); background: rgba(200, 101, 58, .16); }
+.speed:active { transform: translateY(-50%) scale(.95); }
+@media (max-width: 370px) { .controls { gap: 10px; } .speed { min-width: 42px; padding: 0 4px; font-size: 13px; } }

@@ -726,7 +726,8 @@ const Narrator = (() => {
   // the tour is narrated by recorded voice clips (audio/tour-NN.mp3); the browser's own voice is only a fallback
   const clip = new Audio(); clip.preload = 'auto';
   const file = (i) => `audio/tour-${String(i).padStart(2, '0')}.mp3`;
-  const PACE = 1.15; // the recordings are played a little faster than they were read; the pitch of the voice stays the same
+  const BASE = 1.4, TAIL = 0.42; // the recordings are played faster than they were read, without the silence at the end; the pitch of the voice stays the same
+  let speed = 1, PACE = BASE;
   clip.preservesPitch = clip.webkitPreservesPitch = true; clip.defaultPlaybackRate = clip.playbackRate = PACE;
   let at = 0, since = 0, how = ''; // seconds into the stop; how it is being told: 'clip', 'quiet' (sound off) or 'browser'
   const now = () => performance.now() / 1000;
@@ -743,16 +744,18 @@ const Narrator = (() => {
       at = s.cues[k];
       const u = new SpeechSynthesisUtterance(parts[k++].trim());
       if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-GB';
-      u.rate = 1.05; u.onend = next; u.onerror = next;
+      u.rate = 1.2 * speed; u.onend = next; u.onerror = next;
       ss.speak(u);
     };
     next();
     fallback = setTimeout(finish, (s.len * 2 + 6) * 1000); // safety net if the browser never reports the end
   }
   // no sound: the words still move along at the pace of the voice
-  function quietly(s, finish) { how = 'quiet'; since = now(); fallback = setTimeout(finish, Math.max(1, (s.len - at) / PACE) * 1000); }
+  function quietly(s, finish) { how = 'quiet'; since = now(); fallback = setTimeout(finish, Math.max(0.5, (s.len - TAIL - at) / PACE) * 1000); }
   return {
     time,
+    get speed() { return speed; },
+    setSpeed(v) { at = time(); since = now(); speed = v; PACE = BASE * v; clip.defaultPlaybackRate = clip.playbackRate = PACE; return how; },
     say(i, done, from = 0) {
       const s = TOUR[i], my = ++token; clearTimeout(fallback);
       const finish = () => { if (my === token) { at = s.len; how = ''; token++; clearTimeout(fallback); done && done(); } };
@@ -761,7 +764,7 @@ const Narrator = (() => {
       if (Sound.muted) return quietly(s, finish);
       let failed = false;
       const fail = () => { if (failed || my !== token) return; failed = true; clearTimeout(fallback); speakWithBrowser(s, my, finish); };
-      clip.onended = finish; clip.onerror = fail;
+      clip.onended = finish; clip.ontimeupdate = () => { if (my === token && how === 'clip' && clip.src.endsWith(file(i)) && clip.currentTime > s.len - TAIL) { finish(); clip.pause(); } }; clip.onerror = fail;
       how = 'clip';
       if (!clip.src.endsWith(file(i))) clip.src = file(i);
       clip.onloadedmetadata = null;
@@ -813,7 +816,7 @@ function startTour(i = 0) {
 function showStop(i) {
   clearTimeout(tour.timer);
   tour.i = i; tour.arrived = false; tour.spoken = false;
-  tour.minUntil = performance.now() + Math.max(8, TOUR[i].text.split(/\s+/).length / 3.4) * 1000;
+  tour.minUntil = performance.now() + 4000;
   const s = TOUR[i];
   $('#tourStep').textContent = `${i + 1} / ${TOUR.length}`;
   $('#tourTitle').textContent = s.title; setCaption(s);
@@ -823,7 +826,7 @@ function showStop(i) {
   fly = null; tourView = null;
   // a tall phone screen sees less from side to side, so some stops have their own framing
   const v = (innerWidth < innerHeight && s.phone) || s;
-  flyTo(v.pos, v.look, i === 0 ? 2.6 : THREE.MathUtils.clamp(camera.position.distanceTo(new THREE.Vector3(...v.pos)) / 34, 1.4, 3.5), () => { tour.arrived = true; setTourView(v); maybeNext(); });
+  flyTo(v.pos, v.look, i === 0 ? 2 : THREE.MathUtils.clamp(camera.position.distanceTo(new THREE.Vector3(...v.pos)) / 48, 1.1, 2.5), () => { tour.arrived = true; setTourView(v); maybeNext(); });
   tour.paused = false; tell(0); tourLight(i);
   Narrator.preload(i + 1);
 }
@@ -846,7 +849,7 @@ const UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3(1, 0, 0), tq = n
 function placeTour(dt) {
   const v = tourView; if (!v) return;
   if (!tour.paused && !calm.matches) v.t += dt;
-  const k = Math.min(1, v.t / 22);
+  const k = Math.min(1, v.t / 13);
   camera.position.copy(v.pos).addScaledVector(v.ahead, v.reach * k * k * (3 - 2 * k));
   if (!pointers.size && performance.now() - lastInput > 2500) { const f = Math.exp(-dt * 1.6); v.yaw *= f; v.pitch *= f; }
   camera.quaternion.copy(v.q).premultiply(tq.setFromAxisAngle(UP, v.yaw)).multiply(tq.setFromAxisAngle(SIDE, v.pitch));
@@ -854,7 +857,7 @@ function placeTour(dt) {
 function tourSpoken() { tour.spoken = true; maybeNext(); }
 function maybeNext() {
   if (mode !== 'tour' || tour.paused || !tour.arrived || !tour.spoken) return;
-  const wait = Math.max(550, tour.minUntil - performance.now());
+  const wait = Math.max(150, tour.minUntil - performance.now());
   tour.timer = setTimeout(() => { if (mode === 'tour' && !tour.paused) nextStop(); }, wait);
 }
 function nextStop() { if (tour.i + 1 < TOUR.length) showStop(tour.i + 1); else finishTour(); }
@@ -903,6 +906,12 @@ $('#tourPause').onclick = () => {
   tour.paused = !tour.paused; Sound.click();
   paintPause(tour.paused);
   if (tour.paused) { clearTimeout(tour.timer); Narrator.stop(); } else if (tour.spoken) nextStop(); else tell(Narrator.time());
+};
+// quicker, slower, or as it is: each visitor's own choice, kept for the whole tour
+$('#tourSpeed').onclick = () => {
+  const v = { 1: 1.25, 1.25: 0.8, 0.8: 1 }[Narrator.speed], how = Narrator.setSpeed(v), b = $('#tourSpeed'); Sound.click();
+  b.textContent = `${v}×`; b.setAttribute('aria-label', `Speed ${v} times. Tap to change`); b.classList.toggle('on', v !== 1);
+  if (mode === 'tour' && !tour.paused && !tour.spoken && how !== 'clip') tell(Narrator.time());
 };
 $('#tourClose').onclick = () => { Sound.click(); endTour(true); };
 $('#againBtn').onclick = () => startTour(0);
