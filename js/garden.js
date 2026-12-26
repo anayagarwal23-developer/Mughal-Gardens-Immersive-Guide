@@ -725,9 +725,9 @@ function waterMaterial(sunDir) {
 function skyMaterial(sunDir) {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { uSun: { value: sunDir.clone() }, uTime: { value: 0 }, uNight: { value: 0 }, uDusk: { value: 0 }, uStorm: { value: 0 }, uBow: { value: 0 } },
+    uniforms: { uSun: { value: sunDir.clone() }, uTime: { value: 0 }, uNight: { value: 0 }, uDusk: { value: 0 }, uDawn: { value: 0 }, uStorm: { value: 0 }, uBow: { value: 0 } },
     vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform vec3 uSun; uniform float uTime, uNight, uDusk, uStorm, uBow; varying vec3 vP;
+    fragmentShader: `uniform vec3 uSun; uniform float uTime, uNight, uDusk, uDawn, uStorm, uBow; varying vec3 vP;
       float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
@@ -737,7 +737,8 @@ function skyMaterial(sunDir) {
         float y = max(vD.y, 0.0);
         vec3 zen = mix(vec3(0.20,0.42,0.78), vec3(0.008,0.014,0.045), uNight), hor = mix(vec3(0.98,0.84,0.62), vec3(0.045,0.062,0.125), uNight), mid = mix(vec3(0.50,0.66,0.86), vec3(0.022,0.036,0.09), uNight);
         float west = 0.5 + 0.5 * dot(normalize(vD.xz + 1e-5), normalize(uSun.xz)); // sunset burns brightest on the sun's side
-        hor = mix(hor, mix(vec3(1.0, 0.44, 0.28), vec3(1.25, 0.50, 0.13), west), uDusk); mid = mix(mid, mix(vec3(0.42, 0.26, 0.42), vec3(0.86, 0.36, 0.26), west), uDusk * 0.92); zen = mix(zen, vec3(0.13, 0.14, 0.36), uDusk * 0.8);
+        // (sunrise is paler and pinker than sunset: gold and rose low down, lilac above, and blue overhead already)
+        hor = mix(hor, mix(mix(vec3(1.0, 0.44, 0.28), vec3(1.25, 0.50, 0.13), west), mix(vec3(1.02, 0.58, 0.52), vec3(1.25, 0.62, 0.32), west), uDawn), uDusk); mid = mix(mid, mix(mix(vec3(0.42, 0.26, 0.42), vec3(0.86, 0.36, 0.26), west), mix(vec3(0.72, 0.50, 0.66), vec3(0.90, 0.44, 0.40), west), uDawn), uDusk * 0.92); zen = mix(zen, mix(vec3(0.13, 0.14, 0.36), vec3(0.24, 0.32, 0.60), uDawn), uDusk * 0.8);
         vec3 c = mix(hor, mid, smoothstep(0.0, 0.18, y)); c = mix(c, zen, smoothstep(0.15, 0.75, y));
         if (vD.y < 0.0) c = hor * 0.95;
         // stars: one in a few cells of a fine grid over the sky, gently twinkling, hidden by cloud
@@ -755,11 +756,12 @@ function skyMaterial(sunDir) {
           float lit = 0.5 + 0.5 * fbm(cp * 1.7 + 3.0);
           vec3 ccol = mix(vec3(0.86, 0.80, 0.76), vec3(1.0, 0.95, 0.86), lit);
           ccol = mix(ccol, vec3(0.055, 0.07, 0.125) * (0.6 + lit), uNight);
-          ccol = mix(ccol, mix(vec3(0.52, 0.22, 0.30), vec3(1.25, 0.46, 0.20), lit * (0.35 + 0.65 * west)), uDusk);
+          ccol = mix(ccol, mix(vec3(0.52, 0.22, 0.30), vec3(1.25, 0.46, 0.20), lit * (0.35 + 0.65 * west)), uDusk * (1.0 - uDawn)); ccol = mix(ccol, mix(vec3(0.66, 0.50, 0.62), vec3(1.20, 0.76, 0.66), lit * (0.45 + 0.55 * west)), uDusk * uDawn);
           c = mix(c, ccol, cl * smoothstep(0.02, 0.22, vD.y) * 0.85);
         }
         float s = max(dot(vD, normalize(uSun)), 0.0);
         vec3 day = vec3(1.0,0.78,0.5) * (pow(s, 8.0) * 0.35 + pow(s, 60.0) * 0.6) + vec3(1.0,0.95,0.85) * smoothstep(0.9993, 0.9997, s) * 1.5;
+        day *= mix(vec3(1.0), vec3(0.95, 0.52, 0.30), uDusk * uDawn);
         // the full moon, with its grey seas, and a soft halo
         float disc = smoothstep(0.99966, 0.99971, s);
         vec3 moon = vec3(0.30,0.40,0.62) * (pow(s, 24.0) * 0.12 + pow(s, 300.0) * 0.35);
@@ -1950,20 +1952,21 @@ export function createGarden(canvas, opts = {}) {
   glowMesh.renderOrder = 2; lamps.renderOrder = 3; lamps.visible = glowMesh.visible = false; scene.add(glowMesh, lamps);
 
   // everything that changes between day and moonlight, blended by one number (0 = day, 1 = night)
-  let night = 0, nightTo = 0, hall = 0; // hall: 0 outside, 1 standing in the tomb
+  let night = 0, hall = 0; // hall: 0 outside, 1 standing in the tomb
   // the tomb's hall at night is lit by its hanging lamp: brightest near it, fading into the corners,
   // with the soft spots of light that pierced brass throws on the walls
-  const uBeam = { value: new THREE.Color(1, 1, 1) }, uLamp = { value: 0 }, lampLit = (sh) => {
-    sh.uniforms.uLamp = uLamp; sh.uniforms.uBeam = uBeam;
+  const uBeam = { value: new THREE.Color(1, 1, 1) }, uLamp = { value: 0 }, uSunNow = { value: sunDir.clone() }, lampLit = (sh) => {
+    sh.uniforms.uLamp = uLamp; sh.uniforms.uBeam = uBeam; sh.uniforms.uSunNow = uSunNow;
     sh.vertexShader = 'varying vec3 vHall;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHall = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'varying vec3 vHall; uniform float uLamp; uniform vec3 uBeam;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+    sh.fragmentShader = 'varying vec3 vHall; uniform float uLamp; uniform vec3 uBeam, uSunNow;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
       {
         const vec3 L0 = vec3(0.0, ${(TERRACE.h + 7.6).toFixed(2)}, ${TOMB.z.toFixed(1)});
         vec3 hq = abs(vHall - L0);
         float room = (1.0 - smoothstep(${(TOMB.half - TOMB.wall + 0.1).toFixed(2)}, ${(TOMB.half - TOMB.wall + 0.7).toFixed(2)}, max(hq.x, hq.z))) * step(${(TERRACE.h + 0.1).toFixed(2)}, vHall.y) * step(vHall.y, ${(TERRACE.h + 12.9).toFixed(2)});
         if (room > 0.0) {
           // by day the sun shines in through the pierced screens: follow the light back from here to the wall it came through
-          vec3 S0 = vec3(${sunDir.x.toFixed(4)}, ${sunDir.y.toFixed(4)}, ${sunDir.z.toFixed(4)}), hp = vHall - vec3(0.0, ${TERRACE.h.toFixed(2)}, ${TOMB.z.toFixed(1)});
+          vec3 S0 = vec3(-abs(uSunNow.x), uSunNow.yz), hp = vHall - vec3(0.0, ${TERRACE.h.toFixed(2)}, ${TOMB.z.toFixed(1)});
+          float east = uSunNow.x > 0.0 ? -1.0 : 1.0; hp.x *= east; // the hall is the same on both sides, so a morning sun is an afternoon one in a mirror
           float sx = (-8.8 - hp.x) / S0.x, sz = (8.8 - hp.z) / S0.z, st = min(sx, sz), sunIn = 0.0;
           vec3 wp = hp + S0 * st; vec2 wq = vec2(sx < sz ? wp.z : wp.x, wp.y);
           float mid = step(abs(wq.x), 2.6); wq -= vec2(sign(wq.x) * 5.2 * (1.0 - mid), mix(7.75, 7.8, mid));
@@ -1976,7 +1979,7 @@ export function createGarden(canvas, opts = {}) {
             vec3 ta = (vec3(-1.1, 0.3, -2.25) - hp) / S0, tb = (vec3(1.1, 1.7, 2.25) - hp) / S0, lo = min(ta, tb), hi = max(ta, tb);
             if (max(max(lo.x, lo.y), lo.z) + 0.06 < min(min(hi.x, hi.y), hi.z) && min(min(hi.x, hi.y), hi.z) > 0.08) sunIn = 0.0;
           }
-          float sl = max(dot(normal, normalize((viewMatrix * vec4(S0, 0.0)).xyz)), 0.0);
+          float sl = max(dot(normal, normalize((viewMatrix * vec4(uSunNow, 0.0)).xyz)), 0.0);
           // warm light bouncing off the floor softens the grey of the marble; the corners stay a little darker
           float corner = 1.0 - 0.28 * smoothstep(5.0, 8.8, min(hq.x, hq.z)) - 0.16 * smoothstep(7.0, 12.0, hp.y);
           outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.10, 0.99, 0.86) * corner + diffuseColor.rgb * uBeam * (sunIn * sl * 2.1 + 0.05), room);
@@ -2000,24 +2003,36 @@ export function createGarden(canvas, opts = {}) {
   // a shower by day: `wet` is how hard it rains, `soaked` how wet the stone still is, `bow` the rainbow
   let wet = 0, soaked = 0, bow = 0, stormT = -1, rain = null; const GREY = new THREE.Color().setRGB(0.34, 0.37, 0.40), RAINSKY = new THREE.Color('#aab8c8');
   const stones = [mats.pave, mats.plinth, mats.sand, mats.marble, mats.dome].map((m) => ({ m, rough: m.roughness, color: m.color.clone() }));
-  const storm = { get on() { return stormT >= 0; }, start() { if (stormT >= 0 || night > 0.2) return false; stormT = 0; return true; } };
+  const storm = { get on() { return stormT >= 0; }, start() { if (stormT >= 0 || (night > 0.2 && !dawn)) return false; stormT = 0; return true; } };
   function weather(dt, c) {
     if (stormT < 0) return;
-    stormT += dt; const S = THREE.MathUtils.smoothstep, day = 1 - S(night, 0.05, 0.4);
+    stormT += dt; const S = THREE.MathUtils.smoothstep, day = dawn ? 1 - S(night, 0.35, 0.6) : 1 - S(night, 0.05, 0.4);
     wet = S(stormT, 1, 5) * (1 - S(stormT, 17, 22)) * day; soaked = S(stormT, 3, 8) * (1 - S(stormT, 26, 46)); bow = S(stormT, 18, 24) * (1 - S(stormT, 40, 50)) * day;
     if (stormT > 50) { stormT = -1; wet = soaked = bow = 0; }
     for (const q of stones) { q.m.roughness = q.rough * (1 - 0.5 * soaked); q.m.color.copy(q.color).multiplyScalar(1 - 0.24 * soaked); }
     rain.set(S(stormT, 3, 6) * (1 - S(stormT, 16, 20)) * day, c, floorAt(c.x, c.z)); applyNight();
+  }
+  // The hour runs round like a clock: 0 morning, 1 day, 2 evening, 3 night, and so back to 4, the next morning.
+  // The sun really is in the east at dawn and in the west from the afternoon on, so the shadows turn with it.
+  let hour = 1, hourTo = 1, dawn = 0, still = false, sunTick = 0, sunMoved = false; const warm = new THREE.Color(), MIST = new THREE.Color().setRGB(0.86, 0.55, 0.47), SUNUP = new THREE.Color('#ffa676'), sunX = sunDir.x / sunDir.y * 0.42;
+  const DAWN = 0.3, DUSKN = 0.42, hourFor = (n) => (n <= DUSKN ? 1 + n / DUSKN : 2 + (n - DUSKN) / (1 - DUSKN));
+  function applyHour() {
+    const m = ((hour % 4) + 4) % 4, S = THREE.MathUtils.smoothstep, L = THREE.MathUtils.lerp;
+    night = m < 1 ? DAWN * (1 - m) : m < 2 ? DUSKN * (m - 1) : m < 3 ? DUSKN + (1 - DUSKN) * (m - 2) : 1 - (1 - DAWN) * (m - 3);
+    dawn = m < 1 ? 1 : m > 3 ? S(m, 3, 3.5) : 0;
+    const x = still ? sunX : m < 1 ? L(-sunX, sunX, S(m, 0.12, 0.95)) : m > 3 ? L(sunX, -sunX, S(m, 3, 3.75)) : sunX;
+    if (Math.abs(x / 0.42 - sunDir.x / sunDir.y) > 1e-4) { sunDir.set(x, 0.42, 0.72).normalize(); sun.position.copy(sunDir).multiplyScalar(200); skyMat.uniforms.uSun.value.copy(sunDir); water.uniforms.uSun.value.copy(sunDir); uSunNow.value.copy(sunDir); beams.scale.x = sunDir.x > 0 ? -1 : 1; sunMoved = true; }
+    applyNight();
   }
   function applyNight() {
     const n = THREE.MathUtils.smoothstep(night, 0, 1), L = THREE.MathUtils.lerp;
     horizon.lerpColors(DAY.fog, NIGHT.fog, n); sun.color.lerpColors(DAY.sun, NIGHT.sun, n); sun.intensity = L(DAY.sunI, NIGHT.sunI, n);
     hemi.color.lerpColors(DAY.sky, NIGHT.sky, n); hemi.groundColor.lerpColors(DAY.gnd, NIGHT.gnd, n); hemi.intensity = L(DAY.hemi, NIGHT.hemi, n);
     // the sun goes down in between: everything turns gold and rose, then blue
-    const dusk = Math.pow(Math.sin(Math.PI * Math.pow(night, 0.8)), 1.5); skyMat.uniforms.uDusk.value = water.uniforms.uDusk.value = dusk;
-    horizon.lerp(HAZE, dusk * 0.85); sun.color.lerp(DUSK, dusk * 0.85); sun.intensity *= 1 - dusk * 0.25; hemi.color.lerp(ROSE, dusk * 0.7);
+    const dusk = Math.pow(Math.sin(Math.PI * Math.pow(night, 0.8)), 1.5); skyMat.uniforms.uDusk.value = dusk; water.uniforms.uDusk.value = dusk * (1 - 0.6 * dawn); skyMat.uniforms.uDawn.value = dawn; const rosy = dusk * dawn;
+    horizon.lerp(warm.lerpColors(HAZE, MIST, dawn), dusk * 0.85); scene.fog.near = 170 - 158 * rosy; scene.fog.far = 900 - 490 * rosy; sun.color.lerp(warm.lerpColors(DUSK, SUNUP, dawn), dusk * 0.85); sun.intensity *= 1 - dusk * 0.25; hemi.color.lerp(ROSE, dusk * 0.7);
     uLamp.value = n;
-    scene.environmentIntensity = L(DAY.env, NIGHT.env, n); farHills.color.lerpColors(DAY.far, NIGHT.far, n).lerp(DUSKHILL, dusk * 0.8); scene.fog.color.copy(horizon);
+    scene.environmentIntensity = L(DAY.env, NIGHT.env, n); farHills.color.lerpColors(DAY.far, NIGHT.far, n)  .lerp(warm.lerpColors(DUSKHILL, MIST, dawn * 0.7), dusk * 0.8); scene.fog.color.copy(horizon);
     for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? m.userData.day * 0.32, n);
     for (const m of [skyMat, water, fmat, lampMat]) m.uniforms.uNight.value = n;
     sun.shadow.intensity = L(L(0.8, 0.62, n), 1, hall * n); // moonlight filters softly under the trees
@@ -2032,8 +2047,10 @@ export function createGarden(canvas, opts = {}) {
     if (making?.on) sun.shadow.intensity *= making.sun;
     hemiNow = hemi.intensity; skyNow.copy(hemi.color); uBeam.value.copy(sun.color).multiplyScalar(sun.intensity / DAY.sunI * L(1, 0.35, n));
   }
-  const sunrise = () => { night = 0.62; applyNight(); }; // begins in dawn light and brightens into day
-  const setNight = (on, now) => { nightTo = Number(on); if (now) { night = nightTo; applyNight(); } };
+  const sunrise = () => { still = true; hour = 0; hourTo = 1; applyHour(); }; // begins in dawn light and brightens into day
+  // the shorter way round, and forwards if there is nothing in it: from night to day the sun comes up
+  const setHour = (h, now) => { still = false; if (now) hour = hourTo = h; else { hour = ((hour % 4) + 4) % 4; let d = (((h - hour) % 4) + 4) % 4; if (d > 2.01) d -= 4; hourTo = hour + d; } if (now) applyHour(); };
+  const setNight = (on, now) => setHour(hourFor(Number(on)), now);
 
   // peacocks on the walkways by day, fireworks over the tomb by night
   const natural = new Set(scene.children);
@@ -2260,12 +2277,12 @@ export function createGarden(canvas, opts = {}) {
     dressNear(); layTurf(); showBeds();
     const c = camera.position, inHall = Math.abs(c.x) < TOMB.half + 0.6 && Math.abs(c.z - TOMB.z) < TOMB.half + 0.6 && c.y > TERRACE.h && c.y < TERRACE.h + 13 ? 1 : 0;
     if (hall !== inHall) { hall = inHall > hall ? Math.min(1, hall + dt / 0.9) : Math.max(0, hall - dt / 0.9); if (night > 0) applyNight(); }
-    if (night !== nightTo) { night = nightTo > night ? Math.min(nightTo, night + dt / 6.5) : Math.max(nightTo, night - dt / 6.5); applyNight(); }
+    if (hour !== hourTo) { hour = hourTo > hour ? Math.min(hourTo, hour + dt / 3) : Math.max(hourTo, hour - dt / 3); applyHour(); }
     weather(dt, c);
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     peacocks.update(dt, t, camera.position); const lit = fireworks.update(t); hemi.intensity = hemiNow + lit * 1.5; hemi.color.copy(skyNow).lerp(EMBER, Math.min(0.75, lit * 0.6));
-    elephants.update(dt, t, c); pond.update(dt, t, c); floats.update(t); canopy.update(t); works.update(dt, t, c); chinars.update(t, c); beams.visible = c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
+    elephants.update(dt, t, c); pond.update(dt, t, c); floats.update(t); canopy.update(t); works.update(dt, t, c); chinars.update(t, c); beams.visible = Math.abs(sunDir.x) > 0.5 && c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
     for (const b of birds) {
       const a = t * b.sp + b.ph;
       b.g.position.set(b.cx + Math.cos(a) * b.rad, b.h + Math.sin(t * 0.3 + b.ph) * 2, b.cz + Math.sin(a) * b.rad);
@@ -2289,6 +2306,8 @@ export function createGarden(canvas, opts = {}) {
     bfMesh.instanceMatrix.needsUpdate = true;
     if (making.on) making.hide(fountains);
     reflect(dt === 0);
+    // while the sun travels the shadows are drawn again every few frames, and once more when it stops (after the mirror, which sees only half the garden)
+    if (sunMoved && (sunTick++ % (lowPower || detail ? 5 : 2) === 0 || hour === hourTo)) { renderer.shadowMap.needsUpdate = true; if (hour === hourTo) sunMoved = false; }
   }
 
   for (const o of solids) rises(o.material, o.material === mats.pave || o.material === mats.marble ? 0 : 1);
@@ -2313,5 +2332,5 @@ export function createGarden(canvas, opts = {}) {
     renderer.setRenderTarget(null); reflect(true);
   }
 
-  return { making, endMaking, waterMesh, pond, canopy, works, storm, ripple, trees: treeSizes, renderer, scene, camera, peacocks, elephants, fireworks, sunrise, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
+  return { making, endMaking, waterMesh, pond, canopy, works, storm, ripple, trees: treeSizes, renderer, scene, camera, peacocks, elephants, fireworks, sunrise, setHour, hourFor, get travelling() { return sunMoved || hour !== hourTo; }, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
 }

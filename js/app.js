@@ -159,13 +159,13 @@ const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, 
 // at night, a tap on the sky sends up a firework that bursts just there
 let rainSeen = false;
 function skyTap(r) {
-  if (!night && (mode === 'walk' || mode === 'overview')) { // by day it brings a monsoon shower, and the peacocks dance
+  if (hour < 1.3 && (mode === 'walk' || mode === 'overview')) { // by day it brings a monsoon shower, and the peacocks dance
     if (!G.storm.start()) return;
     rainSeen = true; Sound.start(); toast('A monsoon shower. In this season peacocks spread their tails and dance', 5200); setTimeout(() => { for (const h of G.peacocks.hits) G.peacocks.court(h); }, 6500);
     setTimeout(() => { if (G.storm.on && !night && mode !== 'tour' && !card.classList.contains('open')) toast('Look for the rainbow, opposite the sun', 4600); }, 23000);
     return;
   }
-  if (!night || mode === 'fly') return;
+  if (hour < 1.3 || mode === 'fly') return;
   Sound.start(); const k = 150 / Math.max(0.2, Math.hypot(r.direction.x, r.direction.z)), p = r.at(Math.min(k, 190), new THREE.Vector3());
   G.fireworks.launch(p.x, Math.max(34, p.y), p.z, 22 + Math.random() * 8);
 }
@@ -184,7 +184,7 @@ function endWater() { if (water < 0) return; water = -1; G.works.show(0); if (mo
 let making = -1, makingT = 0, makingTo = 0;
 function startMaking() {
   closeAll(); Sound.start(); fly = null; making = 0; makingT = makingTo = 0; lastInput = 0;
-  if (night) setNightTo(false, true);
+  if (hour !== 1) setNightTo(false, true);
   // a breath of dust hides the moment the finished garden goes
   const dust = $('#dust'); dust.classList.add('on'); setTimeout(() => { if (making < 0) return; G.making.start(); const m = MAKING[0]; Object.assign(orbit, { yaw: m.yaw + 0.25, pitch: m.pitch, dist: m.dist * makingFar() }); orbit.target.set(...m.target); setMode('making'); tellMaking(0); }, 420); setTimeout(() => dust.classList.remove('on'), 620);
 }
@@ -628,7 +628,7 @@ async function takePostcard() {
   g.drawImage(renderer.domElement, px, py, pw, ph);
   for (const [o, v] of hid) o.visible = v;
   viewOff = 0; renderer.setPixelRatio(pr); resize(); renderer.render(scene, camera);
-  await drawPage(g, 'A Mughal Garden', place + (night ? ', by moonlight' : ''), location.host);
+  await drawPage(g, 'A Mughal Garden', place + (night ? ', by moonlight' : hour < 0.5 ? ', at sunrise' : hour > 1.5 ? ', at sunset' : ''), location.host);
   return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
 }
 $('#snap').onclick = async () => {
@@ -651,33 +651,28 @@ $('#photoSave').onclick = async () => {
 
 // ---------------- moonlight ----------------
 let night = false, nightTold = false;
-const nightSwitch = $('#btnNight');
-function paintNight(n) { nightSwitch.style.setProperty('--n', n); }
-{ // tap to change over, or slide the sun along to choose the hour: the sky follows your finger
-  let from = null, slid = false, hour = 0;
-  const own = () => { tour.day = false; tour.dusk = 0; clearTimeout(tour.more); foundNight(); };
-  const drop = () => { from = null; nightSwitch.classList.remove('sliding'); };
-  nightSwitch.addEventListener('pointerdown', (e) => { from = { x: e.clientX, n: +nightSwitch.style.getPropertyValue('--n') || 0 }; slid = false; try { nightSwitch.setPointerCapture(e.pointerId); } catch {} });
-  nightSwitch.addEventListener('pointermove', (e) => {
-    if (!from) return; const dx = e.clientX - from.x; if (!slid && Math.abs(dx) < 6) return;
-    if (!slid) { slid = true; own(); nightSwitch.classList.add('sliding'); clearTimeout(skyHint); }
-    hour = THREE.MathUtils.clamp(from.n + dx / 51, 0, 1); G.setNight(hour, true); paintNight(hour);
-  });
-  nightSwitch.addEventListener('pointerup', () => {
-    if (from && slid) {
-      const end = hour < 0.18 ? 0 : hour > 0.82 ? 1 : hour;
-      setNightTo(end > 0.6, true); G.setNight(end); paintNight(end); lastInput = performance.now();
-      if (end > 0 && end < 1) toast(from.n > hour ? 'Sunrise in the garden' : 'Sunset in the garden');
-    }
-    drop();
-  });
-  nightSwitch.addEventListener('pointercancel', () => { if (from && slid) { setNightTo(hour > 0.5, true); } drop(); });
-  nightSwitch.addEventListener('click', () => { if (slid) { slid = false; return; } Sound.start(); Sound.click(); own(); setNightTo(!night); });
+// the hour of the day: 0 morning, 1 day, 2 evening, 3 night. The button shows which it is; tapping it opens a strip of sky
+// with the four of them, and the sun can be slid along it to any moment in between
+const nightSwitch = $('#btnNight'), skyPanel = $('#skyPanel'), skySlide = $('#skySlide'), HOURS = ['Morning', 'Day', 'Evening', 'Night'];
+let hour = 1, skyTimer = 0;
+function paintHour(h) {
+  const i = Math.round(h); hour = h; nightSwitch.dataset.hour = i; nightSwitch.querySelector('.dn-word').textContent = HOURS[i]; nightSwitch.setAttribute('aria-label', `Time of day: ${HOURS[i]}. Tap to change`);
+  skySlide.value = h; skySlide.style.setProperty('--h', h / 3); skySlide.dataset.hour = i; skySlide.setAttribute('aria-valuetext', HOURS[i]);
+  skyPanel.querySelectorAll('[data-set]').forEach((q) => q.setAttribute('aria-pressed', String(Math.abs(+q.dataset.set - h) < 0.02)));
 }
+const ownHour = () => { tour.day = false; tour.dusk = 0; clearTimeout(tour.more); foundNight(); };
+function openSky(on) { skyPanel.classList.toggle('open', on); nightSwitch.setAttribute('aria-expanded', String(on)); clearTimeout(skyTimer); if (on) { foundNight(); hideHint(); skyTimer = setTimeout(() => openSky(false), 9000); } }
+nightSwitch.onclick = () => { Sound.start(); Sound.click(); openSky(!skyPanel.classList.contains('open')); };
+canvas.addEventListener('pointerdown', () => openSky(false));
+skyPanel.querySelectorAll('[data-set]').forEach((q) => { q.onclick = () => { Sound.start(); Sound.click(); ownHour(); openSky(true); goHour(+q.dataset.set); }; });
+skySlide.addEventListener('input', () => { openSky(true); ownHour(); clearTimeout(skyHint); const h = +skySlide.value; G.setHour(h, true); paintHour(h); });
+skySlide.addEventListener('change', () => { // close to one of the four, it settles there
+  const h = +skySlide.value, near = Math.round(h); goHour(Math.abs(h - near) < 0.14 ? near : h, true); lastInput = performance.now();
+});
 // anyone who has not found the switch after a while is shown it, once
 let nightTried = false;
 function foundNight() { nightTried = true; document.body.classList.remove('nudge'); }
-$('#nightTip').onclick = () => nightSwitch.click();
+$('#nightTip').onclick = () => { Sound.start(); Sound.click(); openSky(true); };
 {
   let calmFor = 0; const look = setInterval(() => {
     if (nightTried) { clearInterval(look); return; }
@@ -690,13 +685,13 @@ $('#nightTip').onclick = () => nightSwitch.click();
 {
   let calmFor = 0; const look = setInterval(() => {
     if (rainSeen) { clearInterval(look); return; }
-    if (night || mode !== 'walk' || document.hidden || hintShown || document.querySelector('.card.open, .sheet.open, .toast.show') || document.body.classList.contains('nudge')) return;
+    if (hour > 1.3 || mode !== 'walk' || document.hidden || hintShown || document.querySelector('.card.open, .sheet.open, .toast.show') || document.body.classList.contains('nudge')) return;
     if (++calmFor >= 30) { clearInterval(look); toast('Tap the sky for rain', 4200); }
   }, 1000);
 }
-function setNightTo(on, quiet) {
-  night = on; G.setNight(night, quiet && calm.matches); Sound.setNight(night);
-  paintNight(night ? 1 : 0); nightSwitch.setAttribute('aria-checked', String(night));
+const setNightTo = (on, quiet) => goHour(on ? 3 : 1, quiet);
+function goHour(h, quiet) {
+  night = h > 2.55; G.setHour(h, calm.matches); Sound.setNight(night); paintHour(h);
   clearTimeout(skyHint);
   if (night && !quiet) {
     if (!calm.matches) G.fireworks.show(6.8); // after the sunset, a display over the tomb
@@ -811,7 +806,7 @@ function startTour(i = 0) {
   closeAll(); Sound.start(); hideHint();
   $('#tourEnd').classList.remove('open');
   document.body.classList.add('touring');
-  if (tour.dusk) { tour.dusk = 0; setNightTo(false); } tour.day = !night; setMode('tour'); tour.paused = false; showStop(i);
+  if (tour.dusk) { tour.dusk = 0; setNightTo(false); } tour.day = hour === 1; setMode('tour'); tour.paused = false; showStop(i);
 }
 function showStop(i) {
   clearTimeout(tour.timer);
@@ -838,7 +833,7 @@ function tourLight(i) {
   if (!tour.day) return;
   const want = TOUR[i].light || 0, end = want === 1; if (want === tour.dusk) return; tour.dusk = want;
   if (end !== night) setNightTo(end, true);
-  if (!end) { G.setNight(want, calm.matches); paintNight(want); } else if (!calm.matches) { G.fireworks.show(3.5); clearTimeout(tour.more); tour.more = setTimeout(() => { if (night && mode === 'tour') G.fireworks.show(0); }, 13500); }
+  if (!end) { G.setNight(want, calm.matches); paintHour(G.hourFor(want)); } else if (!calm.matches) { G.fireworks.show(3.5); clearTimeout(tour.more); tour.more = setTimeout(() => { if (night && mode === 'tour') G.fireworks.show(0); }, 13500); }
 }
 let tourView = null;
 function setTourView(v) {
@@ -1207,7 +1202,7 @@ function loop(now) {
   // keep things smooth: look at the frame rate every 2.5 s, lighten the picture a step if it is slow,
   // and sharpen it again (up to the device's best) when there is time to spare
   const gap = (now - qualityLast) / 1000; qualityLast = now;
-  if (gap > 0.8) { frames = 0; fpsT = 0; } // back from another app, or one long pause: says nothing about speed
+  if (gap > 0.8 || G.travelling) { frames = 0; fpsT = 0; } // back from another app, or one long pause: says nothing about speed
   else { frames++; fpsT += gap; }
   if (fpsT > 2.5) {
     const next = tuneQuality(quality, frames / fpsT, t);
