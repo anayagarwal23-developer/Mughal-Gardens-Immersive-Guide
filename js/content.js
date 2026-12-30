@@ -92,7 +92,7 @@ export const MAKING = [
     yaw: -0.28, pitch: 0.72, dist: 128, target: [0, 0, 2] },
   { title: 'Walls all around', text: 'High walls keep out dust, animals and the hot wind, and a great gateway lets you in. Our word paradise comes from an old Persian word for a place with a wall around it.',
     yaw: 0.5, pitch: 0.4, dist: 150, target: [0, 0, 2] },
-  { title: 'The tomb rises', text: 'This was the slowest part. Work on the Taj Mahal began about 1632. The tomb took some 16 years, and everything around it about five more. A French traveller, Tavernier, wrote that 20,000 people worked on it.',
+  { title: 'The tomb rises', text: 'This was the slowest part. Work on the Taj Mahal began about 1632. The tomb took some 16 years, and everything around it about five more. A French traveller, Tavernier, wrote that 20,000 people worked on it, and that wood was so scarce the scaffolding was made of brick.',
     yaw: 0.34, pitch: 0.2, dist: 98, target: [0, 13, -72] },
   { title: 'Last, the planting', text: 'Cypresses line the paths, and fruit trees and flowers fill the beds. Babur wrote that he planted roses and narcissus in beds that matched each other. Then came the gardeners\' work, which never ends.',
     yaw: -0.35, pitch: 0.46, dist: 152, target: [0, 0, -12] },

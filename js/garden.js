@@ -2529,13 +2529,13 @@ export function createGarden(canvas, opts = {}) {
     if (sunMoved && (sunTick++ % (lowPower || detail ? 5 : 2) === 0 || hour === hourTo)) { renderer.shadowMap.needsUpdate = true; if (hour === hourTo) sunMoved = false; }
   }
 
-  for (const o of solids) rises(o.material, o.material === mats.pave || o.material === mats.marble ? 0 : 1);
-  for (const o of scene.children) if (o.isInstancedMesh && !visitors.includes(o)) rises(o.material);
+  for (const o of solids) rises(o.material, o.material === mats.pave || o.material === mats.marble ? 0 : 1, o.material === mats.sand ? TILE : 0);
+  for (const o of scene.children) if (o.isInstancedMesh && !visitors.includes(o)) rises(o.material, 0, 0, true);
   const earth = canvasTex(512, (g, S) => {
     g.fillStyle = '#b98a5c'; g.fillRect(0, 0, S, S); const q = rng(91);
     noise(g, S, 60, ['#a87848', '#c99a6a', '#9c6e44'], 40, 90, 0.16, q); noise(g, S, 1500, ['#a37347', '#cda274', '#94663d'], 1, 4, 0.4, q); noise(g, S, 160, ['#7f5633', '#dbb88c'], 1, 2.5, 0.6, q);
   }, 1); earth.wrapS = earth.wrapT = THREE.RepeatWrapping; earth.repeat.set(4, 5);
-  making = createMaking(scene, { earth, lawn, ground: W, water, soft: [aoMesh, blobMesh], extras: visitors, works: works.group, relight: applyNight });
+  making = createMaking(scene, { earth, lawn, ground: W, water, soft: [aoMesh, blobMesh], extras: visitors, works: works.group, relight: applyNight, heightAt, low: lowPower });
   const endMaking = () => making.end(fountains);
 
   // get the mirror ready while the loading screen is up, so the first landing by the water doesn't stutter
