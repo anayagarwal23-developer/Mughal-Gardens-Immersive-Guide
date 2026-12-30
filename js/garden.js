@@ -1334,8 +1334,7 @@ export function createGarden(canvas, opts = {}) {
   for (let x = -gw / 2 + 0.6; x <= gw / 2; x += 1.6) B.add('sand', box(0.8, 0.9, gd * 0.8, x, gh + 0.05, gz));
   for (const sx of [-1, 1]) chhatri(sx * (gw / 2 - 1.8), gh - 0.36, gz, 1.5);
 
-  // the great wooden gate: two doors on hinges at the outer end of the passage. They stand open against its sides, and are
-  // closed only when a visitor first arrives (angle: 0 open, 1 closed)
+  // the great wooden gate: two doors on hinges at the outer end of the passage. They stand open against its sides
   const doorsGroup = new THREE.Group(), doorLeaves = [], DOOR_Z = gz + gd / 2 - 0.45;
   for (const sx of [-1, 1]) {
     const leaf = new THREE.Group(); leaf.position.set(sx * 3.44, 0.03, DOOR_Z); const wide = 3.43, parts = { door: [], gold: [], frame: [] };
@@ -1351,8 +1350,7 @@ export function createGarden(canvas, opts = {}) {
     doorsGroup.add(leaf); doorLeaves.push([leaf, sx]);
   }
   scene.add(doorsGroup);
-  const setDoors = (k) => { for (const [leaf, sx] of doorLeaves) leaf.rotation.y = -sx * (1 - k) * Math.PI / 2 * 0.985; renderer.shadowMap.needsUpdate = true; };
-  setDoors(0);
+  for (const [leaf, sx] of doorLeaves) leaf.rotation.y = -sx * Math.PI / 2 * 0.985; // folded back, open to visitors
   // paved apron outside, two steps above the road
   P(-3.5, 3.5, W.z1, gz + gd / 2 - 0.1); P(-9, 9, gz + gd / 2 - 0.1, W.z1 + 15); B.add('marble', boxFrom(-9.3, 9.3, -0.4, 0.01, W.z1 + 15, W.z1 + 15.35, 2));
   for (const sx of [-1, 1]) B.add('marble', boxFrom(sx > 0 ? 9 : -9.35, sx > 0 ? 9.35 : -9, -0.4, 0.01, gz + gd / 2, W.z1 + 15.35, 2));
@@ -2480,5 +2478,5 @@ export function createGarden(canvas, opts = {}) {
     renderer.setRenderTarget(null); reflect(true);
   }
 
-  return { setDoors, doorZ: DOOR_Z, making, endMaking, waterMesh, pond, canopy, works, storm, ripple, trees: treeSizes, renderer, scene, camera, peacocks, elephants, fireworks, sunrise, setHour, hourFor, get travelling() { return sunMoved || hour !== hourTo; }, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
+  return { making, endMaking, waterMesh, pond, canopy, works, storm, ripple, trees: treeSizes, renderer, scene, camera, peacocks, elephants, fireworks, sunrise, setHour, hourFor, get travelling() { return sunMoved || hour !== hourTo; }, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
 }

@@ -35,31 +35,20 @@ function placeOrbit() {
   camera.position.set(target.x + Math.sin(yaw) * Math.cos(pitch) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(yaw) * Math.cos(pitch) * dist);
   camera.lookAt(target);
 }
-// the opening picture: standing inside the gate, looking down the water to the tomb, drifting slowly forward
-let openT = 0;
-function placeOpening(dt) {
-  openT += dt; const k = calm.matches ? 0 : 1 - Math.exp(-openT / 22);
-  camera.position.set(Math.sin(openT * 0.13) * 0.5 * (calm.matches ? 0 : 1), 2.5 - 0.5 * k, 56 - 13 * k); camera.lookAt(0, 9.5, -75);
-}
-// Arriving. The doors of the drawn gate open and we go in through its arch, which looks out on the real gate across the
-// forecourt. As we come up between the elephants the real doors swing open too, and we go in through the painted passage
-// and come to rest where the opening picture begins. One movement throughout; a tap takes us straight in.
-const arrival = { t: -1, at: 2.2, len: 7.9 }; // at: when the drawing is behind us and the real gate begins
+// Arriving. The doors of the drawn gate open and we go in through its arch, which looks out over the whole garden from
+// above, and come to rest there with the first screen. A tap takes us straight in.
+const arrival = { t: -1, len: 2.9 };
 const arriving = () => arrival.t >= 0;
 const smooth5 = (k) => { k = Math.min(1, Math.max(0, k)); return k * k * k * (k * (6 * k - 15) + 10); }; // starts and stops without a jolt
 const heavy = (k) => { k = Math.min(1, Math.max(0, k)); return 1 - Math.pow(1 - k, 2.2) * (1 + 1.2 * k); }; // heavy doors: slow to start, easing to a stop
 function placeArrival(dt) {
   arrival.t += dt; if (arrival.drawing) arrival.drawing(arrival.t);
-  const t = arrival.t - arrival.at, S = THREE.MathUtils.smoothstep;
-  const open = heavy((t - 0.35) / 2.6);
-  if (arrival.open !== open) { arrival.open = open; G.setDoors(1 - open); }
-  const e = smooth5((t - 0.7) / (arrival.len - arrival.at - 0.7)), far = 58 * (1 - smooth5((t + 1.9) / 3.5));
-  const z = arrival.z0 + (56 - arrival.z0) * e + far; camera.position.set(0, 1.9 + 0.6 * e + Math.sin(e * 19) * 0.022 * (1 - e), z);
-  const a = S(e, 0, 0.8); camera.lookAt(0, 4.1 + 5.4 * a, z - 14 - far - (131 - 14) * a);
+  const near = orbit.dist; orbit.dist *= 1.5 - 0.5 * smooth5((arrival.t - 0.7) / (arrival.len - 0.7)); placeOrbit(); orbit.dist = near;
+  if (arrival.t >= 2.1) document.body.classList.remove('arriving'); // the title and buttons come up as the arch passes
   if (arrival.t >= arrival.len) endArrival();
 }
-function endArrival() { if (!arriving()) return; arrival.t = -1; arrival.drawing = null; $('#loading')?.remove(); G.setDoors(0); document.body.classList.remove('arriving'); openT = 0; placeOpening(0); }
-function startArrival() { arrival.t = 0; arrival.z0 = innerWidth > innerHeight ? 80 : 83; arrival.drawing = openDrawing(); document.body.classList.add('arriving'); G.setDoors(1); placeArrival(0); }
+function endArrival() { if (!arriving()) return; arrival.t = -1; arrival.drawing = null; $('#loading')?.remove(); document.body.classList.remove('arriving'); placeOrbit(); }
+function startArrival() { arrival.t = 0; arrival.drawing = openDrawing(); document.body.classList.add('arriving'); placeArrival(0); }
 // The drawn gate, frame by frame. Its arch is cut right through the dark screen, so once the doors are open the garden
 // itself is on the other side. In the drawing the arch runs from 50 to 150 across and stands on 210.
 function openDrawing() {
@@ -936,10 +925,8 @@ $('#btnTour').onclick = () => startTour(0);
 // first screen
 function leaveWelcome() { endArrival(); $('#welcome').classList.add('gone'); document.body.classList.remove('welcoming'); Sound.start(); }
 $('#welcomeTour').onclick = () => { leaveWelcome(); startTour(0); };
-$('#welcomeExplore').onclick = () => { leaveWelcome(); Sound.click();
-  // rise from the gate until the whole plan lies below
-  const { yaw, pitch, dist, target } = orbit;
-  setMode('fly'); flyTo([target.x + Math.sin(yaw) * Math.cos(pitch) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(yaw) * Math.cos(pitch) * dist], target.toArray(), calm.matches ? 0.01 : 4.2, () => { lastInput = performance.now(); setMode('overview'); showHint(LOOK_HINT); setTimeout(() => { if (mode === 'overview') hideHint(); }, 8000); });
+$('#welcomeExplore').onclick = () => { leaveWelcome(); Sound.click(); // the garden already lies below: the title gives way to the buttons
+  lastInput = performance.now(); setMode('overview'); showHint(LOOK_HINT); setTimeout(() => { if (mode === 'overview') hideHint(); }, 8000);
 };
 // one segment per stop: shows how far along you are, and tapping one jumps straight to that stop
 const segs = TOUR.map((st, j) => {
@@ -1156,7 +1143,7 @@ function loop(now) {
   else if (mode === 'making') placeMaking(dt);
   else if (mode === 'overview') {
     if (arriving()) placeArrival(dt);
-    else if (document.body.classList.contains('welcoming')) placeOpening(dt);
+    else if (document.body.classList.contains('welcoming')) { if (!calm.matches) orbit.yaw += dt * 0.02; placeOrbit(); }
     else { if (now - lastInput > 4000) orbit.yaw += dt * 0.035; placeOrbit(); }
   } else if (mode === 'walk') {
     // keyboard walking
@@ -1244,7 +1231,7 @@ function loop(now) {
   const sidePanel = panelsAtSide();
   // the welcome screen does the same, so the garden shows above (or beside) the title instead of under it;
   // and an open info card lifts the view if it would cover the thing it is about
-  const welcomeCard = document.body.classList.contains('welcoming') && !(arriving() && arrival.t < arrival.len - 1.6) && $('.wcard');
+  const welcomeCard = document.body.classList.contains('welcoming') && !(arriving() && arrival.t < 1.5) && $('.wcard');
   const wantOff = mode === 'tour' ? (sidePanel ? (tourPanel.offsetWidth + 20) * 0.9 : tourPanel.offsetHeight * 0.85)
     : welcomeCard ? (sidePanel ? welcomeCard.offsetWidth * 0.9 : welcomeCard.offsetHeight * 0.75)
     : water >= 0 || mode === 'making' ? (sidePanel ? (card.offsetLeft > innerWidth / 2 ? -1 : 1) * (card.offsetWidth + 20) * 0.9 : (card.offsetHeight + 20) * 0.9)
