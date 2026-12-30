@@ -478,6 +478,17 @@ function makeTextures(maxAniso, simple) {
     g.fillStyle = '#3c2f29'; g.beginPath(); g.arc(s / 2, s / 2, 6, 0, 7); g.fill();
     g.fillStyle = '#a94a2e'; g.fillRect(0, 5, s, 6); g.fillRect(0, s - 11, s, 6);
   });
+  // kangura: the band that crowns the buildings at Humayun's Tomb. White marble leaves stand up into red sandstone while red
+  // leaves hang down into white, half a leaf along, so that each colour is the gap between the other. One leaf to a tile
+  const kangura = canvasTex(256, (g, s) => {
+    const RED = '#983f28', WHITE = '#f1ebdf', H = 1.5; // the tile is drawn one wide and H high
+    g.scale(s, s / H); g.fillStyle = RED; g.fillRect(0, 0, 1, H); const mid = H / 2; g.fillStyle = WHITE; g.fillRect(0, mid, 1, 0.62);
+    const leaf = (x, up, c) => { g.fillStyle = c; const y = (d) => mid - up * d;
+      for (const [dx, d, R] of [[0, 0.46, 0.13], [-0.2, 0.345, 0.145], [0.2, 0.345, 0.145], [-0.325, 0.15, 0.145], [0.325, 0.15, 0.145], [0, 0.25, 0.22]]) { g.beginPath(); g.arc(x + dx, y(d), R, 0, 7); g.fill(); }
+      g.beginPath(); g.moveTo(x - 0.07, y(0.56)); g.quadraticCurveTo(x - 0.02, y(0.59), x, y(0.63)); g.quadraticCurveTo(x + 0.02, y(0.59), x + 0.07, y(0.56)); g.fill(); // its tip
+      g.fillRect(x - 0.2, Math.min(y(0.2), y(-0.02)), 0.4, 0.22); };
+    leaf(0.5, 1, WHITE); leaf(0, -1, RED); leaf(1, -1, RED);
+  });
   // painted ceiling of the hall: a great star rosette, like those under Mughal domes. One quarter is drawn, with the centre in a corner, and mirrored
   const ceiling = canvasTex(512, (g, s) => {
     g.fillStyle = '#efe2c8'; g.fillRect(0, 0, s, s);
@@ -537,8 +548,8 @@ function makeTextures(maxAniso, simple) {
     g.restore();
   });
   passage.wrapT = THREE.MirroredRepeatWrapping;
-  for (const t of [screen, screenGlow, passage, bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, railing, frieze, ceiling]) t.anisotropy = maxAniso;
-  return { screen, screenGlow, passage, bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, railing, frieze, ceiling };
+  for (const t of [screen, screenGlow, passage, bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, railing, frieze, kangura, ceiling]) t.anisotropy = maxAniso;
+  return { screen, screenGlow, passage, bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, railing, frieze, kangura, ceiling };
 }
 
 // ---------- geometry helpers ----------
@@ -586,6 +597,12 @@ function friezeGeo(w, h, x, y, z = 0) {
   const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, n = Math.max(1, Math.round(w / h));
   for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * n);
   return g.translate(x, y, z);
+}
+// a length of the leaf-pattern parapet (kangura): w long and h high, standing on (0, y); always a whole number of leaves
+function kanguraGeo(w, h, y, z) {
+  const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, n = Math.max(1, Math.round(w / (h * 0.667)));
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * n);
+  return g.translate(0, y + h / 2, z);
 }
 // the six-pointed star set above Mughal arches
 function hexStarGeo(R, x, y, z) {
@@ -968,6 +985,7 @@ export function createGarden(canvas, opts = {}) {
     inlay: new THREE.MeshStandardMaterial({ map: T.inlay, roughness: 0.35 }),
     lamp: new THREE.MeshStandardMaterial({ userData: { nightGlow: 2.2 }, map: T.lampMap, emissiveMap: T.lampGlow, metalness: 0.45, roughness: 0.4, emissive: '#ffb45a', emissiveIntensity: 1.1 }),
     frieze: new THREE.MeshStandardMaterial({ map: T.frieze, roughness: 0.6 }),
+    kangura: new THREE.MeshStandardMaterial({ map: T.kangura, roughness: 0.7 }),
     railing: new THREE.MeshStandardMaterial({ map: T.railing, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55 }),
     door: new THREE.MeshStandardMaterial({ map: T.door, roughness: 0.65 }),
     ceiling: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.3 }, map: T.ceiling, emissiveMap: T.ceiling, emissive: '#ffe6c4', emissiveIntensity: 0.42, roughness: 0.9 }),
@@ -1061,8 +1079,9 @@ export function createGarden(canvas, opts = {}) {
   const outside = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400, 24, 24), mats.field);
   outside.rotation.x = -Math.PI / 2; outside.position.y = -0.4; outside.receiveShadow = true; scene.add(outside);
   T.earth.wrapS = T.earth.wrapT = THREE.RepeatWrapping;
-  const earthMat = new THREE.MeshLambertMaterial({ map: T.earth, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
-  const earthPlane = (w, l, x, z, turn = 0) => { const g = new THREE.PlaneGeometry(w, l, 1, Math.round(l / 12)).rotateX(-Math.PI / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * Math.round(l / 12)); const m = new THREE.Mesh(g.rotateY(turn).translate(x, -0.37, z), earthMat); m.receiveShadow = true; scene.add(m); return m; };
+  const earthMat = new THREE.MeshLambertMaterial({ map: T.earth, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
+  const earthPlane = (w, l, x, z, turn = 0) => { const g = new THREE.PlaneGeometry(w, l, 1, Math.round(l / 12)).rotateX(-Math.PI / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * Math.round(l / 12)); const n = uv.count / 2 - 1, c = new Float32Array(uv.count * 4).fill(1); for (let i = 0; i < uv.count; i++) c[i * 4 + 3] = turn ? THREE.MathUtils.clamp(Math.min(i >> 1, n - (i >> 1)) / 1.6, 0, 1) : 1; g.setAttribute('color', new THREE.BufferAttribute(c, 4)); // a side track wears away into the grass at its ends
+    const m = new THREE.Mesh(g.rotateY(turn).translate(x, -0.37, z), earthMat); m.receiveShadow = true; scene.add(m); return m; };
   const road = earthPlane(12, 600, 0, W.z1 + 302);
   const forecourt = earthPlane(17, 84, 0, W.z1 + 22, Math.PI / 2); // a track along the outside of the wall
 
@@ -1176,6 +1195,13 @@ export function createGarden(canvas, opts = {}) {
   // ---- tomb ----
   const ty = tr.h, half = TOMB.half, tz = TOMB.z, bodyH = 13, panelH = 15.5;
   const WT = TOMB.wall;
+  // the leaf-pattern parapet along the top of a wall w long, whose face is at `front`
+  const parapet = (w, y, front, m, h = 1.12) => {
+    B.add('sand', boxFrom(-w / 2, w / 2, y, y + h + 0.16, front - 0.5, front), m.clone());
+    B.add('kangura', kanguraGeo(w, h, y + 0.14, front + 0.012), m.clone());
+    B.add('marble', boxFrom(-w / 2 - 0.07, w / 2 + 0.07, y, y + 0.14, front - 0.4, front + 0.1, 2), m.clone());
+    B.add('marble', boxFrom(-w / 2 - 0.05, w / 2 + 0.05, y + h + 0.14, y + h + 0.26, front - 0.58, front + 0.07, 2), m.clone());
+  };
   // a marble star with a sandstone heart and a carved lotus boss
   const starBoss = (m, x, y, z, R) => {
     B.add('marble', hexStarGeo(R, x, y, z), m.clone());
@@ -1221,8 +1247,8 @@ export function createGarden(canvas, opts = {}) {
     }
     B.add('frieze', friezeGeo(7, 0.55, 0, 8.95, 0.05), base.clone());
     B.add('frieze', friezeGeo(2 * (half - WT), 0.6, 0, 6.85, 0).rotateY(Math.PI).translate(0, 0, -WT - 0.05), base.clone());
-    // parapet merlons
-    for (let x = -half - 0.5; x <= half + 0.5; x += 1.5) B.add('sand', boxFrom(x - 0.35, x + 0.35, panelH, panelH + 0.7, 0.4, 1.2), base.clone());
+    // the parapet: a solid band of red and white leaves between two marble courses
+    parapet(2 * half + 2, panelH, 1.2, base);
   }
   // inside the hall: ceiling, the cenotaph and a hanging lamp
   const il = half - WT;
@@ -1354,8 +1380,8 @@ export function createGarden(canvas, opts = {}) {
       for (const g of frameGeos(4.9, 12.1, sx * 7.7, 0.55, 0.13, 0.04)) B.add('marble', g, m.clone());
     }
   }
-  for (let x = -gw / 2 + 0.6; x <= gw / 2; x += 1.6) B.add('sand', box(0.8, 0.9, gd * 0.8, x, gh + 0.05, gz));
-  for (const sx of [-1, 1]) chhatri(sx * (gw / 2 - 1.8), gh - 0.36, gz, 1.5);
+  for (let k = 0; k < 4; k++) parapet(k % 2 ? gd : gw, gh - 0.36, (k % 2 ? gw : gd) / 2, M4().makeRotationY(k * Math.PI / 2).setPosition(0, 0, gz));
+  for (const sx of [-1, 1]) { const x = sx * (gw / 2 - 2.6); B.add('sand', boxFrom(x - 2, x + 2, gh - 0.36, gh + 0.5, gz - 2, gz + 2)); chhatri(x, gh + 0.5, gz, 1.5); }
 
   // the great wooden gate: two doors on hinges at the outer end of the passage. They stand open against its sides
   const doorsGroup = new THREE.Group(), doorLeaves = [], DOOR_Z = gz + gd / 2 - 0.45;
@@ -2164,7 +2190,7 @@ export function createGarden(canvas, opts = {}) {
       }
       #include <opaque_fragment>`);
   };
-  for (const k of ['marble', 'sand', 'floor', 'inlay', 'bloom', 'frieze', 'ceiling', 'gold']) mats[k].onBeforeCompile = lampLit;
+  for (const k of ['marble', 'sand', 'floor', 'inlay', 'bloom', 'frieze', 'kangura', 'ceiling', 'gold']) mats[k].onBeforeCompile = lampLit;
   for (const o of solids) if (o.material.isMeshStandardMaterial && o.material.onBeforeCompile !== lampLit && o.material !== mats.lamp && o.material !== mats.jali) o.material.onBeforeCompile = lampLit;
   const glowing = new Set(), DAY = { fog: horizon.clone(), sun: sun.color.clone(), sunI: sun.intensity, sky: hemi.color.clone(), gnd: hemi.groundColor.clone(), hemi: hemi.intensity, env: scene.environmentIntensity, far: farHills.color.clone() };
   const NIGHT = { fog: new THREE.Color().setRGB(0.045, 0.062, 0.125), sun: new THREE.Color('#a4bcff'), sunI: 2.3, sky: new THREE.Color('#6f8fdc'), gnd: new THREE.Color('#263052'), hemi: 0.95, env: 0.045, far: new THREE.Color().setRGB(0.03, 0.042, 0.09) };
