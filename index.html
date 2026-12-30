@@ -77,7 +77,11 @@
 <div id="flash" class="flash" aria-hidden="true"></div>
 <button id="mini" class="mini glass" aria-label="Garden plan, showing where you are"></button>
 
-<button id="makingBtn" class="makingbtn glass"><svg aria-hidden="true"><use href="#i-build"/></svg>Watch it being built</button>
+<!-- the two stories, offered from above -->
+<div class="stories float" role="group" aria-label="Two stories to watch" id="stories">
+  <button class="story" data-story="built"><img src="img/built.webp" alt="" width="520" height="283"><span class="st"><b class="display">How it was built</b><small><svg aria-hidden="true"><use href="#i-play"/></svg>1 minute</small></span></button>
+  <button class="story" data-story="water"><img src="img/water.webp" alt="" width="520" height="283"><span class="st"><b class="display">The water’s journey</b><small><svg aria-hidden="true"><use href="#i-drop"/></svg>4 steps</small></span></button>
+</div>
 <div id="dust" class="dust" aria-hidden="true"></div>
 
 <nav class="tabbar glass" aria-label="Main">
@@ -96,6 +100,10 @@
       <button id="welcomeTour" class="btn primary"><svg><use href="#i-play"/></svg>Guided tour<small>2½ min</small></button>
       <button id="welcomeExplore" class="btn ghost">Explore</button>
     </div>
+<div class="stories onwelcome" role="group" aria-label="Two stories to watch">
+  <button class="story" data-story="built"><img src="img/built.webp" alt="" width="520" height="283"><span class="st"><b class="display">How it was built</b><small><svg aria-hidden="true"><use href="#i-play"/></svg>1 minute</small></span></button>
+  <button class="story" data-story="water"><img src="img/water.webp" alt="" width="520" height="283"><span class="st"><b class="display">The water’s journey</b><small><svg aria-hidden="true"><use href="#i-drop"/></svg>4 steps</small></span></button>
+</div>
     <p class="fine">Sound on, or read the captions.</p>
   </div>
 </section>
@@ -137,9 +145,12 @@
     <div class="ornament" aria-hidden="true">❖</div>
     <h2 class="display">Thank you for visiting</h2>
     <p>You have walked through a Mughal garden of paradise.</p>
+<div class="stories " role="group" aria-label="Two stories to watch">
+  <button class="story" data-story="built"><img src="img/built.webp" alt="" width="520" height="283"><span class="st"><b class="display">How it was built</b><small><svg aria-hidden="true"><use href="#i-play"/></svg>1 minute</small></span></button>
+  <button class="story" data-story="water"><img src="img/water.webp" alt="" width="520" height="283"><span class="st"><b class="display">The water’s journey</b><small><svg aria-hidden="true"><use href="#i-drop"/></svg>4 steps</small></span></button>
+</div>
     <div class="stack">
       <button id="exploreBtn" class="btn primary wide close">Explore on my own</button>
-      <button id="makingAgain" class="btn ghost wide"><svg aria-hidden="true"><use href="#i-build"/></svg>Watch the garden being built</button>
       <button id="againBtn" class="btn ghost wide">Watch the tour again</button>
     </div>
   </div>
@@ -158,6 +169,10 @@
 <section id="plan" class="sheet" aria-label="Garden plan">
   <div class="sheethead"><div><span class="kicker">Explore</span><h2 class="display">Garden plan</h2></div><button class="round close" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
   <div class="sheetbody">
+<div class="stories onplan" role="group" aria-label="Two stories to watch">
+  <button class="story" data-story="built"><img src="img/built.webp" alt="" width="520" height="283"><span class="st"><b class="display">How it was built</b><small><svg aria-hidden="true"><use href="#i-play"/></svg>1 minute</small></span></button>
+  <button class="story" data-story="water"><img src="img/water.webp" alt="" width="520" height="283"><span class="st"><b class="display">The water’s journey</b><small><svg aria-hidden="true"><use href="#i-drop"/></svg>4 steps</small></span></button>
+</div>
     <p class="lead">Tap a number to learn about that part of the garden.</p>
     <div id="planWrap" class="planwrap"></div>
     <div id="planInfo" class="planinfo"><p class="muted">The tomb is at the top (north). The entrance gateway is at the bottom.</p></div>
@@ -187,7 +202,8 @@
       <li><span class="howicon"><svg aria-hidden="true"><use href="#i-camera"/></svg></span><span>The <b>camera</b> makes a postcard of what you see, to save or share.</span></li>
       <li><span class="howicon"><svg aria-hidden="true"><use href="#i-moon"/></svg></span><span>The button at the top changes the <b>time of day</b>: morning, day, evening or night. Slide the sun slowly to watch it rise or set. In the evening and at night, tap the sky for fireworks; in the morning and by day, tap it for rain.</span></li>
       <li><span class="howicon"><svg aria-hidden="true"><use href="#i-above"/></svg></span><span><b>Above</b> shows the whole garden; pinch to zoom.</span></li>
-      <li><span class="howicon"><svg aria-hidden="true"><use href="#i-build"/></svg></span><span>From above, <b>Watch it being built</b> starts with bare ground and raises the garden step by step.</span></li>
+      <li><span class="howicon"><svg aria-hidden="true"><use href="#i-build"/></svg></span><span><b>How it was built</b> starts with bare ground and raises the garden step by step. Find it from above, or in the Plan.</span></li>
+      <li><span class="howicon"><svg aria-hidden="true"><use href="#i-drop"/></svg></span><span><b>The water’s journey</b> follows the water from the well outside the wall to the fountains and the trees.</span></li>
     </ul>
     <h3 class="display">Places to visit</h3>
     <ul class="visit">

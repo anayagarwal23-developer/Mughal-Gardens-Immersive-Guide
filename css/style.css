@@ -465,16 +465,45 @@ body.nudge :is(.toast, .hint) { opacity: 0; }
 /* following the water: the bar at the bottom makes way, so more of the garden shows above the card */
 @media (max-width: 759px) and (orientation: portrait) { .card.water { bottom: calc(14px + var(--safe-b)); } .card.water p { margin-bottom: 8px; } }
 
-/* watch it being built: offered from above, between the camera and the edge */
-.makingbtn { position: fixed; z-index: 19; left: 50%; bottom: calc(92px + var(--safe-b)); transform: translate(-50%, 8px); display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px 0 14px; border-radius: 999px; font-size: 14.5px; font-weight: 650; white-space: nowrap; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .35s, transform .35s var(--ease); }
-.makingbtn svg { width: 24px; height: 24px; color: var(--gold-l); }
-body[data-mode="overview"]:not(.welcoming, .touring):not(:has(.card.open)):not(:has(.sheet.open)) .makingbtn { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
-.makingbtn:active { transform: translate(-50%, 0) scale(.97) !important; }
+/* the two stories, how it was built and the water's journey: a pair of pictures to tap */
+.stories { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.story { position: relative; height: 112px; border-radius: 20px; overflow: hidden; text-align: left; color: #fff; background: #4b2a1a; box-shadow: 0 8px 24px rgba(20, 10, 5, .34); transition: transform .18s var(--ease), filter .2s; }
+.story img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+.story::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1.5px solid rgba(240, 208, 142, .75); background: linear-gradient(to top, rgba(24, 12, 6, .94) 0%, rgba(24, 12, 6, .8) 34%, rgba(24, 12, 6, .3) 52%, rgba(24, 12, 6, 0) 66%); }
+.story .st { position: absolute; z-index: 1; left: 12px; right: 8px; bottom: 8px; display: block; }
+.story b { display: block; font-size: 19px; line-height: 1.05; white-space: nowrap; text-shadow: 0 1px 6px rgba(0, 0, 0, .5); }
+.story small { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 12.5px; font-weight: 650; color: var(--gold-l); }
+.story small svg { width: 14px; height: 14px; }
+.story:active { transform: scale(.97); }
+.story:focus-visible { outline: 3px solid var(--gold-l); outline-offset: 2px; }
+.stories.float { position: fixed; z-index: 19; left: 50%; bottom: calc(92px + var(--safe-b)); width: min(400px, calc(100% - 28px)); transform: translate(-50%, 10px); opacity: 0; visibility: hidden; transition: opacity .35s, transform .35s var(--ease), visibility .35s; }
+body[data-mode="overview"]:not(.welcoming, .touring):not(:has(.card.open)):not(:has(.sheet.open)) .stories.float { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+body[data-mode="overview"] .snap { bottom: calc(216px + var(--safe-b)); }
+.onwelcome { margin-top: 12px; }
+.onwelcome .story { height: 100px; }
+.onplan { max-width: 440px; margin: 0 auto 16px; }
+.onplan .story { height: 100px; }
+#tourEnd .stories { margin-top: 18px; }
+@media (max-width: 400px) { #tourEnd .story b { font-size: 16px; } #tourEnd .story .st { left: 10px; right: 4px; } }
+@media (hover: hover) and (pointer: fine) { .story:hover { filter: brightness(1.1); } }
+@media (max-width: 380px) { .story b { font-size: 17px; } .story .st { left: 10px; } }
+@media (max-width: 345px) { .story b { font-size: 15.5px; } }
+/* on a big screen they stand in the corner, clear of the garden */
+@media (min-width: 1040px) and (min-height: 521px) {
+  .stories.float { left: auto; right: 24px; bottom: 24px; width: 250px; grid-template-columns: 1fr; transform: translateY(10px); }
+  .stories.float .story { height: 128px; } .stories.float .story b { font-size: 22px; }
+  body[data-mode="overview"]:not(.welcoming, .touring):not(:has(.card.open)):not(:has(.sheet.open)) .stories.float { transform: none; }
+  body[data-mode="overview"] .snap { bottom: calc(92px + var(--safe-b)); }
+}
 .dust { position: fixed; inset: 0; z-index: 18; background: #dcbf96; opacity: 0; pointer-events: none; transition: opacity .9s ease; }
 .dust.on { opacity: 1; transition: opacity .4s ease; }
 @media (orientation: landscape) and (max-height: 520px) {
-  .makingbtn { left: auto; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(78px + var(--safe-b)); transform: translateY(8px); font-size: 13.5px; }
-  body[data-mode="overview"]:not(.welcoming, .touring):not(:has(.card.open)):not(:has(.sheet.open)) .makingbtn, .makingbtn:active { transform: none !important; }
+  .stories.float { left: auto; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(76px + var(--safe-b)); width: 170px; grid-template-columns: 1fr; gap: 8px; transform: translateY(8px); }
+  .stories.float .story { height: 76px; border-radius: 16px; } .story b { font-size: 17px; }
+  body[data-mode="overview"]:not(.welcoming, .touring):not(:has(.card.open)):not(:has(.sheet.open)) .stories.float { transform: none; }
+  body[data-mode="overview"] .snap { bottom: calc(12px + var(--safe-b)); }
+  .onwelcome { margin-top: 8px; } .onwelcome .story { height: 66px; border-radius: 15px; }
+  #plan .onplan { grid-column: 1 / -1; margin: 0 0 12px; max-width: none; } #plan .sheetbody { grid-template-rows: max-content max-content max-content max-content; } #plan .planwrap { grid-row: 3 / 5; }
   .card.water { bottom: calc(12px + var(--safe-b)); }
 }
 /* the pace of the tour */

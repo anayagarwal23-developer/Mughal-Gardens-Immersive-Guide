@@ -215,7 +215,7 @@ function skyTap(r) {
 let water = -1;
 function followWater(i = 0) {
   const s = WATER[i], v = (innerWidth < innerHeight && s.phone) || s; closeAll(true); Sound.start(); water = i; tourView = null;
-  openCard({ name: s.title, kind: `Follow the water · ${i + 1} of ${WATER.length}`, text: s.text }, { water: true });
+  openCard({ name: s.title, kind: `The water’s journey · ${i + 1} of ${WATER.length}`, text: s.text }, { water: true });
   setMode('fly'); G.works.show(i); cardLift = { off: 0, side: panelsAtSide() };
   flyTo(v.pos, v.look, THREE.MathUtils.clamp(camera.position.distanceTo(new THREE.Vector3(...v.pos)) / 40, 1.6, 3.2), () => { setMode('water'); setTourView(v); });
 }
@@ -233,7 +233,7 @@ const makingFar = () => (innerWidth < innerHeight ? 1.16 : 0.92);
 function tellMaking(i) {
   making = i; const m = MAKING[i];
   if (!card.classList.contains('open')) openCard({ name: m.title, text: m.text }, { making: true });
-  $('#cardKind').textContent = `How it was made · ${i + 1} of ${MAKING.length}`; $('#cardTitle').textContent = m.title; $('#cardText').textContent = m.text; $('#cardText').scrollTop = 0;
+  $('#cardKind').textContent = `How it was built · ${i + 1} of ${MAKING.length}`; $('#cardTitle').textContent = m.title; $('#cardText').textContent = m.text; $('#cardText').scrollTop = 0;
   $('#cardMore').querySelector('span').textContent = i + 1 < MAKING.length ? 'Next' : 'Walk in';
 }
 function nextMaking() { if (making + 1 < MAKING.length) { Sound.click(); makingTo = Math.max(makingTo, STEPS[making + 1]); } else { closeCard(); goToPlace({ walk: [0, 55], at: [0, 9, -75] }); } }
@@ -472,7 +472,8 @@ function closeCard() {
   const wasOpen = card.classList.contains('open'); card.classList.remove('open'); endPresent(); endWater(); endMaking();
   if (wasOpen && mode === 'walk' && !walkLearned) showHint(WALK_HINT);
 }
-$('#makingBtn').onclick = startMaking; $('#makingAgain').onclick = startMaking;
+// the two stories can be started from the first screen, from above, from the plan and at the end of the tour
+for (const b of document.querySelectorAll('[data-story]')) b.onclick = () => { if (document.body.classList.contains('welcoming')) leaveWelcome(); if (b.dataset.story === 'water') followWater(0); else startMaking(); };
 $('#cardClose').onclick = closeCard;
 
 // ---------------- sheets (plan, flora, about) ----------------
@@ -1235,6 +1236,7 @@ function loop(now) {
   const wantOff = mode === 'tour' ? (sidePanel ? (tourPanel.offsetWidth + 20) * 0.9 : tourPanel.offsetHeight * 0.85)
     : welcomeCard ? (sidePanel ? welcomeCard.offsetWidth * 0.9 : welcomeCard.offsetHeight * 0.75)
     : water >= 0 || mode === 'making' ? (sidePanel ? (card.offsetLeft > innerWidth / 2 ? -1 : 1) * (card.offsetWidth + 20) * 0.9 : (card.offsetHeight + 20) * 0.9)
+    : mode === 'overview' && !sidePanel && innerWidth < innerHeight && !card.classList.contains('open') ? $('#stories').offsetHeight * 0.7
     : card.classList.contains('open') && cardLift.side === sidePanel ? cardLift.off : 0;
   if (Math.abs(wantOff - viewOff) > 0.5 || sidePanel !== viewSide) {
     if (sidePanel !== viewSide) { viewSide = sidePanel; viewOff = 0; }
