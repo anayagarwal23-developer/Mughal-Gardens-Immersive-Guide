@@ -256,7 +256,7 @@ function noise(g, s, n, colors, rmin, rmax, alpha, r) {
   }
   g.globalAlpha = 1;
 }
-function makeTextures(maxAniso) {
+function makeTextures(maxAniso, simple) {
   const r = rng(7);
   const sandstone = canvasTex(512, (g, s) => {
     g.fillStyle = '#b4583a'; g.fillRect(0, 0, s, s);
@@ -314,23 +314,46 @@ function makeTextures(maxAniso) {
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 2, y - l); g.stroke();
     }
   });
-  // a patchwork of farm fields, with crop rows and hedges between them
-  const field = canvasTex(1024, (g, s) => {
-    g.fillStyle = '#7a8442'; g.fillRect(0, 0, s, s);
-    const cols = ['#8a9449', '#6f7f3a', '#a89a58', '#7d8f40', '#b3a464', '#5f7434', '#94884c', '#c2b06e'];
-    const split = (x, y, w, h, d) => {
-      if (d > 4 || (d > 2 && r() < 0.3)) {
-        g.fillStyle = cols[(r() * cols.length) | 0]; g.fillRect(x + 2, y + 2, w - 4, h - 4);
-        g.globalAlpha = 0.18; g.strokeStyle = r() < 0.5 ? '#4f5e2a' : '#d6c88a'; g.lineWidth = 2;
-        const vert = r() < 0.5;
-        for (let k = 6; k < (vert ? w : h); k += 7) { g.beginPath(); if (vert) { g.moveTo(x + k, y + 3); g.lineTo(x + k, y + h - 3); } else { g.moveTo(x + 3, y + k); g.lineTo(x + w - 3, y + k); } g.stroke(); }
-        g.globalAlpha = 1; return;
-      }
-      if (w > h) { const k = w * (0.3 + r() * 0.4); split(x, y, k, h, d + 1); split(x + k, y, w - k, h, d + 1); }
-      else { const k = h * (0.3 + r() * 0.4); split(x, y, w, k, d + 1); split(x, y + k, w, h - k, d + 1); }
+  // Farmland as it grows by hand and plough: no two plots alike, none of them square, with earth banks and bushes between,
+  // cart tracks along the larger divisions, and wheat, sugar cane, mustard, ploughed and resting ground side by side
+  const field = canvasTex(simple ? 1024 : 1536, (g, S) => {
+    const q = rng(58), s = 1024, TAU = Math.PI * 2; g.scale(S / s, S / s); g.fillStyle = '#75703f'; g.fillRect(0, 0, s, s);
+    // boundaries wander, and meet themselves again at the edges of the tile
+    const w = TAU / s, bend = (x, y) => [x + 13 * Math.sin(w * (2 * y + x) + 1) + 7 * Math.sin(w * (5 * y - 2 * x)), y + 13 * Math.sin(w * (2 * x - y) + 2.4) + 7 * Math.sin(w * (4 * x + 3 * y) + 0.7)];
+    const line = (x0, y0, x1, y1, first = true) => { const n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 22)); for (let i = 0; i <= n; i++) { const [x, y] = bend(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); i || !first ? g.lineTo(x, y) : g.moveTo(x, y); } };
+    const round = (x, y, pad, draw) => { for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) if (x + ox > -pad && x + ox < s + pad && y + oy > -pad && y + oy < s + pad) { g.save(); g.translate(ox, oy); draw(); g.restore(); } };
+    const crops = [ // ground, rows, how strong the rows are, how often
+      ['#a8944e', '#d3bd78', 0.34, 5], ['#b7a15a', '#8d7a3c', 0.26, 3], // ripening wheat
+      ['#5b7433', '#3b5222', 0.42, 5], ['#6f8339', '#4f632a', 0.32, 4], // cane and green crops
+      ['#96774f', '#6d5236', 0.36, 2], // fresh ploughland
+      ['#8e8f45', '#c3b43c', 0.5, 2],  // mustard in flower
+      ['#7f8048', '#9a9258', 0.12, 3], // resting, grazed
+    ], bag = crops.flatMap((c) => Array(c[3]).fill(c));
+    const plots = [], tracks = [], split = (x, y, a, b, d) => {
+      if (d > 6 || (d > 4 && q() < 0.4)) { plots.push([x, y, a, b]); return; }
+      const wide = a * (0.8 + q() * 0.4) > b, k = (wide ? a : b) * (0.32 + q() * 0.36);
+      if (d < 3) tracks.push(wide ? [x + k, y, x + k, y + b, d] : [x, y + k, x + a, y + k, d]);
+      if (wide) { split(x, y, k, b, d + 1); split(x + k, y, a - k, b, d + 1); } else { split(x, y, a, k, d + 1); split(x, y + k, a, b - k, d + 1); }
     };
     split(0, 0, s, s, 0);
-    noise(g, s, 5000, ['#55652c', '#9a9058', '#6d7a3c'], 1, 4, 0.18, r);
+    const bushes = [];
+    for (const [x, y, a, b] of plots) {
+      const [ground, rows, strong] = bag[(q() * bag.length) | 0], along = q() < 0.5, e = 2.2, seed = 1 + ((q() * 1e6) | 0);
+      round(x + a / 2, y + b / 2, Math.max(a, b) / 2 + 24, () => {
+        const z = rng(seed), plot = () => { g.beginPath(); line(x + e, y + e, x + a - e, y + e); line(x + a - e, y + e, x + a - e, y + b - e, false); line(x + a - e, y + b - e, x + e, y + b - e, false); line(x + e, y + b - e, x + e, y + e, false); g.closePath(); };
+        g.save(); plot(); g.fillStyle = ground; g.fill(); g.clip();
+        for (let i = 0; i < 7; i++) { // richer and poorer soil
+          const cx = x + z() * a, cy = y + z() * b, R = 14 + z() * Math.min(a, b) * 0.6, gr = g.createRadialGradient(cx, cy, 0, cx, cy, R), c = z() < 0.5 ? '40,46,16' : '222,204,140'; gr.addColorStop(0, `rgba(${c},.2)`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(cx - R, cy - R, R * 2, R * 2);
+        }
+        g.strokeStyle = rows; g.lineWidth = 1.5; g.globalAlpha = strong; g.beginPath();
+        for (let k = 3; k < (along ? a : b); k += 4.2) along ? line(x + k, y, x + k, y + b) : line(x, y + k, x + a, y + k);
+        g.stroke(); g.restore(); g.globalAlpha = 0.5; plot(); g.strokeStyle = '#3f4720'; g.lineWidth = 1.2; g.stroke(); g.globalAlpha = 1;
+      });
+      if (q() < 0.62) for (let k = 0, side = q() < 0.5; k < (side ? a : b); k += 5 + q() * 17) bushes.push(side ? bend(x + k, y) : bend(x, y + k));
+    }
+    for (const [x0, y0, x1, y1, d] of [[0, 0, s, 0, 0], [0, 0, 0, s, 0], ...tracks]) for (const [c, lw] of [['#8b7450', 7.5 - d], ['#a98f66', 5 - d]]) round((x0 + x1) / 2, (y0 + y1) / 2, s, () => { g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); line(x0, y0, x1, y1); g.stroke(); });
+    for (const [x, y] of bushes) { const R = 1.8 + q() * 3.2, dark = q(); round(x, y, 9, () => { g.fillStyle = 'rgba(28,30,10,.42)'; g.beginPath(); g.arc(x + R * 0.6, y + R * 0.6, R * 1.15, 0, TAU); g.fill(); g.fillStyle = dark < 0.5 ? '#4b6128' : '#5d7331'; g.beginPath(); g.arc(x, y, R, 0, TAU); g.fill(); g.fillStyle = 'rgba(150,168,84,.55)'; g.beginPath(); g.arc(x - R * 0.3, y - R * 0.3, R * 0.5, 0, TAU); g.fill(); }); }
+    noise(g, s, 3500, ['#55652c', '#9a9058', '#6d7a3c'], 0.8, 2.6, 0.16, q);
   });
   // terrace pavement: red sandstone panels framed by white marble bands, as on Mughal tomb plinths
   const plinth = canvasTex(1024, (g, s) => {
@@ -928,7 +951,7 @@ export function createGarden(canvas, opts = {}) {
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4; sun.shadow.intensity = 0.88; // shade under the trees stays readable, not black
   scene.add(sun, sun.target);
 
-  const T = makeTextures(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+  const T = makeTextures(Math.min(8, renderer.capabilities.getMaxAnisotropy()), lowPower);
   const mats = {
     sand: new THREE.MeshStandardMaterial({ map: T.sandstone, roughness: 0.92 }),
     pave: new THREE.MeshStandardMaterial({ map: T.paving, roughness: 0.95 }),
@@ -2068,18 +2091,19 @@ export function createGarden(canvas, opts = {}) {
   const lampSize = [...lampAt.map(() => 0.9), 6];
   const lampMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: shared.uTime, uScale: fmat.uniforms.uScale, uNight: { value: 0 } },
-    vertexShader: `attribute float aSize; uniform float uTime, uScale, uNight; varying float vF;
+    vertexShader: `attribute float aSize; uniform float uTime, uScale, uNight; varying float vF, vAway;
       void main(){
         float ph = position.x * 3.1 + position.z * 1.7;
         vF = uNight * (0.84 + 0.1 * sin(uTime * 7.0 + ph) + 0.06 * sin(uTime * 17.0 + ph * 2.3));
         vec4 mv = modelViewMatrix * vec4(position + vec3(0.0, 0.09, 0.0), 1.0);
-        gl_PointSize = clamp(uScale * aSize / -mv.z, 3.0, 400.0);
+        vAway = aSize > 2.0 ? 0.0 : smoothstep(45.0, 150.0, -mv.z); // from high up each lamp is a spark that still outlines the garden
+        gl_PointSize = clamp(uScale * aSize * (1.0 + 1.5 * vAway) / -mv.z, 3.0, 400.0);
         mv.xyz *= 1.0 - 0.35 / max(-mv.z, 1.0); // a touch nearer, so the kerb doesn't slice the halo
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `varying float vF; void main(){
+    fragmentShader: `varying float vF, vAway; void main(){
         vec2 c = (gl_PointCoord - 0.5) * 2.0; float d = length(c); if (d > 1.0) discard;
-        float flame = exp(-dot(c * vec2(1.7, 1.0), c * vec2(1.7, 1.0)) * 90.0), halo = pow(1.0 - d, 3.0);
+        float flame = exp(-dot(c * vec2(1.7, 1.0), c * vec2(1.7, 1.0)) * mix(90.0, 14.0, vAway)), halo = pow(1.0 - d, 3.0);
         gl_FragColor = vec4((vec3(1.0, 0.85, 0.5) * flame * 1.6 + vec3(1.0, 0.45, 0.12) * halo * 0.45) * vF, 1.0); }`,
   });
   const lampGeo = new THREE.BufferGeometry(); lampGeo.setAttribute('position', new THREE.Float32BufferAttribute(lampPos, 3));
@@ -2095,6 +2119,7 @@ export function createGarden(canvas, opts = {}) {
   const glows = [...lampAt.map(([x, y, z]) => [x, y - 0.02, z, 1.7]), [0, TERRACE.h + 0.22, TOMB.z, 9]];
   const glowMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), glowMat, glows.length);
   glows.forEach(([x, y, z, q], i) => { dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(q, 1, q); dummy.updateMatrix(); glowMesh.setMatrixAt(i, dummy.matrix); });
+  const LAMPLIGHT = glowMat.color.clone(); glowMesh.onBeforeRender = (_, __, cam) => glowMat.color.copy(LAMPLIGHT).multiplyScalar(1 + 1.4 * THREE.MathUtils.smoothstep(cam.position.y, 25, 90)); // the light on the paving carries as far as the flames
   glowMesh.renderOrder = 2; lamps.renderOrder = 3; lamps.visible = glowMesh.visible = false; scene.add(glowMesh, lamps);
 
   // everything that changes between day and moonlight, blended by one number (0 = day, 1 = night)
