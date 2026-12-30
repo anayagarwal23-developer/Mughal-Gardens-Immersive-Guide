@@ -121,7 +121,7 @@ function turnView(dx, dy) {
   const k = 0.0042 * (isPhone ? 1.25 : 1) * (camera.fov / 64);
   if (mode === 'overview' || mode === 'making') { orbit.yaw -= dx * k; orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + dy * k, 0.12, 1.45); }
   else if (mode === 'walk') { walk.yaw += dx * k * 0.9; walk.pitch = THREE.MathUtils.clamp(walk.pitch + dy * k * 0.9, -1.0, 0.9); walk.autoTurn = false; present = null; }
-  else if ((mode === 'tour' || mode === 'water') && tourView && !fly) { tourView.yaw = THREE.MathUtils.clamp(tourView.yaw + dx * k * 0.9, -1.3, 1.3); tourView.pitch = THREE.MathUtils.clamp(tourView.pitch + dy * k * 0.9, -0.5, 0.5); }
+  else if ((mode === 'tour' || mode === 'water') && tourView && !fly && !sliced) { tourView.yaw = THREE.MathUtils.clamp(tourView.yaw + dx * k * 0.9, -1.3, 1.3); tourView.pitch = THREE.MathUtils.clamp(tourView.pitch + dy * k * 0.9, -0.5, 0.5); }
 }
 canvas.addEventListener('pointermove', (e) => {
   const p = pointers.get(e.pointerId); if (!p) return;
@@ -211,8 +211,9 @@ function skyTap(r) {
   G.fireworks.launch(p.x, Math.max(34, p.y), p.z, 22 + Math.random() * 8);
 }
 
-// ---- follow the water: four short steps, told on the info card, from the well to the roots of the trees ----
-let water = -1;
+// ---- follow the water: five short steps, told on the info card, from the well to the roots of the trees ----
+let water = -1, sliced = 0; // sliced: how far the garden is cut open, 0 to 1
+const cutTags = $('#cutTags'); cutTags.innerHTML = WATER.find((s) => s.labels).labels.map(([name]) => `<span><b>${name}</b></span>`).join('');
 function followWater(i = 0) {
   const s = WATER[i], v = (innerWidth < innerHeight && s.phone) || s; closeAll(true); Sound.start(); water = i; tourView = null;
   openCard({ name: s.title, kind: `The water’s journey · ${i + 1} of ${WATER.length}`, text: s.text }, { water: true });
@@ -409,6 +410,8 @@ function updateTags() {
   placed.length = 0;
   // an open info card counts as taken space, so no tag is cut in half by it
   if (card.classList.contains('open')) { const c = card.getBoundingClientRect(); placed.push([c.left - 6, c.top - 6, c.right + 6, c.bottom + 6]); }
+  // and so do the two picture cards, seen from above
+  if (mode === 'overview' && !document.body.classList.contains('welcoming')) for (const el of $('#stories').children) { const c = el.getBoundingClientRect(); placed.push([c.left - 6, c.top - 6, c.right + 6, c.bottom + 6]); }
   // keep tags clear of the hint pill when it is showing
   const tagTop = hintShown && mode !== 'tour' ? $('#hint').getBoundingClientRect().bottom + 6 : 64;
   for (const t of tags) t.d = camera.position.distanceTo(t.v);
@@ -1247,7 +1250,13 @@ function loop(now) {
   // high above the garden nothing is near the camera, so push the near plane out: far more depth precision,
   // which stops close-together surfaces (paving and its marble edging, the terrace top) flickering from above
   const wantNear = camera.position.y > 42 ? Math.min(10, 0.3 + (camera.position.y - 42) * 0.2) : 0.3; // the dome top is about 42 m up
-  if (Math.abs(camera.near - wantNear) > 0.1) { camera.near = wantNear; camera.updateProjectionMatrix(); }
+  // the garden cut open: the picture's front edge moves forward to the channel, so nothing nearer than that is drawn
+  const slab = WATER[water], cutting = slab?.cut !== undefined && (mode === 'water' || fly?.t > 0.86);
+  sliced = cutting ? Math.min(1, sliced + dt / (calm.matches ? 0.01 : 1.2)) : Math.max(0, sliced - dt / 0.25);
+  const near = sliced ? wantNear + Math.max(0, camera.position.z - 0.3 - wantNear) * sliced * sliced * (3 - 2 * sliced) : wantNear;
+  if (sliced ? camera.near !== near : Math.abs(camera.near - near) > 0.1) { camera.near = near; camera.updateProjectionMatrix(); }
+  G.works.cut(sliced); cutTags.classList.toggle('on', sliced === 1);
+  if (sliced && slab?.labels) slab.labels.forEach(([, x, y], i) => { tmpV.set(x, y, 0.3).project(camera); cutTags.children[i].style.transform = `translate(${((tmpV.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - tmpV.y) / 2 * innerHeight).toFixed(1)}px)`; });
   clockT = t; G.update(dt, t);
   renderer.render(scene, camera);
   document.body.classList.toggle('presenting', !!present);

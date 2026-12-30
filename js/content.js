@@ -112,8 +112,14 @@ export const WATER = [
   },
   {
     title: 'Hidden under the paths',
-    text: 'Inside the wall the water drops into pipes of baked clay, buried out of sight, and spreads to every fountain. Under the fountains of the Taj Mahal each jet has its own copper pot, which fills first and keeps all the jets at the same height.',
+    text: 'Inside the wall the water drops into pipes of baked clay, buried out of sight, and spreads to every fountain. At the Taj Mahal the main pipe lies about 1.8 metres down, set in solid masonry.',
     pos: [-78, 88, 82], look: [0, 0, -6], phone: { pos: [0, 205, 118], look: [0, 0, 0] },
+  },
+  {
+    title: 'Every jet the same height', cut: 0.3, // the garden is sliced open here (z), so this view must look level, straight up the garden
+    text: 'Here is the garden cut open. Under each fountain of the Taj Mahal sits a copper pot, fed by the clay pipe below. The pots fill first. Only then do the jets rise, all together and to the same height.',
+    pos: [18, 2.7, 11.6], look: [18, 2.7, 0], phone: { pos: [18, 2.5, 15], look: [18, 2.5, 0] },
+    labels: [['Copper pot', 14.41, -1], ['Clay pipe', 18, -1.8]],
   },
   {
     title: 'And on to the trees',

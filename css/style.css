@@ -512,3 +512,11 @@ body[data-mode="overview"] .snap { bottom: calc(216px + var(--safe-b)); }
 .speed.on { color: var(--sand-d); background: rgba(200, 101, 58, .16); }
 .speed:active { transform: translateY(-50%) scale(.95); }
 @media (max-width: 370px) { .controls { gap: 10px; } .speed { min-width: 42px; padding: 0 4px; font-size: 13px; } }
+
+/* names on the garden cut open: a dot on the thing, a line, and its name */
+.cuttags { position: fixed; inset: 0; z-index: 6; pointer-events: none; opacity: 0; transition: opacity .5s; }
+.cuttags.on { opacity: 1; }
+.cuttags span { position: absolute; left: 0; top: 0; }
+.cuttags span::before { content: ""; position: absolute; left: 0; top: -1px; width: 34px; height: 2px; background: #fdf6ea; box-shadow: 0 0 4px rgba(0, 0, 0, .5); }
+.cuttags span::after { content: ""; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: #fdf6ea; box-shadow: 0 0 0 3px rgba(30, 19, 13, .45); }
+.cuttags b { position: absolute; left: 32px; top: -15px; padding: 5px 11px; border-radius: 999px; background: rgba(30, 19, 13, .82); border: 1px solid var(--glass-b); color: #fdf6ea; font-size: 13px; font-weight: 650; line-height: 18px; white-space: nowrap; }

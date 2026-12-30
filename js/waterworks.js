@@ -146,18 +146,69 @@ export function createWaterworks(scene, { mats, boxFrom, plant, canvasTex, beds,
     streams.push([[[cx, 0, near - s * 1.6], [cx, 0, far - s * 4]], d]); for (const q of [5, 11, 17]) for (const m of [-1, 1]) streams.push([[[cx, 0, near + s * q], [cx + m * 7.5, 0, near + s * (q + 1.5)]], d + q + 1.6]); }
   const leaks = line(streams, '#4fd6a0');
 
+  // ---- the garden cut open along its cross channel: masonry, the clay pipe and a copper pot under every jet, to scale.
+  // The Taj Mahal's pipes are a quarter of a metre across and lie 1.8 m down. It stands just behind the slice app.js makes
+  const CUT = 0.26, uLift = { value: 0 }, uFillT = { value: -1 }, rubble = canvasTex(512, (g, s) => { // two metres square: lime mortar set with thin flat bricks, the earth's grain in the blue
+    let q = 7; const r = () => ((q = (q * 16807) % 2147483647) / 2147483647); g.fillStyle = '#d2b28a'; g.fillRect(0, 0, s, s);
+    for (let j = 0; j < 20; j++) for (let i = -1; i < 9; i++) { const w = s / 8, h = s / 20, x = i * w + (j % 2) * w / 2, k = 0.82 + r() * 0.3; for (const o of [0, s]) { g.fillStyle = `rgb(${170 * k | 0},${92 * k | 0},${62 * k | 0})`; g.fillRect(x + 2.5 + (i < 0 ? o : 0), j * h + 3, w - 5, h - 6); } }
+    for (let i = 0; i < 5000; i++) { g.fillStyle = r() < 0.5 ? 'rgba(255,230,200,.13)' : 'rgba(50,20,8,.14)'; g.fillRect(r() * s, r() * s, 1 + r() * 2.5, 1 + r() * 2.5); } });
+  rubble.wrapS = rubble.wrapT = THREE.RepeatWrapping; rubble.colorSpace = THREE.NoColorSpace; rubble.anisotropy = 4;
+  const section = new THREE.Mesh(new THREE.PlaneGeometry(140, 26).translate(0, -12.6, CUT), new THREE.ShaderMaterial({ uniforms: { uTime, uFillT, uNight: wet.uniforms.uNight, uMap: { value: rubble } },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vP; uniform float uTime, uFillT, uNight; uniform sampler2D uMap;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+      float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+      vec3 stream(vec2 p, float v){ float a = sin(p.x * 9.0 - uTime * v + sin(p.y * 31.0) * 0.8) * sin(p.x * 3.7 - uTime * v * 0.6 + p.y * 17.0); return mix(vec3(0.16, 0.50, 0.62), vec3(0.74, 0.92, 0.95), smoothstep(0.35, 0.95, a) * 0.7); }
+      void main(){
+        float ax = abs(vP.x), y = vP.y, aa = fwidth(vP.y) * 0.75;
+        float pool = step(ax, 7.0), rim = step(7.0, ax) * step(ax, 7.6), walk = step(7.6, ax) * step(ax, 10.0) + step(56.4, ax), flow = 1.0 - rim - walk;
+        float top = pool * -0.1 + rim * 0.35 + walk * 0.0 + (flow - pool) * -0.12, bed = pool > 0.5 ? -0.55 : flow > 0.5 ? -0.32 : top;
+        if (y > top || ax > 58.4 && y > -0.38) discard;
+        vec4 tx = texture2D(uMap, vP * 0.5);
+        // the earth, laid down in beds, darker with depth
+        float n = noise(vP * vec2(0.6, 2.2)) * 0.6 + noise(vP * vec2(2.3, 7.0)) * 0.4, lay = sin((y + noise(vec2(vP.x * 0.22, 3.0)) * 0.7) * 5.0) * 0.5 + 0.5;
+        vec3 c = mix(vec3(0.44, 0.29, 0.17), vec3(0.56, 0.39, 0.24), n * 0.7 + lay * 0.3) * mix(1.0, 0.62, smoothstep(-2.0, -7.0, y));
+        vec2 st = vP * 3.1; vec2 id = floor(st); float h = hash(id); vec2 so = fract(st) - 0.5 - (vec2(hash(id + 7.0), hash(id + 3.0)) - 0.5) * 0.5; if (h > 0.86) c = mix(c, vec3(0.70, 0.58, 0.44) * (0.7 + 0.5 * so.y + 0.2), smoothstep(0.17, 0.14, length(so * vec2(1.0, 1.5)) + (h - 0.93)));
+        // the masonry the pipe is set in
+        float base = -2.28 + 0.03 * sin(vP.x * 5.0); if (y > base && ax < 57.0) c = tx.rgb * mix(0.86, 1.0, smoothstep(-2.3, -0.4, y));
+        c *= 1.0 - 0.45 * smoothstep(0.03, 0.0, abs(y - base));
+        // paving on top
+        if (y < bed && y > bed - 0.17 || rim > 0.5 && y > -0.6) { float j = abs(fract(vP.x * 0.75) - 0.5); c = (rim > 0.5 ? vec3(0.90, 0.87, 0.81) : vec3(0.72, 0.38, 0.25)) * (0.92 + 0.16 * noise(vP * 14.0)); if (rim < 0.5) c *= 1.0 - 0.35 * smoothstep(0.488, 0.496, j); }
+        if (y > bed) c = mix(vec3(0.24, 0.58, 0.66), vec3(0.62, 0.86, 0.88), smoothstep(bed, top, y)) + 0.06 * sin(vP.x * 7.0 - uTime * 2.0) * smoothstep(bed, top, y);
+        // the pipe: lengths of baked clay, one end of each fitting into the collar of the next
+        float py = abs(y + 1.8), sx = fract(vP.x / 0.8), collar = smoothstep(0.0, 0.02, sx) * smoothstep(0.17, 0.15, sx) * 0.035, pipe = step(ax, 56.0);
+        if (py < 0.185 + collar && pipe > 0.5) { c = vec3(0.80, 0.45, 0.27) * (0.86 + 0.2 * noise(vP * 22.0)) * (sx < 0.012 ? 0.6 : 1.0); if (py > 0.172 + collar) c *= 0.55; if (py < 0.125) c = stream(vec2(vP.x, y), 9.0) * (0.72 + 0.28 * smoothstep(0.125, 0.09, py)); }
+        // a copper pot for every jet: filled from below, one after another down the line; the jet leaves from its neck
+        float k = ax < 10.0 ? 0.0 : clamp(floor((ax - 10.0) / 8.0), 0.0, 5.0) * 8.0 + 14.0, jx = ax - k, py2 = y + 1.0;
+        float order = max(0.0, (vP.x < 0.0 ? 58.0 - ax : ax - 2.0) / 8.0), fill = smoothstep(0.0, 1.5, uFillT - 0.6 - mod(order, 4.0) * 0.85);
+        float body = length(vec2(jx, py2 * 1.15)) - 0.46, neck = max(abs(jx) - 0.17, abs(y + 0.56) - 0.12), lip = max(abs(jx) - 0.24, abs(y + 0.46) - 0.035), pot = min(min(body, neck), lip);
+        float inside = min(length(vec2(jx, py2 * 1.15)) - 0.375, max(abs(jx) - 0.095, abs(y + 0.6) - 0.13));
+        float feed = max(abs(jx) - 0.1, abs(y + 1.5) - 0.2), feedIn = max(abs(jx) - 0.05, abs(y + 1.5) - 0.24), rise = max(abs(jx) - 0.075, abs(y + 0.3) - 0.2), riseIn = max(abs(jx) - 0.034, abs(y + 0.28) - 0.22);
+        vec3 copper = mix(vec3(0.56, 0.24, 0.11), vec3(1.0, 0.66, 0.42), smoothstep(-0.36, 0.1, -jx * 0.6 + py2 * 0.7)) * (0.93 + 0.14 * noise(vP * 30.0));
+        float metal = min(min(pot, feed), rise); c *= 1.0 - 0.4 * smoothstep(0.07, 0.0, metal) * step(0.0, metal);
+        if (metal < 0.0) {
+          c = metal > -0.014 ? copper * 0.55 : copper; float level = mix(-1.34, -0.46, fill);
+          if (min(inside, feedIn) < 0.0) { c = vec3(0.30, 0.15, 0.09) * (0.75 + 0.5 * smoothstep(-1.3, -0.6, y)); if (feedIn < 0.0 || y < level) c = stream(vec2(y, vP.x) * 0.8, 6.0) * (inside < 0.0 ? mix(0.78, 1.0, smoothstep(-1.3, -0.6, y)) : 1.0); if (inside < 0.0 && abs(y - level) < 0.018 && fill < 0.98) c = vec3(0.92, 1.0, 1.0); }
+          if (riseIn < 0.0 && uFillT > 5.0) c = stream(vec2(y, vP.x) * 0.8, 9.0);
+        }
+        gl_FragColor = vec4(c * mix(vec3(1.0), vec3(0.42, 0.44, 0.62), uNight), 1.0);
+      }` }));
+  section.visible = false; section.frustumCulled = false; scene.add(section);
+
   const T = 15, a = new THREE.Vector3(), b = new THREE.Vector3(); let show = 0, frontA = 0, frontB = 0, tip = 0;
   const bodies = [...all.children.filter((o) => o.isMesh && o.userData.what), ...[team, driver, tipper].flatMap((q) => q.children.filter((o) => o.userData.what))];
   const zone = new THREE.Mesh(new THREE.BoxGeometry(5, 9, 28).translate(X, 4, -6)); zone.visible = false; zone.userData.what = what; all.add(zone);
   return {
-    group: all,
-    hits: [zone, ...bodies], group: all,
-    show(n) { if (n === 1) frontA = Math.max(frontA, 0.01); if (n < show || !n) { if (n < 1) frontA = 0; if (n < 3) frontB = 0; } show = n; },
+    group: all, hits: [zone, ...bodies], rise: 1,
+    cut(k) { if (k > 0 && !section.visible) uFillT.value = 0; section.visible = k > 0; }, // k: how far the garden has been sliced open
+    show(n) { if (n === 1) frontA = Math.max(frontA, 0.01); if (n < show || !n) { if (n < 1) frontA = 0; if (n < 4) frontB = 0; } show = n; },
     setNight(n) { wet.uniforms.uNight.value = n; },
     update(dt, t, cam) {
       uTime.value = t;
-      for (const [m, on] of [[main, show > 0], [leaks, show > 2]]) { const u = m.material.uniforms; u.uShow.value = clamp(u.uShow.value + (on ? dt * 2 : -dt * 2), 0, 1); m.visible = u.uShow.value > 0; }
-      if (show > 0) frontA = show === 1 ? Math.min(A, frontA + dt * 5) : Math.min(400, frontA + dt * 44); if (show > 2) frontB = Math.min(400, frontB + dt * 20);
+      // cut open: the pots fill, then every jet rises at once, plays for a while, and it is told again
+      if (section.visible) { uFillT.value += Math.min(dt, 0.1); if (uFillT.value > 19) uFillT.value = 0; const q = uFillT.value; this.rise = 1.75 * smooth(q, 5, 6.2) * (1 - smooth(q, 18, 19)); } else this.rise += clamp(1 - this.rise, -dt, dt); // (higher than usual, to be seen from here)
+      for (const [m, on] of [[main, show > 0 && show !== 3], [leaks, show > 3]]) { const u = m.material.uniforms; u.uShow.value = clamp(u.uShow.value + (on ? dt * 2 : -dt * 2), 0, 1); m.visible = u.uShow.value > 0; }
+      if (show > 0) frontA = show === 1 ? Math.min(A, frontA + dt * 5) : Math.min(400, frontA + dt * 44); if (show > 3) frontB = Math.min(400, frontB + dt * 20);
       main.material.uniforms.uFront.value = frontA; leaks.material.uniforms.uFront.value = frontB;
       // from inside the garden the wall hides all this
       const seen = cam.y > 12 || cam.x < -60; all.visible = seen; if (!seen) return;

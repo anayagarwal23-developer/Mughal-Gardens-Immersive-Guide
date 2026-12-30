@@ -938,17 +938,17 @@ function skyMaterial(sunDir) {
 function fountainMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uScale: { value: 300 }, uNight: { value: 0 } },
-    vertexShader: `attribute vec3 aOrigin; attribute vec4 aJet; uniform float uTime; uniform float uScale; varying float vA;
+    uniforms: { uTime: { value: 0 }, uScale: { value: 300 }, uNight: { value: 0 }, uRise: { value: 1 } }, // uRise: how strongly the jets play
+    vertexShader: `attribute vec3 aOrigin; attribute vec4 aJet; uniform float uTime, uRise; uniform float uScale; varying float vA;
       void main(){
-        float life = aJet.w; float tt = fract(uTime / life + aJet.z) * life;
+        float life = aJet.w * max(uRise, 0.05); float tt = fract(uTime / life + aJet.z) * life;
         vec2 dir = vec2(cos(aJet.y), sin(aJet.y));
-        float up = aJet.x; float spread = position.x;
+        float up = aJet.x * uRise; float spread = position.x;
         vec3 p = aOrigin + vec3(dir.x * spread * tt, up * tt - 4.9 * tt * tt, dir.y * spread * tt);
-        vA = smoothstep(0.0, 0.08, tt) * (1.0 - smoothstep(life*0.75, life, tt));
+        vA = smoothstep(0.0, 0.08, tt) * (1.0 - smoothstep(life*0.75, life, tt)) * smoothstep(0.05, 0.3, uRise);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp(uScale * position.y / -mv.z, 1.5, 22.0);
+        gl_PointSize = clamp(uScale * position.y * max(1.0, uRise * uRise) / -mv.z, 1.5, 22.0);
       }`,
     // soft round droplets: bright core fading to nothing, so close up it reads as spray, not dots
     fragmentShader: `uniform float uNight; varying float vA; void main(){ vec2 c = gl_PointCoord - 0.5; float d = dot(c,c); if (d > 0.25) discard;
@@ -2501,7 +2501,7 @@ export function createGarden(canvas, opts = {}) {
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     peacocks.update(dt, t, camera.position); const lit = fireworks.update(t); hemi.intensity = hemiNow + lit * 1.5; hemi.color.copy(skyNow).lerp(EMBER, Math.min(0.75, lit * 0.6));
-    elephants.update(dt, t, c); pond.update(dt, t, c); floats.update(t); canopy.update(t); works.update(dt, t, c); chinars.update(t, c); beams.visible = Math.abs(sunDir.x) > 0.5 && c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
+    elephants.update(dt, t, c); pond.update(dt, t, c); floats.update(t); canopy.update(t); works.update(dt, t, c); fmat.uniforms.uRise.value = works.rise; chinars.update(t, c); beams.visible = Math.abs(sunDir.x) > 0.5 && c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
     for (const b of birds) {
       const a = t * b.sp + b.ph;
       b.g.position.set(b.cx + Math.cos(a) * b.rad, b.h + Math.sin(t * 0.3 + b.ph) * 2, b.cz + Math.sin(a) * b.rad);
