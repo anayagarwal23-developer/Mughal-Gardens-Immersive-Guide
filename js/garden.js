@@ -1116,6 +1116,18 @@ export function createGarden(canvas, opts = {}) {
   const lawn = new THREE.Mesh(new THREE.PlaneGeometry(W.x1 - W.x0, W.z1 - W.z0), mats.lawn);
   lawn.rotation.x = -Math.PI / 2; lawn.position.set(0, -0.35, (W.z0 + W.z1) / 2); lawn.receiveShadow = true; scene.add(lawn);
   const outside = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400, 24, 24), mats.field);
+  // the picture of the fields is made to be seen from above: at your feet it gives way to grass
+  mats.field.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec2 vGround;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGround = position.xy;');
+    sh.fragmentShader = 'varying vec2 vGround;\nfloat gh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nfloat gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      float nearBy = 1.0 - smoothstep(14.0, 60.0, length(vViewPosition));
+      if (nearBy > 0.0) {
+        // grass and bare earth in patches, then clumps, then blades that fade out before they grow too fine to see
+        vec2 q = mod(vGround, 512.0); float dist = length(vViewPosition), patchy = gn(q * 0.23) * 0.6 + gn(q * 0.9 + 7.0) * 0.4, clump = gn(q * 3.1 + 3.0), fine = mix(0.5, gn(q * vec2(17.0, 11.0)) * 0.6 + gn(q.yx * vec2(29.0, 19.0)) * 0.4, 1.0 - smoothstep(5.0, 16.0, dist));
+        vec3 turf = mix(vec3(0.085, 0.105, 0.026), vec3(0.17, 0.165, 0.05), clump * 0.6 + fine * 0.4), soil = vec3(0.21, 0.125, 0.06);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(turf, soil, smoothstep(0.56, 0.74, patchy + (clump - 0.5) * 0.25)) * (0.62 + fine * 0.76), nearBy * 0.9);
+      }`);
+  };
   outside.rotation.x = -Math.PI / 2; outside.position.y = -0.4; outside.receiveShadow = true; scene.add(outside);
   T.earth.wrapS = T.earth.wrapT = THREE.RepeatWrapping;
   const earthMat = new THREE.MeshLambertMaterial({ map: T.earth, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
@@ -1725,12 +1737,12 @@ export function createGarden(canvas, opts = {}) {
     if (Math.hypot(c.x - seen.x, c.y - seen.y, c.z - seen.z) < 0.4 && Math.abs(Math.atan2(camDir.x, camDir.z) - seen.w) < 0.04) return;
     seen.set(c.x, c.y, c.z, Math.atan2(camDir.x, camDir.z));
     for (const { from, m, mid, near: near0, far: far0, start: start0 } of dressed) {
-      const cut = [1, 0.8, 0.65, 0.5][detail], near = near0 * cut, far = far0 * cut, start = start0 * cut;
+      const cut = [1, 0.8, 0.6, 0.4][detail], keep = start0 ? [1, 0.95, 0.85, 0.75][detail] : cut, near = near0 * keep, far = far0 * keep, start = start0 * cut;
       let k = 0; const a = from.instanceMatrix.array;
       for (let i = 0; i < from.count; i++) {
         const dx = a[i * 16 + 12] - c.x, dz = a[i * 16 + 14] - c.z, d = Math.hypot(dx, c.y - 4, dz);
         if (d > far || d < start || (dx * camDir.x + dz * camDir.z < -9 && camDir.y > -0.7)) continue;
-        const f = 1 - 0.22 * THREE.MathUtils.smoothstep(d, near, far);
+        const f = 1 - 0.22 * THREE.MathUtils.smoothstep(d, start ? near + (far - near) * 0.65 : near, far);
         from.getMatrixAt(i, dm);
         if (f < 1) { const e = dm.elements, g = mid * (1 - f); e[12] += e[4] * g; e[13] += e[5] * g; e[14] += e[6] * g; for (let q = 0; q < 12; q++) e[q] *= f; }
         m.setMatrixAt(k, dm); if (from.instanceColor) { from.getColorAt(i, dc); m.setColorAt(k, dc); } k++;
@@ -2016,6 +2028,9 @@ export function createGarden(canvas, opts = {}) {
   }
   const tuftMat = dappled(swayMaterial({ vertexColors: true, side: THREE.DoubleSide }, 0.16, false, true));
   splitByBed(im(tuftGeo, tuftMat, tufts.length, (i, d, m) => { const [x, z] = tufts[i]; d.position.set(x, -0.36, z); d.scale.set(1, 0.7 + r() * 0.8, 1); d.rotation.set(0, r() * 6.3, 0); d.updateMatrix(); m.setColorAt(i, col.set(r() < 0.5 ? '#5f8a35' : '#6f9a3e').offsetHSL(0, 0, (r() - 0.5) * 0.08)); }, false), { to: GRASS });
+  // wild grass outside the gate, along the foot of the wall and the edges of the track; drawn only when you are near it
+  const wild = []; { const q = rng(83); while (wild.length < (lowPower ? 420 : 1000)) { const x = (q() - 0.5) * 104, z = 61.8 + Math.pow(q(), 1.3) * 48, ax = Math.abs(x); if (ax < 12.5 && z < 91 || ax < 6.6 || (Math.abs(z - W.z1 - 22) < 7.6 && ax < 42)) continue; const n = 1 + q() * 4; for (let k = 0; k < n; k++) wild.push([x + (q() - 0.5) * 1.1, z + (q() - 0.5) * 0.9, 0.9 + q() * 1.1, q()]); } }
+  const wildMesh = im(tuftGeo, tuftMat, wild.length, (i, d, m) => { const [x, z, k, c] = wild[i]; d.position.set(x, -0.41, z); d.scale.set(k * 0.9, k, k * 0.9); d.rotation.set(0, c * 40, 0); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(c < 0.35 ? '#8f8a48' : c < 0.7 ? '#6f7f3a' : '#5f7a35')); }, false);
 
   // ---- soft contact shadows where walls meet the ground and along the sunken beds ----
   const aoTex = canvasTex(64, (g, s) => { const gr = g.createLinearGradient(0, 0, 0, s); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, s, s); });
@@ -2534,7 +2549,7 @@ export function createGarden(canvas, opts = {}) {
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     peacocks.update(dt, t, camera.position); const lit = fireworks.update(t); hemi.intensity = hemiNow + lit * 1.5; hemi.color.copy(skyNow).lerp(EMBER, Math.min(0.75, lit * 0.6));
-    elephants.update(dt, t, c); pond.update(dt, t, c); floats.update(t); canopy.update(t); works.update(dt, t, c); fmat.uniforms.uRise.value = works.rise; chinars.update(t, c); beams.visible = Math.abs(sunDir.x) > 0.5 && c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
+    wildMesh.visible = c.z > 40 && c.y < 14; elephants.update(dt, t, c); pond.update(dt, t, c); floats.update(t); canopy.update(t); works.update(dt, t, c); fmat.uniforms.uRise.value = works.rise; chinars.update(t, c); beams.visible = Math.abs(sunDir.x) > 0.5 && c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
     for (const b of birds) {
       const a = t * b.sp + b.ph;
       b.g.position.set(b.cx + Math.cos(a) * b.rad, b.h + Math.sin(t * 0.3 + b.ph) * 2, b.cz + Math.sin(a) * b.rad);
