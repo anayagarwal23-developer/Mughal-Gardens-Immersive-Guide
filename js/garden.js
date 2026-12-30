@@ -961,7 +961,7 @@ function fountainMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { uTime: { value: 0 }, uScale: { value: 300 }, uNight: { value: 0 }, uRise: { value: 1 } }, // uRise: how strongly the jets play
-    vertexShader: `attribute vec3 aOrigin; attribute vec4 aJet; uniform float uTime, uRise; uniform float uScale; varying float vA;
+    vertexShader: `attribute vec3 aOrigin; attribute vec4 aJet; uniform float uTime, uRise; uniform float uScale; varying float vA; varying vec3 vFly;
       void main(){
         float life = aJet.w * max(uRise, 0.05); float tt = fract(uTime / life + aJet.z) * life;
         vec2 dir = vec2(cos(aJet.y), sin(aJet.y));
@@ -970,13 +970,51 @@ function fountainMaterial() {
         vA = smoothstep(0.0, 0.08, tt) * (1.0 - smoothstep(life*0.75, life, tt)) * smoothstep(0.05, 0.3, uRise);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp(uScale * position.y * max(1.0, uRise * uRise) / -mv.z, 1.5, 22.0);
+        // which way the drop is flying across the screen, and how fast: a quick drop is a streak, one at the top of its arc is round
+        vec3 fly = (modelViewMatrix * vec4(dir.x * spread, up - 9.8 * tt, dir.y * spread, 0.0)).xyz; float quick = length(fly.xy);
+        vFly = vec3(fly.xy / max(quick, 0.01) * vec2(1.0, -1.0), 1.0 + min(quick * 1.1, 5.0));
+        gl_PointSize = clamp(uScale * position.y * (0.55 + 0.16 * vFly.z) * max(1.0, uRise * uRise) / -mv.z, 1.5, 30.0);
       }`,
-    // soft round droplets: bright core fading to nothing, so close up it reads as spray, not dots
-    fragmentShader: `uniform float uNight; varying float vA; void main(){ vec2 c = gl_PointCoord - 0.5; float d = dot(c,c); if (d > 0.25) discard;
-        float a = exp(-d * 14.0) - 0.03;
+    // soft droplets: bright core fading to nothing, so close up it reads as spray, not dots
+    fragmentShader: `uniform float uNight; varying float vA; varying vec3 vFly; void main(){ vec2 c = gl_PointCoord - 0.5; if (dot(c, c) > 0.25) discard;
+        c = vec2(dot(c, vFly.xy), dot(c, vec2(-vFly.y, vFly.x)) * vFly.z); float d = dot(c, c);
+        float a = max(0.0, exp(-d * 14.0) - 0.03);
         gl_FragColor = vec4(mix(vec3(0.80, 0.90, 0.97), vec3(1.0), a) * mix(vec3(1.0), vec3(0.42, 0.52, 0.78), uNight), vA * 0.8 * a); }`,
   });
+}
+
+// The body of each jet: a glassy column shooting up and breaking apart at the top, and a thin veil of water falling back round it.
+// jets: { o, up, spread, life }. One upright sheet for each, always turned towards you.
+function jetMesh(jets, uniforms) {
+  const at = [], q = [], how = [], idx = [];
+  jets.forEach((j, i) => { for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { at.push(...j.o); q.push(x, y); how.push(j.up, j.spread * j.life * 0.86, i * 7.3); } idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('aQ', new THREE.Float32BufferAttribute(q, 2)); g.setAttribute('aHow', new THREE.Float32BufferAttribute(how, 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms,
+    vertexShader: `attribute vec2 aQ; attribute vec3 aHow; uniform float uRise; varying vec2 vQ; varying vec4 vHow;
+      void main(){
+        float up = aHow.x * uRise, H = up * up / 19.6; vec3 eye = cameraPosition - position; vec2 side = normalize(vec2(eye.z, -eye.x) + 1e-4);
+        float R = max(aHow.y, 0.12); vQ = aQ; vHow = vec4(R, H, aHow.z, up);
+        gl_Position = projectionMatrix * viewMatrix * vec4(position + vec3(side.x * aQ.x * R, aQ.y * H * 1.04, side.y * aQ.x * R), 1.0);
+      }`,
+    fragmentShader: `uniform float uTime, uNight, uRise; varying vec2 vQ; varying vec4 vHow;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main(){
+        float y = vQ.y * 1.04, x = vQ.x * vHow.x, H = vHow.y, s = vHow.z, T = mod(uTime, 300.0);
+        // time since the water at this height left the spout, going up and coming down
+        float root = sqrt(max(0.0, 1.0 - y)), rise = 1.0 - root, fall = (1.0 + root) * 0.5, sec = vHow.w / 9.8;
+        // the column: smooth and clear at the spout, wider, whiter and ragged towards the top
+        float wob = (n(vec2(rise * 5.0 - T * 2.2 / sec * 0.5, s)) - 0.5) * 0.05 * y, w = mix(0.02, 0.075, y) * (0.7 + 0.14 * vHow.w);
+        float strand = n(vec2(x / w * 1.7 + s, (rise * sec - T) * 9.0)) * 0.6 + n(vec2(x / w * 4.0, (rise * sec - T) * 21.0)) * 0.4;
+        float e = abs(x + wob * vHow.w * 0.3) / w, col = (1.0 - smoothstep(0.45, 1.0, e + (strand - 0.5) * y * 1.1)) * (1.0 - smoothstep(0.62, 1.0, y + (strand - 0.5) * 0.5));
+        // the veil: strands of falling water, thickest where the curtain is seen edge on
+        float a = abs(vQ.x) / max(fall, 0.05), turn = asin(clamp(vQ.x / max(fall, 0.05), -1.0, 1.0));
+        float drops = n(vec2(turn * 7.0 + s, (fall * 2.0 * sec - T) * 7.0)) * 0.55 + n(vec2(turn * 15.0 - s, (fall * 2.0 * sec - T) * 13.0)) * 0.45;
+        float veil = smoothstep(0.5, 0.78, drops) * (0.35 + 0.65 * smoothstep(0.3, 0.9, a)) * (1.0 - smoothstep(0.86, 1.0, a)) * smoothstep(0.0, 0.12, y) * (1.0 - smoothstep(0.93, 1.0, y));
+        float white = clamp(0.35 + strand * 0.7 + y * 0.25, 0.0, 1.0), al = max(col * (0.5 + 0.42 * white), veil * 0.42) * smoothstep(0.05, 0.3, uRise);
+        if (al < 0.01) discard;
+        gl_FragColor = vec4(mix(vec3(0.62, 0.78, 0.86), vec3(0.98, 1.0, 1.0), col > 0.05 ? white : 0.75) * mix(vec3(1.0), vec3(0.42, 0.52, 0.78), uNight), al);
+      }` })); m.frustumCulled = false; return m;
 }
 
 // ---------- main build ----------
@@ -1501,6 +1539,7 @@ export function createGarden(canvas, opts = {}) {
   fg.setAttribute('aJet', new THREE.BufferAttribute(jet, 4));
   const fmat = fountainMaterial();
   const fountains = new THREE.Points(fg, fmat); fountains.frustumCulled = false; scene.add(fountains);
+  fountains.add(jetMesh(jets.filter((j) => j.spread > 0.1), fmat.uniforms));
 
   // ---- trees ----
   const r = rng(42);
