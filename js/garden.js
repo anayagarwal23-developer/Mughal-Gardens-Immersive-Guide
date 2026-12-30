@@ -1578,6 +1578,7 @@ export function createGarden(canvas, opts = {}) {
     scene.add(m); return m;
   };
   for (let i = outsideTrees.length; i--;) { const t = outsideTrees[i]; if (t.x > LIFT.x0 && t.x < LIFT.x1 && t.z > LIFT.z0 && t.z < LIFT.z1) outsideTrees.splice(i, 1); } // clear of the water lift
+  for (const [x, z, k] of [[-66.5, -13, 4.2], [-91, -25, 3.6]]) outsideTrees.push({ x, z, s: k, c: 0.3, set: true }); // shade by the water lift
   // shade trees along the road, as the Mughals planted beside their highways
   for (let k = 0; k < 11; k++) for (const sx of [-1, 1]) outsideTrees.push({ x: sx * (10.5 + (k * 7 % 3) * 0.5), z: 84 + k * 13 + (sx > 0 ? 4 : 0), s: 3.3 + (k * 5 % 4) * 0.3, c: (k * 3 + (sx > 0 ? 1 : 0)) % 5 / 5, set: true });
   const allTrunks = [...cyp.map(([x, z, s]) => ({ x, z, s: s * 0.8, y: heightAt(x, z) })),

@@ -19,17 +19,56 @@ export function createWaterworks(scene, { mats, boxFrom, plant, canvasTex, beds,
   // ---- the masonry ----
   const metres = (g) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 4, uv.getY(i) / 4); return g; };
   const side = new THREE.Shape(); side.moveTo(5.7, G0); side.lineTo(5.7, TOP); side.lineTo(-1.5, TOP); side.lineTo(-21, pathY(-21)); side.lineTo(-21, G0); side.closePath();
-  const ramp = metres(new THREE.ExtrudeGeometry(side, { depth: 4.4, bevelEnabled: false })).rotateY(-Math.PI / 2).translate(X + 2.2, 0, 0);
+  // each long side is a face of arched bays, stepping down with the ramp, set in front of a solid core
+  const archOn = (m, w, h, y0) => { const ys = y0 + h - w * 0.6, a = m - w / 2, b = m + w / 2, t = y0 + h, q = new THREE.Path(); q.moveTo(a, y0); q.lineTo(a, ys); q.bezierCurveTo(a, ys + (t - ys) * 0.55, m - w * 0.16, t - (t - ys) * 0.22, m, t); q.bezierCurveTo(m + w * 0.16, t - (t - ys) * 0.22, b, ys + (t - ys) * 0.55, b, ys); q.lineTo(b, y0); q.closePath(); return q; };
+  const arches = [3.1, -0.9, -4.9, -8.9, -12.9].map((z) => [z, 2.7, Math.min(4.7, pathY(z - 1.35) - 0.85)]), across = (g, x) => g.rotateY(-Math.PI / 2).translate(x, 0, 0);
+  const face = side.clone(); for (const [z, w, h] of arches) face.holes.push(archOn(z, w, h, G0 + 0.45));
+  const ramp = across(metres(new THREE.ExtrudeGeometry(side, { depth: 3.6, bevelEnabled: false })), X + 1.8), faces = [X + 2.2, X - 1.8].map((x) => across(metres(new THREE.ExtrudeGeometry(face, { depth: 0.4, bevelEnabled: false, curveSegments: 8 })), x));
+  const outline = [X + 2.24, X - 2.16].flatMap((x) => arches.map(([z, w, h]) => { const o = new THREE.Shape(archOn(z, w + 0.26, h + 0.27, G0 + 0.45).getPoints(10)); o.holes.push(archOn(z, w, h, G0 + 0.45)); return across(metres(new THREE.ExtrudeGeometry(o, { depth: 0.08, bevelEnabled: false, curveSegments: 10 })), x); }));
+  // kerbs down both edges of the slope, with a marble course along the top of the walls
+  const L = Math.hypot(19.5, 19.5 * 0.27), slope = Math.atan(0.27), along = (w, h, x, up, tile) => boxFrom(-w / 2, w / 2, 0, h, -L / 2, L / 2, tile).rotateX(-slope).translate(x, pathY(-11.25) + up, -11.25);
   const x0 = X + 2.2, x1 = -60, bays = 4, bw = (x1 - x0) / bays, wall = new THREE.Shape(); wall.moveTo(x0, G0); wall.lineTo(x1, G0); wall.lineTo(x1, TOP); wall.lineTo(x0, TOP); wall.closePath();
   for (let i = 0; i < bays; i++) { const a = x0 + i * bw + 0.5, b = a + bw - 1, m = (a + b) / 2, h = new THREE.Path(); h.moveTo(a, G0 + 0.01); h.lineTo(a, 3.4); h.bezierCurveTo(a, 4.4, m - 0.5, 4.9, m, 5.2); h.bezierCurveTo(m + 0.5, 4.9, b, 4.4, b, 3.4); h.lineTo(b, G0 + 0.01); h.closePath(); wall.holes.push(h); }
   const aqueduct = metres(new THREE.ExtrudeGeometry(wall, { depth: 1.3, bevelEnabled: false, curveSegments: 8 })).translate(0, 0, CH - 0.65);
-  const sand = [ramp, aqueduct, flat(boxFrom(x0, x1, TOP, TOP + 0.42, CH - 0.65, CH - 0.4)), flat(boxFrom(x0, x1, TOP, TOP + 0.42, CH + 0.4, CH + 0.65)),
+  const sand = [ramp, ...faces, aqueduct, ...[-1, 1].map((k) => flat(along(0.32, 0.36, X + k * 2.04, -0.02))),
+    flat(new THREE.CylinderGeometry(3.3, 3.45, 0.2, 40).translate(X, G0 + 0.1, WELL)), flat(new THREE.LatheGeometry([[1.78, 0.2], [1.78, 0.36], [1.68, 0.4], [1.68, 0.86], [1.36, 0.86], [1.36, 0]].map((q) => new THREE.Vector2(...q)), 32).translate(X, G0, WELL)), flat(boxFrom(x0, x1, TOP, TOP + 0.42, CH - 0.65, CH - 0.4)), flat(boxFrom(x0, x1, TOP, TOP + 0.42, CH + 0.4, CH + 0.65)),
     ...[[-1.9, 2.2, 3.5, 3.75], [-1.9, 2.2, 5.45, 5.7], [-1.9, -1.65, 3.75, 5.45], [1.95, 2.2, 3.75, CH - 0.4], [1.95, 2.2, CH + 0.4, 5.45]].map(([a, b, c, d]) => flat(boxFrom(X + a, X + b, TOP, TOP + 0.5, c, d))),
     flat(boxFrom(X - 2.2, X - 1.95, TOP, TOP + 0.35, -1.5, 3.5)), flat(boxFrom(X + 1.95, X + 2.2, TOP, TOP + 0.35, -1.5, 3.5))];
   add(mergeGeometries(sand.map((g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv1'); return q; })), mats.sand);
-  const well = [[1.75, 0], [1.75, 0.75], [1.35, 0.75], [1.35, -0.02]].map(([a, b]) => new THREE.Vector2(a, b));
-  add(mergeGeometries([new THREE.LatheGeometry(well, 28).translate(X, G0, WELL), boxFrom(X - 2.3, X + 2.3, TOP - 0.18, TOP + 0.02, 5.6, 5.78, 2), boxFrom(x0, x1, TOP + 0.42, TOP + 0.5, CH + 0.38, CH + 0.68, 2), boxFrom(x0, x1, TOP + 0.42, TOP + 0.5, CH - 0.68, CH - 0.38, 2), boxFrom(X - 1.95, X + 2.25, TOP + 0.5, TOP + 0.58, 3.45, 3.8, 2), boxFrom(X - 1.95, X + 2.25, TOP + 0.5, TOP + 0.58, 5.4, 5.75, 2)].map((g) => g.toNonIndexed())), mats.marble);
-  const dark = new THREE.Mesh(new THREE.CircleGeometry(1.36, 28).rotateX(-Math.PI / 2).translate(X, G0 + 0.12, WELL), new THREE.MeshBasicMaterial({ color: '#0d1c22' })); all.add(dark);
+  const well = [[1.33, 0.86], [1.76, 0.86], [1.79, 0.92], [1.76, 0.98], [1.36, 0.98], [1.33, 0.86]].map(([a, b]) => new THREE.Vector2(a, b));
+  add(mergeGeometries([new THREE.LatheGeometry(well, 32).translate(X, G0, WELL), ...outline, ...[-1, 1].flatMap((k) => [along(0.42, 0.07, X + k * 2.05, 0.34, 2), boxFrom(X + k * 2.08 - 0.2, X + k * 2.08 + 0.2, TOP + 0.35, TOP + 0.42, -1.5, 3.5, 2), boxFrom(X + k * 2.22 - 0.05, X + k * 2.22 + 0.05, TOP - 0.18, TOP + 0.02, -1.5, 5.75, 2)]), boxFrom(X - 2.3, X + 2.3, TOP - 0.18, TOP + 0.02, 5.6, 5.78, 2), boxFrom(x0, x1, TOP + 0.42, TOP + 0.5, CH + 0.38, CH + 0.68, 2), boxFrom(x0, x1, TOP + 0.42, TOP + 0.5, CH - 0.68, CH - 0.38, 2), boxFrom(X - 1.95, X + 2.25, TOP + 0.5, TOP + 0.58, 3.45, 3.8, 2), boxFrom(X - 1.95, X + 2.25, TOP + 0.5, TOP + 0.58, 5.4, 5.75, 2)].map((g) => { const q = flat(g); q.deleteAttribute('uv1'); return q; })), mats.marble);
+  const dark = new THREE.Mesh(new THREE.CircleGeometry(1.36, 28).rotateX(-Math.PI / 2).translate(X, G0 + 0.23, WELL), new THREE.MeshBasicMaterial({ color: '#0d1c22' })); all.add(dark);
+  // the ramp is topped with beaten earth, so the bullocks don't slip: hoof prints, dust and a little straw
+  const rng = (n) => () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
+  const trod = canvasTex(256, (g, s) => { const q = rng(77); g.fillStyle = '#a57b50'; g.fillRect(0, 0, s, s);
+    const wrap = (x, y, d) => { for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) { g.save(); g.translate(x + ox, y + oy); d(); g.restore(); } };
+    for (let i = 0; i < 70; i++) { const R = 10 + q() * 34, c = q() < 0.5 ? 'rgba(206,168,118,.13)' : 'rgba(96,64,38,.13)'; wrap(q() * s, q() * s, () => { g.fillStyle = c; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); }); }
+    for (let i = 0; i < 46; i++) { const a = (q() - 0.5) * 0.7; wrap(q() * s, q() * s, () => { g.rotate(a); g.fillStyle = 'rgba(70,44,24,.42)'; for (const k of [-1, 1]) { g.beginPath(); g.ellipse(k * 2.6, 0, 2.1, 4.4, k * 0.16, 0, 7); g.fill(); } }); }
+    for (let i = 0; i < 130; i++) { const a = q() * 7, l = 3 + q() * 7; wrap(q() * s, q() * s, () => { g.rotate(a); g.strokeStyle = 'rgba(222,190,120,.6)'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(-l, 0); g.lineTo(l, 0); g.stroke(); }); } });
+  trod.wrapS = trod.wrapT = THREE.RepeatWrapping;
+  const strip = (l, w, y, z, tilt) => { const g = new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 3.2, uv.getY(i) * l / 3.2); return g.rotateX(-tilt).translate(X, y, z); };
+  add(mergeGeometries([strip(L, 3.8, pathY(-11.25) + 0.02, -11.25, slope), strip(5, 3.9, TOP + 0.02, 1, 0)]), new THREE.MeshLambertMaterial({ map: trod }), all, false);
+  // the ground about the well: grazed grass, worn to earth where people and animals come and go, and wet by the well
+  const GW = 44, GD = 60, GX = -80, GZ = -4, ground = canvasTex(low ? 512 : 1024, (g, s) => {
+    const q = rng(913), px = (x) => (x - GX) / GW * s + s / 2, pz = (z) => (z - GZ) / GD * s + s / 2, u = s / GW, soft = (x, z, rx, rz, c, n = 5) => { for (let i = 0; i < n; i++) { const X1 = px(x + (q() - 0.5) * rx * 0.7), Z1 = pz(z + (q() - 0.5) * rz * 0.7), R = (0.55 + q() * 0.35), gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(${c},.75)`); gr.addColorStop(0.55, `rgba(${c},.45)`); gr.addColorStop(1, `rgba(${c},0)`); g.save(); g.translate(X1, Z1); g.scale(rx * R * u, rz * R * s / GD); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); } };
+    g.clearRect(0, 0, s, s); g.fillStyle = '#8b8f4c'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 260; i++) soft(GX + (q() - 0.5) * GW, GZ + (q() - 0.5) * GD, 1 + q() * 3, 1 + q() * 3, q() < 0.45 ? '176,162,96' : q() < 0.7 ? '104,122,56' : '128,138,66', 1);
+    const E = '172,130,86'; soft(X, WELL + 1, 7, 6.5, E, 9); soft(X - 3.6, -2, 3, 13, E, 9); soft(X, -23, 5.5, 5, E, 8); for (let k = 0; k < 9; k++) soft(X - 3 - k * 2, WELL + 3 + k * 1.6 + Math.sin(k) * 0.6, 2.4, 2.2, E, 3); // the way people come with their pots
+    soft(X, WELL + 0.6, 3.7, 3.4, '84,58,38', 5);
+    const blades = s * 16; for (let i = 0; i < blades; i++) { const x = q() * s, y = q() * s; g.strokeStyle = ['rgba(156,168,84,.75)', 'rgba(82,98,40,.6)', 'rgba(206,192,122,.6)'][(q() * 3) | 0]; g.lineWidth = s / 1024; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (q() - 0.5) * 4, y - 2 - q() * 4); g.stroke(); }
+    for (let i = 0; i < 700; i++) { const a = q() * 7, R = Math.sqrt(q()) * 7, x = px(X + Math.cos(a) * R), y = pz(WELL + Math.sin(a) * R); g.fillStyle = q() < 0.5 ? 'rgba(196,164,122,.7)' : 'rgba(92,64,42,.6)'; g.beginPath(); g.arc(x, y, (0.5 + q()) * s / 1024, 0, 7); g.fill(); }
+    // it melts into the fields at its edges
+    const im = g.getImageData(0, 0, s, s), d = im.data; for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const wob = 0.03 * Math.sin(x / s * 19) + 0.03 * Math.sin(y / s * 23 + 1), e = (Math.min(x, s - x, y, s - y) / s + wob) / 0.14; d[(y * s + x) * 4 + 3] = 255 * smooth(e, 0.1, 1); } g.putImageData(im, 0, 0); });
+  { const m = add(new THREE.PlaneGeometry(GW, GD).rotateX(-Math.PI / 2).translate(GX, -0.365, GZ), new THREE.MeshLambertMaterial({ map: ground, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 }), all, false); m.renderOrder = -1; }
+  // tufts of grass, thicker along the foot of the walls
+  { const tuftMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); tuftMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); }; // lit from above, whichever side of a blade you see
+    const q = rng(4401), n = low ? 260 : 800, blade = (a, h) => { const c = Math.cos(a), d = Math.sin(a), w = 0.035; return [-d * w, 0, c * w, d * w, 0, -c * w, c * h * 0.45, h, d * h * 0.45]; }, pos = [], col = [];
+    for (let k = 0; k < 9; k++) { pos.push(...blade(k * 2.4, 0.55 + 0.45 * ((k * 7 % 5) / 5))); for (const l of [0.42, 0.42, 1]) col.push(l, l, l); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    const m = new THREE.InstancedMesh(g, tuftMat, n), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), c = new THREE.Color(); let i = 0;
+    while (i < n) { const foot = q() < 0.45, k = q() < 0.5 ? -1 : 1, x = foot ? X + k * (2.35 + q() * q() * 1.4) : GX + (q() - 0.5) * 36, z = foot ? -21 + q() * 26 : GZ + (q() - 0.5) * 50; if (!foot && (Math.abs(x - X) < 2.5 && z > -21.5 && z < 6 || Math.hypot(x - X, z - WELL) < 5 || x > -60 || (z > 3.6 && z < 5.6 && x > X))) continue;
+      const S = 0.35 + q() * 0.55; M.compose(new THREE.Vector3(x, G0 + 0.02, z), Q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), q() * 7), new THREE.Vector3(S * 1.3, S, S * 1.3)); m.setMatrixAt(i, M); m.setColorAt(i++, c.set(['#7f8f3c', '#93994a', '#66802f', '#a89f58'][(q() * 4) | 0])); }
+    m.receiveShadow = true; all.add(m); }
   // ---- running water ----
   const uTime = { value: 0 }, wet = new THREE.ShaderMaterial({ uniforms: { uTime, uNight: { value: 0 } }, side: THREE.DoubleSide,
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -38,7 +77,9 @@ export function createWaterworks(scene, { mats, boxFrom, plant, canvasTex, beds,
       vec3 c = mix(vec3(0.16, 0.42, 0.50), vec3(0.72, 0.88, 0.92), smoothstep(0.45, 0.95, a) * 0.75); gl_FragColor = vec4(c * mix(1.0, 0.16, uNight), 1.0); }` });
   all.add(new THREE.Mesh(mergeGeometries([new THREE.PlaneGeometry(x1 - x0 + 0.3, 0.82).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, TOP + 0.24, CH), new THREE.PlaneGeometry(3.7, 1.75).rotateX(-Math.PI / 2).translate(X + 0.15, TOP + 0.3, 4.6)]), wet));
   // ---- wood: the fork and its roller ----
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, emissive: '#ffffff', emissiveIntensity: 0.07 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: '#ffffff', emissiveIntensity: 0.05 });
+  // a soft shading worked into the colour: darker beneath, in the folds and between the legs
+  const shaded = (g, y0, y1) => { const n = g.attributes.normal, p = g.attributes.position, c = g.attributes.color; for (let i = 0; i < c.count; i++) { const k = (0.66 + 0.34 * smooth(n.getY(i), -0.7, 0.5)) * (0.78 + 0.22 * smooth(p.getY(i), y0, y1)); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k * 0.985, c.getZ(i) * k * 0.96); } return g; };
   mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor;'); };
   const WOOD = '#6e4526', RY = TOP + 2.35;
   add(mergeGeometries([-1, 1].flatMap((s) => [bar([X + s * 0.75, TOP - 0.1, 5.3], [X + s * 0.42, RY + 0.35, WELL], 0.085, WOOD), bar([X + s * 1.5, TOP, 5.2], [X + s * 0.5, RY - 0.4, WELL - 0.2], 0.055, WOOD), bar([X + s * 0.9, G0 + 0.6, WELL], [X + s * 0.45, RY, WELL], 0.07, WOOD)])), mat);
@@ -50,14 +91,14 @@ export function createWaterworks(scene, { mats, boxFrom, plant, canvasTex, beds,
   const unit = new THREE.CylinderGeometry(0.028, 0.028, 1, 5); const ropeMat = new THREE.MeshLambertMaterial({ color: '#cdb688' }), ropes = [0, 1].map(() => { const m = new THREE.Mesh(unit, ropeMat); all.add(m); return m; });
   const va = new THREE.Vector3(), vb = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), between = (m, a, b) => { m.position.copy(a).add(b).multiplyScalar(0.5); vb.copy(b).sub(a); m.scale.set(1, Math.max(0.01, vb.length()), 1); m.quaternion.setFromUnitVectors(up, vb.normalize()); };
   // ---- two white zebu bullocks under one yoke, facing down the ramp ----
-  const HIDE = '#d9cfbf', SHADE = '#b7a995', HORN = '#4a4038', RED = '#a3222a', GOLD = '#d9a336';
-  const beast = (x) => mergeGeometries([
+  const HIDE = '#c6bba9', SHADE = '#8f8475', HORN = '#4a4038', RED = '#a3222a', GOLD = '#d9a336';
+  const beast = (x) => shaded(mergeGeometries([
     tube([[x, 1.12, -0.92, 0.04, 0.04, HIDE], [x, 1.12, -0.86, 0.2, 0.24, HIDE], [x, 1.1, -0.6, 0.29, 0.33, HIDE], [x, 1.06, -0.1, 0.33, 0.35, HIDE], [x, 1.08, 0.4, 0.29, 0.36, HIDE], [x, 1.12, 0.66, 0.21, 0.3, HIDE], [x, 1.24, 0.92, 0.14, 0.2, HIDE], [x, 1.36, 1.12, 0.12, 0.15, HIDE]], 14),
-    ball(x, 1.48, 0.42, 0.13, 0.17, 0.2, HIDE, 10, 8), ball(x, 0.82, 0.74, 0.05, 0.2, 0.2, SHADE, 8, 6), // the hump and the dewlap
+    ball(x, 1.48, 0.42, 0.13, 0.17, 0.2, '#9a8f80', 10, 8), ball(x, 0.82, 0.74, 0.05, 0.2, 0.2, SHADE, 8, 6), // the hump and the dewlap
     ball(x, 1.42, 1.22, 0.125, 0.14, 0.17, HIDE, 10, 8), tube([[x, 1.4, 1.26, 0.1, 0.11, HIDE], [x, 1.27, 1.47, 0.07, 0.075, SHADE], [x, 1.23, 1.55, 0.075, 0.07, '#5d5048'], [x, 1.22, 1.59, 0.03, 0.03, '#5d5048']], 10),
     ...[-1, 1].flatMap((s) => [tube([[x + s * 0.07, 1.52, 1.2, 0.035, 0.035, HORN], [x + s * 0.17, 1.66, 1.18, 0.028, 0.028, HORN], [x + s * 0.19, 1.84, 1.24, 0.018, 0.018, HORN], [x + s * 0.13, 1.98, 1.3, 0.005, 0.005, RED]], 7), ball(x + s * 0.19, 1.42, 1.12, 0.1, 0.045, 0.03, SHADE, 7, 5), ball(x + s * 0.105, 1.45, 1.32, 0.018, 0.02, 0.02, '#15100d', 6, 5)]),
     tube([[x, 1.2, -0.9, 0.025, 0.025, SHADE], [x, 0.9, -1.0, 0.02, 0.02, SHADE], [x, 0.5, -0.98, 0.045, 0.045, '#3a2f28'], [x, 0.32, -0.97, 0.008, 0.008, '#3a2f28']], 6),
-    paint(new THREE.TorusGeometry(0.2, 0.022, 5, 18).rotateX(0.5).translate(x, 1.25, 0.86), RED), ball(x, 1.03, 0.97, 0.04, 0.05, 0.04, GOLD, 7, 5)]);
+    paint(new THREE.TorusGeometry(0.2, 0.022, 5, 18).rotateX(0.5).translate(x, 1.25, 0.86), RED), ball(x, 1.03, 0.97, 0.04, 0.05, 0.04, GOLD, 7, 5)]), 0.7, 1.3);
   const team = new THREE.Group(); all.add(team);
   add(mergeGeometries([beast(-0.52), beast(0.52), bar([-0.95, 1.63, 0.68], [0.95, 1.63, 0.68], 0.05, WOOD), ...[-0.52, 0.52].flatMap((x) => [-1, 1].map((s) => bar([x + s * 0.2, 1.63, 0.68], [x + s * 0.16, 1.0, 0.74], 0.018, WOOD, 5)))]), mat, team, false);
   const legs = [[-0.16, 0.5, 0], [0.16, 0.5, 2.6], [-0.17, -0.66, 3.7], [0.17, -0.66, 1.1]].map(([dx, z, ph]) => {
@@ -66,14 +107,18 @@ export function createWaterworks(scene, { mats, boxFrom, plant, canvasTex, beds,
   const blobTex = canvasTex(64, (g, s) => { const q = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); q.addColorStop(0, 'rgba(0,0,0,.55)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.clearRect(0, 0, s, s); g.fillStyle = q; g.fillRect(0, 0, s, s); });
   const blob = (w, d, to) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(0, 0.03, 0), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); to.add(m); }; blob(2.4, 3, team);
   // ---- the two people Babur counted: one to drive the bullocks, one to empty the bucket ----
-  const person = (robe, sash, turban, reach) => { const S = '#7a4f35'; return mergeGeometries([
+  const person = (robe, sash, turban, reach) => { const S = '#7a4f35'; return shaded(mergeGeometries([
     paint(new THREE.LatheGeometry([[0, 0.12], [0.27, 0.12], [0.25, 0.3], [0.19, 0.7], [0.155, 0.95], [0.19, 1.2], [0.17, 1.34], [0.06, 1.42], [0, 1.43]].map((q) => new THREE.Vector2(...q)), 14).scale(1, 1, 0.78), robe), paint(new THREE.TorusGeometry(0.155, 0.03, 6, 16).rotateX(Math.PI / 2).scale(1, 1, 0.8).translate(0, 0.95, 0), sash), box(0.07, 0.34, 0.02, 0.06, 0.78, 0.16, sash),
     ball(0, 1.54, 0.01, 0.092, 0.115, 0.1, S, 10, 8), ball(0, 1.63, -0.01, 0.135, 0.075, 0.135, turban, 12, 7), ball(0.05, 1.67, -0.03, 0.1, 0.06, 0.1, turban, 8, 6), ball(0, 1.49, 0.09, 0.04, 0.03, 0.03, '#2b1d16', 6, 5),
     ...[-1, 1].flatMap((s) => { const e = [s * 0.27, 1.08 + (reach > 0 ? 0.04 : 0), 0.1], h = [s * (reach > 0 ? 0.16 : 0.24), reach > 0 ? 1.12 : 0.88, reach > 0 ? 0.42 : s > 0 ? 0.32 : 0.12]; return [bar([s * 0.17, 1.3, 0], e, 0.05, robe), bar(e, h, 0.04, robe), ball(...h, 0.042, 0.042, 0.042, S, 7, 5)]; }),
-    ...[-1, 1].map((s) => ball(s * 0.08, 0.05, 0.05, 0.05, 0.05, 0.11, '#5a2d1c', 7, 5)), box(0.1, 0.14, 0.1, -0.08, 0.1, 0, S), box(0.1, 0.14, 0.1, 0.08, 0.1, 0, S), ...(reach > 0 ? [] : [bar([0.24, 0.8, 0.28], [0.2, 1.55, 0.62], 0.012, WOOD, 5)])]); };
+    ...[-1, 1].map((s) => ball(s * 0.08, 0.05, 0.05, 0.05, 0.05, 0.11, '#5a2d1c', 7, 5)), box(0.1, 0.14, 0.1, -0.08, 0.1, 0, S), box(0.1, 0.14, 0.1, 0.08, 0.1, 0, S), ...(reach > 0 ? [] : [bar([0.24, 0.8, 0.28], [0.2, 1.55, 0.62], 0.012, WOOD, 5)])]), 0.1, 0.9); };
   const driver = new THREE.Group(), tipper = new THREE.Group(); all.add(driver, tipper); blob(0.9, 0.9, driver); blob(0.9, 0.9, tipper);
-  add(person('#e9dfca', '#b0412c', '#c8742c', 0), mat, driver, false); add(person('#c9a25a', '#2d5a52', '#f3ead6', 1), mat, tipper, false);
+  add(person('#cfc3aa', '#b0412c', '#c8742c', 0), mat, driver, false); add(person('#c9a25a', '#2d5a52', '#f3ead6', 1), mat, tipper, false);
   tipper.position.set(X - 1.3, TOP + 0.55, 5.6); tipper.rotation.y = 1.15;
+
+  // clay water pots waiting by the well, and a coil of spare rope
+  const pot = (x, z, k, c) => paint(new THREE.LatheGeometry([[0, 0], [0.12, 0.01], [0.25, 0.12], [0.29, 0.26], [0.24, 0.4], [0.13, 0.48], [0.115, 0.54], [0.165, 0.59], [0.12, 0.585]].map((q) => new THREE.Vector2(...q)), 14).scale(k * 1.3, k * 1.3, k * 1.3).translate(x, G0 + 0.2, z), c);
+  add(mergeGeometries([shaded(mergeGeometries([pot(X - 2.35, WELL + 0.9, 1, '#c98a5a'), pot(X - 2.0, WELL + 1.65, 0.9, '#4a3a33'), pot(X - 2.6, WELL + 0.25, 0.8, '#d6a273'), pot(X + 1.7, WELL + 1.9, 1, '#c98a5a')]), G0 + 0.1, G0 + 0.6), ...[0, 1, 2].map((i) => paint(new THREE.TorusGeometry(0.34 - i * 0.03, 0.045, 5, 18).rotateX(Math.PI / 2).translate(X + 2.45, G0 + 0.25 + i * 0.075, WELL + 0.7), '#b79c68'))]), mat);
 
   // ---- the hidden pipes: lines of light that run out from the well to every fountain, then to the trees ----
   const line = (list, color) => {
