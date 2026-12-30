@@ -258,21 +258,37 @@ function noise(g, s, n, colors, rmin, rmax, alpha, r) {
 }
 function makeTextures(maxAniso, simple) {
   const r = rng(7);
-  const sandstone = canvasTex(512, (g, s) => {
-    g.fillStyle = '#b4583a'; g.fillRect(0, 0, s, s);
-    // each block slightly different in tone
-    for (let y = 0; y < s; y += 128) for (let x = ((y / 128) % 2) * -128; x < s; x += 256) {
-      g.fillStyle = `rgba(${r() < 0.5 ? '90,35,20' : '215,140,100'},${0.03 + r() * 0.06})`; g.fillRect(x, y, 256, 128);
-    }
-    noise(g, s, 7000, ['#a54d31', '#c2694a', '#9a452c', '#c97a5a', '#d08a68'], 0.8, 3.2, 0.32, r);
-    // weathering streaks
-    for (let i = 0; i < 40; i++) { const x = r() * s; const gr = g.createLinearGradient(0, 0, 0, s); gr.addColorStop(0, 'rgba(60,25,15,0)'); gr.addColorStop(1, 'rgba(60,25,15,0.12)'); g.fillStyle = gr; g.fillRect(x, r() * s * 0.5, 2 + r() * 6, s); }
-    g.strokeStyle = 'rgba(70,26,14,0.45)'; g.lineWidth = 2.5;
-    for (let y = 0; y <= s; y += 128) { g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); }
-    for (let y = 0; y < s; y += 128) for (let x = (y / 128) % 2 ? 0 : 128; x < s; x += 256) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 128); g.stroke(); }
-    g.strokeStyle = 'rgba(240,190,150,0.18)'; g.lineWidth = 1.2;
-    for (let y = 2; y <= s; y += 128) { g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke(); }
+  // red sandstone masonry, four metres to a tile: courses of squared blocks of different lengths, each cut from its own bed, with fine joints.
+  // Colour and relief are drawn apart, so a pale patch in the stone does not stand out as a bump
+  const ashlar = (() => {
+    const q = rng(7331), out = [], hs = [0.13, 0.17, 0.12, 0.16, 0.14, 0.15, 0.13]; let y = 0;
+    for (const h of hs) { const n = 3 + (q() * 2 | 0), cut = []; let x = q() * 0.3; const w = Array.from({ length: n }, () => 0.7 + q() * 0.6), sum = w.reduce((a, b) => a + b); for (const v of w) { cut.push([x, v / sum]); x += v / sum; } for (const [bx, bw] of cut) out.push({ x: bx, y, w: bw, h, t: q(), seed: 1 + (q() * 1e6 | 0) }); y += h; }
+    return out;
+  })();
+  const eachBlock = (s, fn) => { for (const b of ashlar) for (const o of b.x + b.w > 1 ? [0, -1] : [0]) fn((b.x + o) * s, b.y * s, b.w * s, b.h * s, b); };
+  const sandstone = canvasTex(simple ? 512 : 1024, (g, s) => {
+    const k = s / 1024, SHADES = ['#b4583a', '#ad5236', '#bb6042', '#a94e35', '#c06a4a', '#b25a3e', '#b9583b'];
+    eachBlock(s, (x, y, w, h, b) => {
+      const q = rng(b.seed); g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+      g.fillStyle = SHADES[(b.t * SHADES.length) | 0]; g.fillRect(x, y, w, h);
+      // broad soft clouds of paler and deeper red
+      for (let i = 0; i < 9; i++) { const cx = x + q() * w, cy = y + q() * h, rr = (30 + q() * 70) * k, c = q() < 0.5 ? '222,142,104' : '126,48,30', gr = g.createRadialGradient(cx, cy, 0, cx, cy, rr); gr.addColorStop(0, `rgba(${c},${0.08 + q() * 0.12})`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(cx - rr, cy - rr, rr * 2, rr * 2); }
+      // the beds the sand was laid down in: a few faint, nearly level lines in some of the blocks
+      if (q() < 0.3) { const lean = (q() - 0.5) * 0.12; for (let i = 0; i < 4; i++) { const yy = y + q() * h; g.strokeStyle = q() < 0.5 ? 'rgba(236,170,132,.06)' : 'rgba(96,34,20,.05)'; g.lineWidth = (8 + q() * 14) * k; g.beginPath(); g.moveTo(x, yy); g.quadraticCurveTo(x + w / 2, yy + w * lean * 0.5 + (q() - 0.5) * 8 * k, x + w, yy + w * lean); g.stroke(); } }
+      // pale flecks
+      for (let i = 0, n = q() < 0.35 ? 16 : 3; i < n; i++) { g.fillStyle = `rgba(238,190,150,${0.12 + q() * 0.2})`; g.beginPath(); g.ellipse(x + q() * w, y + q() * h, (1.5 + q() * 4) * k, (1.2 + q() * 2.6) * k, q() * 3, 0, 7); g.fill(); }
+      g.restore();
+    });
+    const q = rng(97); noise(g, s, simple ? 5000 : 15000, ['#9a452c', '#c97a5a', '#a54d31', '#d08a68'], 0.5 * k + 0.2, 1.5 * k + 0.2, 0.26, q);
+    // joints: a thin dark line, with the light catching the edge below it
+    eachBlock(s, (x, y, w, h) => { g.fillStyle = 'rgba(66,24,13,.5)'; g.fillRect(x, y, w, 2.2 * k); g.fillRect(x, y, 2 * k, h); g.fillStyle = 'rgba(246,196,158,.16)'; g.fillRect(x, y + 2.2 * k, w, 1.8 * k); });
   });
+  const sandRelief = canvasTex(512, (g, s) => {
+    const q = rng(98); eachBlock(s, (x, y, w, h, b) => { const v = 176 + b.t * 34 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, w, h); });
+    noise(g, s, 7000, ['#999', '#ddd', '#aaa'], 0.5, 1.6, 0.35, q);
+    eachBlock(s, (x, y, w, h) => { g.fillStyle = '#3a3a3a'; g.fillRect(x, y, w, 1.6); g.fillRect(x, y, 1.5, h); });
+  });
+  sandRelief.colorSpace = THREE.NoColorSpace;
   // walkways: eight-point stars and crosses cut from two shades of sandstone, a metre to each star, as laid in Mughal forecourts
   const paving = canvasTex(1024, (g, s) => {
     const q = rng(21), n = 4, c = s / n, R = c / 2;
@@ -548,8 +564,8 @@ function makeTextures(maxAniso, simple) {
     g.restore();
   });
   passage.wrapT = THREE.MirroredRepeatWrapping;
-  for (const t of [screen, screenGlow, passage, bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, railing, frieze, kangura, ceiling]) t.anisotropy = maxAniso;
-  return { screen, screenGlow, passage, bloom, sandstone, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, railing, frieze, kangura, ceiling };
+  for (const t of [screen, screenGlow, passage, bloom, sandstone, sandRelief, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, railing, frieze, kangura, ceiling]) t.anisotropy = maxAniso;
+  return { screen, screenGlow, passage, bloom, sandstone, sandRelief, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, railing, frieze, kangura, ceiling };
 }
 
 // ---------- geometry helpers ----------
@@ -1056,7 +1072,7 @@ export function createGarden(canvas, opts = {}) {
   });
   mats.recess = new THREE.MeshStandardMaterial({ map: recessTex, roughness: 0.95 });
   // joints and carving stand out a little in the raking light (left off on the simplest phones)
-  if (!lowPower) for (const [k, q] of [['sand', 1.6], ['pave', 1.4], ['plinth', 1.2], ['recess', 1.2], ['screen', 2.2], ['frieze', 0.8]]) { mats[k].bumpMap = mats[k].map; mats[k].bumpScale = q; }
+  if (!lowPower) for (const [k, q] of [['sand', 1.6], ['pave', 1.4], ['plinth', 1.2], ['recess', 1.2], ['screen', 2.2], ['frieze', 0.8]]) { mats[k].bumpMap = k === 'sand' ? T.sandRelief : mats[k].map; mats[k].bumpScale = q; }
 
   const B = new Builder();
   // a real recess in a wall whose face is at z = 0 of m: back wall, carved stone screen in a marble frame, sill, and a moulding round the opening
@@ -2192,7 +2208,12 @@ export function createGarden(canvas, opts = {}) {
       #include <opaque_fragment>`);
   };
   for (const k of ['marble', 'sand', 'floor', 'inlay', 'bloom', 'frieze', 'kangura', 'ceiling', 'gold']) mats[k].onBeforeCompile = lampLit;
-  for (const o of solids) if (o.material.isMeshStandardMaterial && o.material.onBeforeCompile !== lampLit && o.material !== mats.lamp && o.material !== mats.jali) o.material.onBeforeCompile = lampLit;
+  // centuries of weather: broad, slow changes of tone across whole walls, so the masonry never looks like a repeated tile
+  const weathered = (sh) => { lampLit(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      { vec3 wp = vHall; float wa = sin(wp.x * 0.61 + 1.7 * sin(wp.z * 0.37 + wp.y * 0.5)) * sin(wp.z * 0.53 + 1.3 * sin(wp.x * 0.29 - wp.y * 0.8)), wb = sin(wp.y * 1.9 + 2.0 * sin(wp.x * 0.83 + wp.z * 0.71)) * sin((wp.x + wp.z) * 1.37 + wp.y);
+        diffuseColor.rgb *= 1.0 + 0.09 * wa + 0.05 * wb; diffuseColor.b *= 1.0 + 0.06 * wa; }`); };
+  mats.sand.onBeforeCompile = weathered;
+  for (const o of solids) if (o.material.isMeshStandardMaterial && o.material.onBeforeCompile !== lampLit && o.material !== mats.sand && o.material !== mats.lamp && o.material !== mats.jali) o.material.onBeforeCompile = lampLit;
   const glowing = new Set(), DAY = { fog: horizon.clone(), sun: sun.color.clone(), sunI: sun.intensity, sky: hemi.color.clone(), gnd: hemi.groundColor.clone(), hemi: hemi.intensity, env: scene.environmentIntensity, far: farHills.color.clone() };
   const NIGHT = { fog: new THREE.Color().setRGB(0.045, 0.062, 0.125), sun: new THREE.Color('#a4bcff'), sunI: 2.3, sky: new THREE.Color('#6f8fdc'), gnd: new THREE.Color('#263052'), hemi: 0.95, env: 0.045, far: new THREE.Color().setRGB(0.03, 0.042, 0.09) };
   scene.traverse((o) => { const m = o.material; if (m?.emissive && (m.emissive.r + m.emissive.g + m.emissive.b > 0)) { m.userData.day = m.emissiveIntensity; glowing.add(m); } });
