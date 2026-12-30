@@ -1674,8 +1674,9 @@ export function createGarden(canvas, opts = {}) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx);
     return g;
   };
-  const crownLeafGeo = (() => {
-    const q = rng(21), cards = [], N = lowPower ? 130 : 240, lit = new THREE.Vector3();
+  // each kind of tree has two coats of leaves: a full one close up, and one of fewer, larger sprays for across the garden
+  const crownLeaves = (N, size) => {
+    const q = rng(21), cards = [], lit = new THREE.Vector3();
     // the outside of the crown: cast in from every direction and take the first leaf-covered point
     const probe = new THREE.Mesh(crownNear, new THREE.MeshBasicMaterial()), rc = new THREE.Raycaster(), C = new THREE.Vector3(0, 1.1, 0);
     for (let i = 0; i < N; i++) {
@@ -1686,45 +1687,49 @@ export function createGarden(canvas, opts = {}) {
       const o = hit.point.clone().addScaledVector(dir, 0.015);
       const b = leafLight(o.x, o.y - 1, o.z, lit), n = lit.clone().addScaledVector(jit(), 0.4).normalize();
       // each sprig leans out from its own bough, so the edge of the crown is broken and leafy
-      cards.push([o, dir.clone().addScaledVector(lit, 0.6).addScaledVector(jit(), 1.3).normalize(), lit.clone().addScaledVector(jit(), 1.1).normalize(), 0.17 + q() * 0.09, n, THREE.MathUtils.clamp(b * 1.35 + (q() - 0.5) * 0.24, 0.4, 1.7)]);
+      cards.push([o, dir.clone().addScaledVector(lit, 0.6).addScaledVector(jit(), 1.3).normalize(), lit.clone().addScaledVector(jit(), 1.1).normalize(), (0.17 + q() * 0.09) * size, n, THREE.MathUtils.clamp(b * 1.35 + (q() - 0.5) * 0.24, 0.4, 1.7)]);
     }
     return cardGeo(cards);
-  })();
-  const cypLeafGeo = (() => {
-    const q = rng(22), cards = [], N = lowPower ? 120 : 230;
+  }, crownLeafGeo = crownLeaves(lowPower ? 130 : 240, 1), crownFarLeafGeo = crownLeaves(lowPower ? 60 : 84, 1.65);
+  const cypLeaves = (N, size) => {
+    const q = rng(22), cards = [];
     for (let i = 0; i < N; i++) {
       const y = 0.95 + 7.9 * (1 - Math.sqrt(1 - (i + 0.5) / N * 0.985)), a = i * 2.39996, h = plumeAt(a, y);
       const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), o = d.clone().multiplyScalar(cypRad(a, y) + 0.01); o.y = y;
       const f = d.clone().add(new THREE.Vector3((q() - 0.5) * 1.3, 0.05, (q() - 0.5) * 1.3)).normalize();
       // every sprig points up and leans a little outward, brighter along a plume and dark in the furrows
       const up = new THREE.Vector3((q() - 0.5) * 0.3, 1, (q() - 0.5) * 0.3).addScaledVector(d, 0.1 + q() * 0.28);
-      cards.push([o, f, up, 0.34 + q() * 0.13 - y * 0.014, new THREE.Vector3(d.x + (q() - 0.5) * 0.5, 0.25, d.z + (q() - 0.5) * 0.5).normalize(), 0.42 + h * 1.15 + q() * 0.25]);
+      cards.push([o, f, up, (0.34 + q() * 0.13 - y * 0.014) * size, new THREE.Vector3(d.x + (q() - 0.5) * 0.5, 0.25, d.z + (q() - 0.5) * 0.5).normalize(), 0.42 + h * 1.15 + q() * 0.25]);
     }
     return cardGeo(cards);
-  })();
+  }, cypLeafGeo = cypLeaves(lowPower ? 120 : 230, 1), cypFarLeafGeo = cypLeaves(lowPower ? 56 : 84, 1.6);
   const leafCardMat = swayMaterial({ ...broadSpray }, 0.02, true, true), cypCardMat = swayMaterial({ ...needleSpray, color: '#34522a' }, 0.012, true, true);
   leafCardMat.emissive.set('#34521a'); cypCardMat.emissive.set('#22380f');
   leafCardMat.emissiveMap = leafCardMat.map; cypCardMat.emissiveMap = cypCardMat.map;
   // Leaves go only on the trees near you and in view, and sink into the crown with distance, so phones aren't
   // drawing leaves too small to see (and none at all from above).
   let detail = 0; // 0 = everything; each step up drops something costly (see setDetail)
-  const dressed = [], NEAR = lowPower ? 34 : 46;
-  const dress = (from, geo, mat, mid, near = NEAR) => {
+  const dressed = [], NEAR = lowPower ? 13 : 19, FAR = lowPower ? 40 : 56;
+  const dress = (from, geo, mat, mid, more) => { // more: the second coat, or how near is near for small things that only have one
+    if (typeof more === 'number') { coat(from, geo, mat, mid, more, 0); return; }
+    coat(from, more, mat, mid, FAR, NEAR); coat(from, geo, mat, mid, NEAR, 0);
+  };
+  const coat = (from, geo, mat, mid, near, start) => { // start: the nearest tree that wears it
     const n = from.count, m = new THREE.InstancedMesh(geo, mat, n); m.receiveShadow = true; m.frustumCulled = false; m.count = 0;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3);
-    scene.add(m); dressed.push({ from, m, mid, near, far: near * 1.35 });
+    scene.add(m); dressed.push({ from, m, mid, near, far: near * 1.35, start });
   };
   const dm = new THREE.Matrix4(), dc = new THREE.Color(), camDir = new THREE.Vector3(), seen = new THREE.Vector4(1e9, 0, 0, 0);
   const dressNear = () => {
     const c = camera.position; camera.getWorldDirection(camDir);
     if (Math.hypot(c.x - seen.x, c.y - seen.y, c.z - seen.z) < 0.4 && Math.abs(Math.atan2(camDir.x, camDir.z) - seen.w) < 0.04) return;
     seen.set(c.x, c.y, c.z, Math.atan2(camDir.x, camDir.z));
-    for (const { from, m, mid, near: near0, far: far0 } of dressed) {
-      const cut = [1, 0.8, 0.6, 0.35][detail], near = near0 * cut, far = far0 * cut;
+    for (const { from, m, mid, near: near0, far: far0, start: start0 } of dressed) {
+      const cut = [1, 0.8, 0.65, 0.5][detail], near = near0 * cut, far = far0 * cut, start = start0 * cut;
       let k = 0; const a = from.instanceMatrix.array;
       for (let i = 0; i < from.count; i++) {
         const dx = a[i * 16 + 12] - c.x, dz = a[i * 16 + 14] - c.z, d = Math.hypot(dx, c.y - 4, dz);
-        if (d > far || (dx * camDir.x + dz * camDir.z < -9 && camDir.y > -0.7)) continue;
+        if (d > far || d < start || (dx * camDir.x + dz * camDir.z < -9 && camDir.y > -0.7)) continue;
         const f = 1 - 0.22 * THREE.MathUtils.smoothstep(d, near, far);
         from.getMatrixAt(i, dm);
         if (f < 1) { const e = dm.elements, g = mid * (1 - f); e[12] += e[4] * g; e[13] += e[5] * g; e[14] += e[6] * g; for (let q = 0; q < 12; q++) e[q] *= f; }
@@ -1733,7 +1738,7 @@ export function createGarden(canvas, opts = {}) {
       m.count = k; m.visible = k > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
     }
   };
-  dress(cypMesh, cypLeafGeo, cypCardMat, 4);
+  dress(cypMesh, cypLeafGeo, cypCardMat, 4, cypFarLeafGeo);
   const col = new THREE.Color();
   const crowns = fruitTrees.map(t => ({ ...t, y: heightAt(t.x, t.z), col: t.kind === 3 ? '#4f7a2e' : kinds[t.kind].leaf }));
   const farCrowns = outsideTrees.map(t => ({ ...t, y: -0.4, col: t.c < 0.5 ? '#4a6a2c' : t.c < 0.8 ? '#5c7a34' : '#3e5c28' }));
@@ -1746,11 +1751,11 @@ export function createGarden(canvas, opts = {}) {
     m.setMatrixAt(i, d.matrix); col.set(t.col).offsetHSL(0, 0, t.set ? 0 : (r() - 0.5) * 0.06); m.setColorAt(i, col);
   };
   const crownMesh = im(crownNear, leafMat, crowns.length, placeCrown(crowns));
-  dress(crownMesh, crownLeafGeo, leafCardMat, 1.1);
+  dress(crownMesh, crownLeafGeo, leafCardMat, 1.1, crownFarLeafGeo);
   crownMesh.userData.what = (i) => treeId(fruitTrees[i]);
   const chinars = createChinars(scene, fruitTrees.filter((t) => t.kind === 3).map((t) => ({ x: t.x, y: heightAt(t.x, t.z), z: t.z, s: t.s, clear: (x, z) => !inBed(x, z) && heightAt(x, z) < 0.1 && x > WALL_IN.x0 + 0.3 && x < WALL_IN.x1 - 0.3 && z > WALL_IN.z0 + 0.3 && z < WALL_IN.z1 - 0.3 })), { sway: swayMaterial, canvasTex, boxUV, low: lowPower });
   const farCrownMesh = im(crownFar, leafMat, farCrowns.length, placeCrown(farCrowns));
-  dress(farCrownMesh, crownLeafGeo, leafCardMat, 1.1);
+  dress(farCrownMesh, crownLeafGeo, leafCardMat, 1.1, crownFarLeafGeo);
   farCrownMesh.userData.what = () => 'village-tree';
   // a soft dark patch on the ground under each tree, so trees sit in the ground instead of floating
   const blobTex = canvasTex(64, (g, s) => { const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); gr.addColorStop(0, '#fff'); gr.addColorStop(0.55, '#888'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, s, s); });
@@ -1782,7 +1787,7 @@ export function createGarden(canvas, opts = {}) {
     for (let k = 0; k < 19; k++) {
       // the later ones hang round the sides at eye level, where people on the paths see them
       const more = k >= 9; let az = ((more ? (k - 9 + fr()) / 10 : r()) - 0.5) * Math.PI * 2, el = more ? -0.45 + fr() * 0.85 : -0.35 + r() * 1.25;
-      const at = bin(az, el), d = reach[at] + 0.1; az = ((Math.floor(at / EL) + 0.5) / AZ - 0.5) * Math.PI * 2; el = ((at % EL + 0.5) / EL - 0.5) * Math.PI; // exactly where it was measured, so none hang in the air
+      const at = bin(az, el), d = reach[at] + 0.07; az = ((Math.floor(at / EL) + 0.5) / AZ - 0.5) * Math.PI * 2; el = ((at % EL + 0.5) / EL - 0.5) * Math.PI; // exactly where it was measured, so none hang in the air
       const lx = Math.cos(az) * Math.cos(el) * d, ly = C0 + Math.sin(el) * d, lz = Math.sin(az) * Math.cos(el) * d;
       // same turn, stretch and position as the crown instance
       const wx = (lx * cr + lz * sr) * t.s, wz = (-lx * sr + lz * cr) * t.s;
