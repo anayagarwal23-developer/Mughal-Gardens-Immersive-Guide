@@ -403,19 +403,29 @@ function makeTextures(maxAniso, simple) {
     for (const [cx, cy] of [[s / 2, 0], [0, s / 2], [s, s / 2], [s / 2, s]]) star(g, cx, cy, s * 0.14, '#5a4a40');
     g.strokeStyle = 'rgba(140,120,100,0.4)'; g.lineWidth = 2; g.strokeRect(1, 1, s - 2, s - 2);
   });
-  // cenotaph: marble inlaid with small flowers in coloured stone (pietra dura), inside a border
-  const inlay = canvasTex(512, (g, s) => {
-    g.fillStyle = '#f5f1ea'; g.fillRect(0, 0, s, s); g.scale(2, 2); s = 256;
-    noise(g, s, 300, ['#ebe5db', '#fbf9f5'], 2, 5, 0.4, r);
-    g.fillStyle = '#7a5a3c'; g.fillRect(0, 12, s, 4); g.fillRect(0, s - 16, s, 4); // border lines along the top and bottom only, so the frieze runs on without seams
-    const flower = (x, y, k) => {
-      g.strokeStyle = '#3f6b3a'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y + 30 * k); g.lineTo(x, y); g.stroke();
-      g.fillStyle = '#3f6b3a'; for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(x + sx * 9 * k, y + 18 * k, 8 * k, 3.5 * k, sx * 0.6, 0, 7); g.fill(); }
-      g.fillStyle = '#a8342c'; for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i - 2) * 0.5; g.beginPath(); g.ellipse(x + Math.cos(a) * 7 * k, y + Math.sin(a) * 7 * k, 6 * k, 3 * k, a, 0, 7); g.fill(); }
-      g.fillStyle = '#d6a640'; g.beginPath(); g.arc(x, y, 3 * k, 0, 7); g.fill();
-    };
-    g.save(); g.translate(s / 2, 226); g.scale(1.95, 1.95); plant(g, 0); g.restore();
-    flower(0, s * 0.62, 1.1); flower(s, s * 0.62, 1.1);
+  // cenotaph: a row of slender flowering plants inlaid in coloured stone (pietra dura), between fine double lines
+  const inlay = canvasTex(1024, (g, s) => {
+    g.fillStyle = '#f5f1ea'; g.fillRect(0, 0, s, s); noise(g, s, 300, ['#ece6dc', '#fbf9f5'], 4, 16, 0.35, r);
+    for (const y of [40, s - 40]) for (const [o, w, c] of [[-16, 5, '#3b3532'], [0, 12, '#b98a3a'], [16, 5, '#3b3532']]) { g.fillStyle = c; g.fillRect(0, y + o - w / 2, s, w); }
+    for (let i = 0; i < 4; i++) {
+      const x = (i + 0.5) * s / 4;
+      g.save(); g.translate(x, s * 0.87); g.scale(3.6, 6.9); plant(g, i); g.restore();
+      // a small bud on a curling stem between one plant and the next
+      for (const ox of i === 3 ? [0, -s] : [0]) { g.save(); g.translate(x + s / 8 + ox, s * 0.87); g.lineCap = 'round'; g.lineWidth = 5; g.strokeStyle = '#5b7a45'; g.stroke(new Path2D('M0 0C14 -40 -14 -80 0 -128M0 -50C16 -58 24 -70 24 -84M0 -50C-16 -58 -24 -70 -24 -84')); g.fillStyle = '#b03a2c'; g.fill(new Path2D('M0 -120C-22 -134 -14 -164 0 -178C14 -164 22 -134 0 -120Z')); g.restore(); }
+    }
+  });
+  // the carpets on the floor of the hall: rows of flowers on deep red, inside an indigo border
+  const rug = canvasTex(simple ? 512 : 1024, (g, S) => {
+    const W = 300, H = 460; g.scale(S / W, S / H); g.fillStyle = '#e2d3b0'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(120,96,60,.7)'; g.lineWidth = 0.9; for (let x = 1; x < W; x += 3) for (const [a, b] of [[0, 8], [H - 8, H]]) { g.beginPath(); g.moveTo(x, a); g.lineTo(x, b); g.stroke(); } // the fringe
+    const band = (o, c) => { g.fillStyle = c; g.fillRect(o, o + 8, W - 2 * o, H - 16 - 2 * o); };
+    band(0, '#5a1420'); band(5, '#c79a4e'); band(7, '#1f2c4c'); band(37, '#c79a4e'); band(39, '#5a1420'); band(43, '#c79a4e'); band(45, '#7d1a24');
+    const put = (x, y, k, kind, a = 0) => { g.save(); g.translate(x, y); g.rotate(a); g.scale(k, k); plant(g, kind); g.restore(); }, q = rng(77);
+    for (let j = 0; j < 7; j++) for (let i = 0; i < (j % 2 ? 4 : 5); i++) put(W / 2 + (i - (j % 2 ? 1.5 : 2)) * 41, 104 + j * 50, 0.4, (i + j) % 4 === 0 ? 3 : (i + j) % 2 ? 2 : 1);
+    const posy = (x, y, a, k) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = '#c79a4e'; for (const e of [-1, 1]) { g.beginPath(); g.ellipse(e * 11, 0, 6, 2.2, e * 0.5, 0, 7); g.fill(); } g.fillStyle = k ? '#b8443a' : '#ead9b4'; for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(Math.cos(i * 1.047) * 5, Math.sin(i * 1.047) * 5, 4.4, 3, i * 1.047, 0, 7); g.fill(); } g.fillStyle = k ? '#ead9b4' : '#b8443a'; g.beginPath(); g.arc(0, 0, 2.6, 0, 7); g.fill(); g.restore(); };
+    for (let i = 0; i < 8; i++) for (const y of [30, H - 30]) posy(22 + i * 256 / 7, y, 0, i % 2);
+    for (let i = 1; i < 11; i++) for (const x of [22, W - 22]) posy(x, 30 + i * 400 / 11, Math.PI / 2, (i + 1) % 2);
+    for (let y = 8; y < H - 8; y += 1.5) { g.fillStyle = `rgba(${q() < 0.5 ? '0,0,0' : '255,230,190'},${0.03 + q() * 0.06})`; g.fillRect(0, y, W, 0.75); } // the weave
   });
   // the tall panels in the hall: a vase of flowers inlaid in white marble, after the carved and inlaid flowers of the great tombs
   const bloom = canvasTex(1024, (g, S) => {
@@ -564,8 +574,8 @@ function makeTextures(maxAniso, simple) {
     g.restore();
   });
   passage.wrapT = THREE.MirroredRepeatWrapping;
-  for (const t of [screen, screenGlow, passage, bloom, sandstone, sandRelief, paving, marble, grass, field, plinth, floor, inlay, jaliMap, earth, door, railing, frieze, kangura, ceiling]) t.anisotropy = maxAniso;
-  return { screen, screenGlow, passage, bloom, sandstone, sandRelief, paving, marble, grass, field, plinth, floor, inlay, jaliMap, lampMap, lampGlow, earth, door, railing, frieze, kangura, ceiling };
+  for (const t of [screen, screenGlow, passage, bloom, sandstone, sandRelief, paving, marble, grass, field, plinth, floor, inlay, rug, jaliMap, earth, door, railing, frieze, kangura, ceiling]) t.anisotropy = maxAniso;
+  return { screen, screenGlow, passage, bloom, sandstone, sandRelief, paving, marble, grass, field, plinth, floor, inlay, rug, jaliMap, lampMap, lampGlow, earth, door, railing, frieze, kangura, ceiling };
 }
 
 // ---------- geometry helpers ----------
@@ -698,6 +708,18 @@ function lotusGeo(rings, core, R = 5, H = 2) { // R rows along each petal, H col
 }
 function lathe(profile, seg = 32) {
   return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+}
+// a moulded block: rows of [half width, half length, height], from the bottom up, closed on top; tile in metres; whole: a pattern twice as wide as high, never cut at the corners
+function tierGeo(rows, tile, whole = false) {
+  const pos = [], uv = [], C = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
+  const quad = (p, t) => { for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); uv.push(...t[i]); } };
+  let v = 0; for (let k = 1; k < rows.length; k++) {
+    const [a, b] = [rows[k - 1], rows[k]], d = Math.hypot(b[0] - a[0], b[2] - a[2]) / tile;
+    for (let c = 0; c < 4; c++) { const p = C[c], q = C[(c + 1) % 4], L = 2 * (c % 2 ? a[1] : a[0]) / tile, n = whole ? Math.max(0.25, Math.round(L * 2) / 4) : L; quad([[p[0] * a[0], a[2], p[1] * a[1]], [q[0] * a[0], a[2], q[1] * a[1]], [q[0] * b[0], b[2], q[1] * b[1]], [p[0] * b[0], b[2], p[1] * b[1]]], [[0, v], [n, v], [n, v + d], [0, v + d]]); }
+    v += d;
+  }
+  const [x, z, y] = rows[rows.length - 1]; quad(C.map((p) => [p[0] * x, y, p[1] * z]), C.map((p) => [p[0] * x / tile, p[1] * z / tile]));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
 }
 function domeGeo(r, h, seg = 32) {
   return lathe([[r * 0.92, 0], [r * 1.02, h * 0.18], [r * 1.05, h * 0.32], [r * 0.97, h * 0.5], [r * 0.78, h * 0.68], [r * 0.5, h * 0.84], [r * 0.2, h * 0.95], [0.001, h]], seg);
@@ -999,6 +1021,7 @@ export function createGarden(canvas, opts = {}) {
     passage: new THREE.MeshStandardMaterial({ userData: { nightGlow: 0.05 }, map: T.passage, emissiveMap: T.passage, emissive: '#ffe2c0', emissiveIntensity: 0.3, roughness: 0.85 }),
     bloom: new THREE.MeshStandardMaterial({ map: T.bloom, roughness: 0.4 }),
     inlay: new THREE.MeshStandardMaterial({ map: T.inlay, roughness: 0.35 }),
+    rug: new THREE.MeshStandardMaterial({ map: T.rug, roughness: 0.97 }),
     lamp: new THREE.MeshStandardMaterial({ userData: { nightGlow: 2.2 }, map: T.lampMap, emissiveMap: T.lampGlow, metalness: 0.45, roughness: 0.4, emissive: '#ffb45a', emissiveIntensity: 1.1 }),
     frieze: new THREE.MeshStandardMaterial({ map: T.frieze, roughness: 0.6 }),
     kangura: new THREE.MeshStandardMaterial({ map: T.kangura, roughness: 0.7 }),
@@ -1273,11 +1296,16 @@ export function createGarden(canvas, opts = {}) {
   B.add('sand', boxFrom(-il, il, ty + bodyH - 0.9, ty + bodyH - 0.3, tz - il, tz - il + 0.3)); B.add('sand', boxFrom(-il, il, ty + bodyH - 0.9, ty + bodyH - 0.3, tz + il - 0.3, tz + il));
   B.add('sand', boxFrom(-il, -il + 0.3, ty + bodyH - 0.9, ty + bodyH - 0.3, tz - il, tz + il)); B.add('sand', boxFrom(il - 0.3, il, ty + bodyH - 0.9, ty + bodyH - 0.3, tz - il, tz + il));
   B.add('sand', boxFrom(-2.6, 2.6, ty + 0.15, ty + 0.3, tz - 3.6, tz + 3.6));
-  B.add('marble', boxFrom(-1.7, 1.7, ty + 0.3, ty + 0.6, tz - 2.8, tz + 2.8, 2));
-  B.add('inlay', boxFrom(-1.05, 1.05, ty + 0.6, ty + 1.35, tz - 2.2, tz + 2.2, 0.75));
+  // the cenotaph, after the white marble one in Humayun's Tomb: moulded steps drawing in to a long, softly rounded top
+  const at = (g) => g.translate(0, ty, tz), course = (x, z, y, h) => [[x, z, y], [x, z, y + h * 0.2], [x - 0.025, z - 0.025, y + h * 0.26], [x - 0.06, z - 0.06, y + h * 0.42], [x - 0.065, z - 0.065, y + h * 0.6], [x - 0.035, z - 0.035, y + h * 0.74], [x, z, y + h * 0.8], [x, z, y + h * 0.96], [x - 0.012, z - 0.012, y + h]];
+  B.add('marble', at(tierGeo(course(1.75, 2.85, 0.3, 0.32), 2)));
+  B.add('marble', at(tierGeo([[1.2, 2.3, 0.62], [1.2, 2.3, 0.68], [1.16, 2.26, 0.7], [1.11, 2.21, 0.74], [1.08, 2.18, 0.75]], 2)));
+  B.add('inlay', at(tierGeo([[1.05, 2.15, 0.74], [1.05, 2.15, 1.3]], 0.56, true)));
+  B.add('marble', at(tierGeo([[1.06, 2.16, 1.29], [1.1, 2.2, 1.31], [1.15, 2.25, 1.35], [1.17, 2.27, 1.36], [1.17, 2.27, 1.41], [1.16, 2.26, 1.42]], 2)));
+  B.add('marble', at(tierGeo(course(0.9, 1.98, 1.42, 0.17), 2))); B.add('marble', at(tierGeo(course(0.7, 1.76, 1.59, 0.16), 2)));
+  B.add('marble', at(tierGeo([[0.52, 1.56, 1.75], [0.52, 1.56, 1.79], [0.47, 1.51, 1.82], [0.45, 1.49, 1.86], [0.45, 1.49, 2.04], [0.47, 1.51, 2.07], [0.5, 1.54, 2.09], [0.5, 1.54, 2.13], ...[0.2, 0.4, 0.6, 0.8, 1].map((q) => [0.5 * Math.cos(q * 1.35), 1.54 - 0.5 * (1 - Math.cos(q * 1.35)), 2.13 + 0.2 * Math.sin(q * 1.35)])], 2)));
+  for (let k = 0; k < 4; k++) { const g = new THREE.BoxGeometry(2.9, 0.025, 4.5), [x, z] = [[0, 6.1], [5.3, 0], [0, -6.1], [-5.3, 0]][k]; B.add('rug', g.rotateY(k * Math.PI / 2).translate(x, ty + 0.18, tz + z)); }
   B.add('floor', boxFrom(-half + 0.05, half - 0.05, ty + 0.15, ty + 0.17, tz - half + 0.05, tz + half - 0.05, 1.7));
-  B.add('marble', boxFrom(-0.7, 0.7, ty + 1.35, ty + 1.6, tz - 1.9, tz + 1.9, 2));
-  B.add('marble', new THREE.CylinderGeometry(0.42, 0.42, 3.6, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(0, ty + 1.6, tz));
   B.add('gold', new THREE.CylinderGeometry(0.025, 0.025, 4.2, 4).translate(0, ty + bodyH - 0.3 - 2.1, tz));
   {
     const ly = ty + bodyH - 0.3 - 5.95, G = (prof, seg = 20) => B.add('gold', lathe(prof, seg).translate(0, ly, tz));
@@ -2190,7 +2218,7 @@ export function createGarden(canvas, opts = {}) {
             sunIn = smoothstep(0.36 + soft, 0.36 - soft, length(jc) * (1.0 + 0.13 * cos(ja * 8.0)));
             vec2 jd = abs(fract(wq / 0.42 + 0.5) - 0.5); sunIn = max(sunIn, smoothstep(0.13 + soft, 0.13 - soft, jd.x + jd.y));
             // the cenotaph stands in the way of some of it
-            vec3 ta = (vec3(-1.1, 0.3, -2.25) - hp) / S0, tb = (vec3(1.1, 1.7, 2.25) - hp) / S0, lo = min(ta, tb), hi = max(ta, tb);
+            vec3 ta = (vec3(-1.1, 0.3, -2.25) - hp) / S0, tb = (vec3(1.1, 2.1, 2.25) - hp) / S0, lo = min(ta, tb), hi = max(ta, tb);
             if (max(max(lo.x, lo.y), lo.z) + 0.06 < min(min(hi.x, hi.y), hi.z) && min(min(hi.x, hi.y), hi.z) > 0.08) sunIn = 0.0;
           }
           float sl = max(dot(normal, normalize((viewMatrix * vec4(uSunNow, 0.0)).xyz)), 0.0);
@@ -2207,7 +2235,7 @@ export function createGarden(canvas, opts = {}) {
       }
       #include <opaque_fragment>`);
   };
-  for (const k of ['marble', 'sand', 'floor', 'inlay', 'bloom', 'frieze', 'kangura', 'ceiling', 'gold']) mats[k].onBeforeCompile = lampLit;
+  for (const k of ['marble', 'sand', 'floor', 'inlay', 'rug', 'bloom', 'frieze', 'kangura', 'ceiling', 'gold']) mats[k].onBeforeCompile = lampLit;
   // centuries of weather: broad, slow changes of tone across whole walls, so the masonry never looks like a repeated tile
   const weathered = (sh) => { lampLit(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       { vec3 wp = vHall; float wa = sin(wp.x * 0.61 + 1.7 * sin(wp.z * 0.37 + wp.y * 0.5)) * sin(wp.z * 0.53 + 1.3 * sin(wp.x * 0.29 - wp.y * 0.8)), wb = sin(wp.y * 1.9 + 2.0 * sin(wp.x * 0.83 + wp.z * 0.71)) * sin((wp.x + wp.z) * 1.37 + wp.y);
