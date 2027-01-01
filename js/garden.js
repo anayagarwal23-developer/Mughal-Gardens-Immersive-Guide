@@ -1933,14 +1933,16 @@ export function createGarden(canvas, opts = {}) {
   };
   // the same flowers for the bed right in front of you, with rounded, cupped petals.
   // A petal is four rows from base to tip: R = distance from the flower's middle, Y = height, W = half its width
-  const cupPetal = (a, R, Y, W, shade, mark) => {
-    const pos = [], c = [], idx = [];
-    for (let i = 0; i < 4; i++) for (const v of [-1, 0, 1]) {
-      const th = a + v * W[i] / Math.max(R[i], W[i] * 0.9), lift = v ? 0.12 * W[i] : 0, k = shade[0] + (shade[1] - shade[0]) * i / 3;
-      pos.push(Math.cos(th) * R[i], Y[i] + lift, Math.sin(th) * R[i]);
-      c.push(...(mark && !v && i < 3 ? mark : [k * (v ? 1 : 0.92), k * (v ? 1 : 0.92), k * (v ? 1 : 0.92)]));
+  const cupPetal = (a, R, Y, W, shade, mark, fine = false) => { // fine: a smooth curve through the four rows, for flowers of few petals
+    const pos = [], c = [], idx = [], N = fine && !lowPower ? 7 : 4, V = fine && !lowPower ? [-1, -0.55, 0, 0.55, 1] : [-1, 0, 1], C = V.length;
+    const along = (Q, t) => { const i = Math.min(2, Math.floor(t)), f = t - i, p = Q[Math.max(0, i - 1)], q = Q[i], u = Q[i + 1], w = Q[Math.min(3, i + 2)]; return q + 0.5 * f * (u - p + f * (2 * p - 5 * q + 4 * u - w + f * (3 * (q - u) + w - p))); };
+    for (let i = 0; i < N; i++) for (const v of V) {
+      const t = i / (N - 1) * 3, Ri = along(R, t), Wi = Math.max(0.003, along(W, t));
+      const th = a + v * Wi / Math.max(Ri, Wi * 0.9), lift = v * v * 0.12 * Wi, k = (shade[0] + (shade[1] - shade[0]) * t / 3) * (0.92 + 0.08 * Math.abs(v));
+      pos.push(Math.cos(th) * Ri, along(Y, t) + lift, Math.sin(th) * Ri);
+      c.push(...(mark && Math.abs(v) < 0.3 && t < 2.1 ? mark : [k, k, k]));
     }
-    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const q = i * 3 + j; idx.push(q, q + 3, q + 1, q + 1, q + 3, q + 4); }
+    for (let i = 0; i < N - 1; i++) for (let j = 0; j < C - 1; j++) { const q = i * C + j; idx.push(q, q + C, q + 1, q + 1, q + C, q + C + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx); return g;
   };
   const whorl = (n, off, ...a) => Array.from({ length: n }, (_, i) => cupPetal((i + off) / n * Math.PI * 2, ...a));
@@ -1952,19 +1954,19 @@ export function createGarden(canvas, opts = {}) {
       ...whorl(3, 0.6, [0.004, 0.018, 0.024, 0.014], [0.02, 0.06, 0.1, 0.12], [0.008, 0.02, 0.022, 0.012], [0.35, 0.75]),
     ]),
     tulip: finish([
-      ...whorl(3, 0, [0.012, 0.078, 0.092, 0.074], [-0.01, 0.03, 0.125, 0.215], [0.012, 0.07, 0.074, 0.01], [0.62, 1.08]),
-      ...whorl(3, 0.5, [0.01, 0.07, 0.084, 0.06], [-0.01, 0.03, 0.125, 0.205], [0.012, 0.066, 0.07, 0.01], [0.52, 0.98]),
+      ...whorl(3, 0, [0.012, 0.08, 0.088, 0.1], [-0.012, 0.03, 0.135, 0.232], [0.014, 0.075, 0.07, 0.006], [0.66, 1.1], null, true),
+      ...whorl(3, 0.5, [0.01, 0.07, 0.078, 0.066], [-0.01, 0.03, 0.135, 0.222], [0.012, 0.07, 0.066, 0.008], [0.5, 0.94], null, true),
     ]),
     iris: finish([
-      ...whorl(3, 0, [0.01, 0.07, 0.13, 0.148], [0.02, 0.036, 0.004, -0.075], [0.012, 0.036, 0.06, 0.03], [0.7, 1.08], [2.0, 2.4, 0.35]),
-      ...whorl(3, 0.5, [0.01, 0.042, 0.052, 0.022], [0.02, 0.07, 0.14, 0.19], [0.012, 0.036, 0.046, 0.018], [0.7, 1.12]),
+      ...whorl(3, 0, [0.01, 0.07, 0.13, 0.148], [0.02, 0.036, 0.004, -0.075], [0.012, 0.036, 0.06, 0.03], [0.7, 1.08], [2.0, 2.4, 0.35], true),
+      ...whorl(3, 0.5, [0.01, 0.042, 0.052, 0.022], [0.02, 0.07, 0.14, 0.19], [0.012, 0.036, 0.046, 0.018], [0.7, 1.12], null, true),
     ]),
     narcissus: finish([
-      ...whorl(6, 0, [0.018, 0.068, 0.108, 0.136], [0, 0.008, 0.012, -0.002], [0.014, 0.034, 0.032, 0.004], [0.88, 1.06]),
+      ...whorl(6, 0, [0.018, 0.068, 0.108, 0.136], [0, 0.008, 0.012, -0.002], [0.014, 0.034, 0.032, 0.004], [0.88, 1.06], null, true),
       bloomPart(new THREE.CylinderGeometry(0.05, 0.026, 0.06, 11, 1, true).translate(0, 0.032, 0), (x, y) => y > 0.03 ? [1.05, 0.66, 0.2] : [0.85, 0.42, 0.12]),
     ]),
     jasmine: finish([
-      ...whorl(5, 0, [0.008, 0.042, 0.08, 0.102], [0, 0.006, 0.01, 0.002], [0.007, 0.026, 0.035, 0.012], [0.82, 1.05]),
+      ...whorl(5, 0, [0.008, 0.042, 0.08, 0.102], [0, 0.006, 0.01, 0.002], [0.007, 0.026, 0.035, 0.012], [0.82, 1.05], null, true),
       bloomPart(new THREE.CylinderGeometry(0.012, 0.008, 0.05, 5, 1, true).translate(0, -0.02, 0), () => [0.85, 0.9, 0.7]),
     ]),
   };
@@ -1972,8 +1974,10 @@ export function createGarden(canvas, opts = {}) {
   const stemGeo = (() => {
     const st = new THREE.CylinderGeometry(0.01, 0.014, 0.37, 4, 1, true).translate(0, 0.185, 0).toNonIndexed();
     const leaf = (a, y) => {
-      const lg = new THREE.BufferGeometry();
-      lg.setAttribute('position', new THREE.Float32BufferAttribute([0, y, 0, 0.13, y + 0.07, 0.03, 0.04, y + 0.04, -0.03, 0, y, 0, 0.04, y + 0.04, -0.03, 0.13, y + 0.07, 0.03], 3));
+      // a long blade that rises from the stem, folds along its middle and bends over at the tip
+      const lg = new THREE.BufferGeometry(), A = [0, y, 0], L = [0.06, y + 0.1, 0.026], M = [0.066, y + 0.088, 0], N = [0.06, y + 0.1, -0.026], T = [0.15, y + 0.17, 0.008], pos = [];
+      for (const [p, q, u] of [[A, L, M], [A, M, N], [L, T, M], [M, T, N]]) pos.push(...p, ...q, ...u, ...p, ...u, ...q);
+      lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       lg.computeVertexNormals(); return lg.rotateY(a);
     };
     st.deleteAttribute('uv');
@@ -2338,6 +2342,8 @@ export function createGarden(canvas, opts = {}) {
     const dusk = Math.pow(Math.sin(Math.PI * Math.pow(night, 0.8)), 1.5); skyMat.uniforms.uDusk.value = dusk; water.uniforms.uDusk.value = dusk * (1 - 0.6 * dawn); skyMat.uniforms.uDawn.value = dawn; const rosy = dusk * dawn;
     horizon.lerp(warm.lerpColors(HAZE, MIST, dawn), dusk * 0.85); scene.fog.near = 170 - 158 * rosy; scene.fog.far = 900 - 490 * rosy; sun.color.lerp(warm.lerpColors(DUSK, SUNUP, dawn), dusk * 0.85); sun.intensity *= 1 - dusk * 0.25; hemi.color.lerp(ROSE, dusk * 0.7);
     uLamp.value = n;
+    // under a pink sky red stone would lose its shading and turn a flat scarlet: keep its ochre, so it glows like an ember and the blocks still show
+    const gold = dusk * (1 - 0.45 * dawn); for (const [m, k] of [[mats.sand, 1], [mats.recess, 1], [mats.plinth, 0.7], [mats.pave, 0.6], [mats.kangura, 0.5]]) { m.color.copy(m.userData.stone ||= m.color.clone()); m.color.r *= 1 - 0.06 * gold * k; m.color.g *= 1 + 0.27 * gold * k; m.color.b *= 1 + 0.16 * gold * k; }
     scene.environmentIntensity = L(DAY.env, NIGHT.env, n); farHills.color.lerpColors(DAY.far, NIGHT.far, n)  .lerp(warm.lerpColors(DUSKHILL, MIST, dawn * 0.7), dusk * 0.8); scene.fog.color.copy(horizon);
     for (const m of glowing) m.emissiveIntensity = L(m.userData.day, m.userData.nightGlow ?? m.userData.day * 0.32, n);
     for (const m of [skyMat, water, fmat, lampMat]) m.uniforms.uNight.value = n;

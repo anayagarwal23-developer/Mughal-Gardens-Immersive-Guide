@@ -468,11 +468,13 @@ export function createChinars(scene, trees, { sway, canvasTex, boxUV, low }) {
   for (let i = 0; i < 7; i++) { const a = i / 7 * 6.2832 + 0.3; masses.push([Math.cos(a) * 3.8, 6.8 + (i % 3) * 0.45, Math.sin(a) * 3.8, 1.95 + (i * 5 % 3) * 0.2, [2, 3, 1, 5, 2, 6, 3][i]]); }
   for (let i = 0; i < 5; i++) { const a = i / 5 * 6.2832 + 0.8; masses.push([Math.cos(a) * 2.3, 9.5 + (i % 2) * 0.5, Math.sin(a) * 2.3, 1.8 + (i % 2) * 0.2, [0, 2, 4, 1, 3][i]]); }
   for (let i = 0; i < 5; i++) { const a = i / 5 * 6.2832 + 0.05; masses.push([Math.cos(a) * 5, 5.5 + (i % 2) * 0.5, Math.sin(a) * 5, 1.25, [3, 6, 5, 2, 3][i]]); }
+  // smaller boughs between and below the large ones, so the outline is broken and there is sky between them
+  for (let i = 0; i < 12; i++) { const a = i * 2.39996, d = 3.2 + (i * 7 % 5) * 0.62; masses.push([Math.cos(a) * d, 4.9 + (i * 5 % 7) * 0.78 + (5.2 - d) * 0.5, Math.sin(a) * d, 0.78 + (i * 3 % 4) * 0.14, (i * 3 + 1) % 7]); }
   const light = (x, y, z, m) => new THREE.Vector3((x - m[0]) / m[3], (y - m[1]) / m[3], (z - m[2]) / m[3]).multiplyScalar(0.75).add(new THREE.Vector3(x * 0.1, (y - 7) * 0.13, z * 0.1)).normalize();
   const lumps = mergeGeometries(masses.map((m) => {
     const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, n = g.attributes.normal, c = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = m[3] * (0.94 + 0.11 * Math.sin(x * 5.1 + m[0]) * Math.sin(y * 4.6 + m[2]) + 0.07 * Math.sin(z * 7.3 + x * 4 + m[1]));
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = m[3] * (0.84 + 0.2 * Math.sin(x * 4.1 + m[0]) * Math.sin(y * 3.9 + m[2]) + 0.11 * Math.sin(z * 6.3 + x * 4 + m[1]));
       const X = m[0] + x * k, Y = m[1] + y * k * (y < 0 ? 0.62 : 0.86), Z = m[2] + z * k, l = light(X, Y, Z, m);
       p.setXYZ(i, X, Y, Z); n.setXYZ(i, l.x, l.y, l.z);
       const shade = THREE.MathUtils.clamp(0.66 + y * 0.24 + (Y - 7) * 0.035, 0.36, 1); tone.copy(TONES[m[4]]).multiplyScalar(shade); c.set([tone.r, tone.g, tone.b], i * 3);
@@ -481,9 +483,9 @@ export function createChinars(scene, trees, { sway, canvasTex, boxUV, low }) {
   }));
   // sprays of leaves over the masses, breaking up their outlines
   const pos = [], nor = [], uvs = [], col = [], idx = [], R = new THREE.Vector3(), U = new THREE.Vector3(), F = new THREE.Vector3();
-  for (const m of masses) { const N = Math.round((low ? 6 : 10) * m[3] * m[3]) + 6;
+  for (const m of masses) { const N = Math.round((low ? 7 : 13) * m[3] * m[3]) + 7;
     for (let i = 0; i < N; i++) {
-      const y = 1 - 1.7 * (i + 0.5) / N, a = i * 2.39996 + m[0], w = Math.sqrt(1 - y * y), k = m[3] * 0.98, X = m[0] + Math.cos(a) * w * k, Y = m[1] + y * k * (y < 0 ? 0.62 : 0.86), Z = m[2] + Math.sin(a) * w * k;
+      const y = 1 - 1.92 * (i + 0.5) / N, a = i * 2.39996 + m[0], w = Math.sqrt(1 - y * y), k = m[3] * (0.86 + rnd() * 0.3), X = m[0] + Math.cos(a) * w * k, Y = m[1] + y * k * (y < 0 ? 0.62 : 0.86), Z = m[2] + Math.sin(a) * w * k;
       if (masses.some((o) => o !== m && Math.hypot(X - o[0], (Y - o[1]) * 1.2, Z - o[2]) < o[3] * 0.8)) continue; // buried in its neighbour
       F.set(Math.cos(a) * w + (rnd() - 0.5) * 1.1, y + (rnd() - 0.5) * 1.1, Math.sin(a) * w + (rnd() - 0.5) * 1.1).normalize(); const h = 0.62 + rnd() * 0.22, l = light(X, Y, Z, m);
       R.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(F).normalize().multiplyScalar(h); U.crossVectors(F, R).normalize().multiplyScalar(h);
