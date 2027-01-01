@@ -214,18 +214,27 @@ function skyTap(r) {
 // ---- follow the water: five short steps, told on the info card, from the well to the roots of the trees ----
 let water = -1, sliced = 0; // sliced: how far the garden is cut open, 0 to 1
 const cutTags = $('#cutTags'); cutTags.innerHTML = WATER.find((s) => s.labels).labels.map(([name]) => `<span><b>${name}</b></span>`).join('');
+// the line across the top of a story's card: one part for each step, filled as far as you have come; tap a part to go to it
+const stepLine = $('#cardSteps');
+function showSteps(list, i, go) {
+  stepLine.hidden = $('#cardBack').hidden = !list; if (!list) return;
+  if (stepLine.children.length !== list.length) stepLine.innerHTML = list.map(() => '<button><i></i></button>').join('');
+  [...stepLine.children].forEach((b, k) => { b.setAttribute('aria-label', `Step ${k + 1}: ${list[k].title}`); if (k === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); b.onclick = () => go(k); });
+  $('#cardBack').disabled = i === 0; $('#cardBack').onclick = () => { if (i > 0) go(i - 1); };
+}
+const fillSteps = (far) => [...stepLine.children].forEach((b, k) => { b.firstChild.style.transform = `scaleX(${THREE.MathUtils.clamp(far(k), 0, 1).toFixed(3)})`; });
 function followWater(i = 0) {
   const s = WATER[i], v = (innerWidth < innerHeight && s.phone) || s; closeAll(true); Sound.start(); water = i; tourView = null;
-  openCard({ name: s.title, kind: `The water’s journey · ${i + 1} of ${WATER.length}`, text: s.text }, { water: true });
+  openCard({ name: s.title, kind: `The water’s journey · ${i + 1} of ${WATER.length}`, text: s.text }, { water: true }); fillSteps((k) => (k <= i ? 1 : 0));
   setMode('fly'); G.works.show(i); cardLift = { off: 0, side: panelsAtSide() };
   flyTo(v.pos, v.look, THREE.MathUtils.clamp(camera.position.distanceTo(new THREE.Vector3(...v.pos)) / 40, 1.6, 3.2), () => { setMode('water'); setTourView(v); });
 }
 function endWater() { if (water < 0) return; water = -1; G.works.show(0); if (mode === 'water' || mode === 'fly') { fly = null; tourView = null; enterOverview(); } }
 
 // ---- watch it being built: the garden comes up out of bare ground in five steps; the card tells each one ----
-let making = -1, makingT = 0, makingTo = 0;
+let making = -1, makingT = 0, makingTo = 0, seeking = false; // seeking: running on, or back, to the step that was asked for
 function startMaking() {
-  closeAll(); Sound.start(); fly = null; making = 0; makingT = makingTo = 0; lastInput = 0;
+  closeAll(); Sound.start(); fly = null; making = 0; makingT = makingTo = 0; seeking = false; lastInput = 0;
   if (hour !== 1) setNightTo(false, true);
   // a breath of dust hides the moment the finished garden goes
   const dust = $('#dust'); dust.classList.add('on'); setTimeout(() => { if (making < 0) return; G.making.start(); const m = MAKING[0]; Object.assign(orbit, { yaw: m.yaw + 0.25, pitch: m.pitch, dist: m.dist * makingFar() }); orbit.target.set(...m.target); setMode('making'); tellMaking(0); }, 420); setTimeout(() => dust.classList.remove('on'), 620);
@@ -235,13 +244,20 @@ function tellMaking(i) {
   making = i; const m = MAKING[i];
   if (!card.classList.contains('open')) openCard({ name: m.title, text: m.text }, { making: true });
   $('#cardKind').textContent = `How it was built · ${i + 1} of ${MAKING.length}`; $('#cardTitle').textContent = m.title; $('#cardText').textContent = m.text; $('#cardText').scrollTop = 0;
-  $('#cardMore').querySelector('span').textContent = i + 1 < MAKING.length ? 'Next' : 'Walk in';
+  $('#cardMore').querySelector('span').textContent = i + 1 < MAKING.length ? 'Next' : 'Walk in'; showSteps(MAKING, i, seekMaking);
 }
-function nextMaking() { if (making + 1 < MAKING.length) { Sound.click(); makingTo = Math.max(makingTo, STEPS[making + 1]); } else { closeCard(); goToPlace({ walk: [0, 55], at: [0, 9, -75] }); } }
+function seekMaking(i) { Sound.click(); makingTo = STEPS[i]; seeking = true; lastInput = 0; tellMaking(i); }
+function nextMaking() { if (making + 1 < MAKING.length) seekMaking(making + 1); else { closeCard(); goToPlace({ walk: [0, 55], at: [0, 9, -75] }); } }
 function placeMaking(dt) {
-  // "Next" runs the rest of a step quickly, so nothing is ever skipped
-  makingT = makingT < makingTo ? Math.min(makingTo, makingT + dt * 7) : makingT + dt;
-  const i = Math.min(MAKING.length - 1, STEPS.findLastIndex((s) => makingT >= s)); if (i !== making) tellMaking(i);
+  // "Next" runs the rest of a step quickly, so nothing is ever skipped; going back takes the garden down again the same way
+  if (seeking) {
+    const gap = makingTo - makingT, go = dt * Math.max(7, Math.abs(gap) * 1.5);
+    makingT = Math.abs(gap) <= go ? makingTo : makingT + Math.sign(gap) * go; seeking = makingT !== makingTo;
+  } else {
+    makingT += dt;
+    const i = Math.min(MAKING.length - 1, STEPS.findLastIndex((s) => makingT >= s)); if (i !== making) tellMaking(i);
+  }
+  fillSteps((k) => (makingT - STEPS[k]) / (STEPS[k + 1] - STEPS[k]));
   G.making.at(makingT);
   if (performance.now() - lastInput > 3500) { // left alone, the view finds its own way round
     const m = MAKING[making], k = 1 - Math.exp(-dt * 0.9), far = makingFar(); if (!calm.matches) orbit.yaw += dt * 0.012;
@@ -463,6 +479,7 @@ function openCard(info, opts = {}) {
   const more = $('#cardMore'), flows = opts.water || opts.making || ['lift', 'pool', 'fountain', 'qfountain', 'channel'].includes(info.id);
   more.hidden = !flows; card.classList.toggle('water', !!(opts.water || opts.making)); more.classList.toggle('primary', !!opts.making); more.classList.toggle('water', !opts.making); more.querySelector('use').setAttribute('href', opts.making ? '#i-next' : '#i-drop');
   if (!opts.making) endMaking();
+  if (opts.water) showSteps(WATER, water, followWater); else if (!opts.making) showSteps(null);
   if (opts.water) { more.querySelector('span').textContent = water + 1 < WATER.length ? 'Next' : 'Back to the garden'; more.onclick = () => { if (water + 1 < WATER.length) followWater(water + 1); else closeCard(); }; }
   else if (opts.making) more.onclick = nextMaking;
   else { more.querySelector('span').textContent = 'Follow the water'; more.onclick = () => followWater(0); if (info.id === 'lift') go.hidden = true; if (water >= 0) endWater(); }
@@ -989,6 +1006,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (welcoming || document.querySelector('.sheet.open')) return;
+  if (!stepLine.hidden && card.classList.contains('open') && /^Arrow(Left|Right)$/.test(e.code)) { e.preventDefault(); $(e.code === 'ArrowRight' ? '#cardMore' : '#cardBack').click(); return; }
   if (mode === 'tour') {
     if (e.code === 'Space' && !e.target.closest('button')) { e.preventDefault(); $('#tourPause').click(); }
     else if (e.code === 'ArrowRight') { e.preventDefault(); $('#tourNext').click(); }

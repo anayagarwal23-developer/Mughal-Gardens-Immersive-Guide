@@ -112,6 +112,7 @@
 <!-- info card for a place -->
 <section id="card" class="card" aria-live="polite">
   <div class="cardhead"><span class="eyebrow"><svg><use href="#i-pin"/></svg><span id="cardKind">In the garden</span></span><button id="cardClose" class="round soft" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+  <nav id="cardSteps" class="steps" aria-label="Steps" hidden></nav>
   <div class="cardbody">
     <div id="cardPic" class="cardpic" hidden></div>
     <div>
@@ -121,7 +122,7 @@
   </div>
   <p id="cardText"></p>
   <button id="cardGo" class="btn primary"><svg><use href="#i-walk"/></svg><span>Go there</span></button>
-  <button id="cardMore" class="btn water" hidden><svg><use href="#i-drop"/></svg><span>Follow the water</span></button>
+  <div class="cardnav"><button id="cardBack" class="round soft" aria-label="Previous step" hidden><svg><use href="#i-prev"/></svg></button><button id="cardMore" class="btn water" hidden><svg><use href="#i-drop"/></svg><span>Follow the water</span></button></div>
 </section>
 
 <!-- guided tour player -->
