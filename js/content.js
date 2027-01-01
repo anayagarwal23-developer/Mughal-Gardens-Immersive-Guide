@@ -92,7 +92,7 @@ export const MAKING = [
     yaw: -0.28, pitch: 0.72, dist: 128, target: [0, 0, 2] },
   { title: 'Walls all around', text: 'High walls keep out dust, animals and the hot wind, and a great gateway lets you in. Our word paradise comes from an old Persian word for a place with a wall around it.',
     yaw: 0.5, pitch: 0.4, dist: 150, target: [0, 0, 2] },
-  { title: 'The tomb rises', text: 'This was the slowest part. Work on the Taj Mahal began about 1632. The tomb took some 16 years, and everything around it about five more. A French traveller, Tavernier, wrote that 20,000 people worked on it, and that wood was so scarce the scaffolding was made of brick.',
+  { title: 'The tomb rises', text: 'This was the slowest part. Humayun\'s Tomb in Delhi took about seven years, from 1565 to 1572. At Agra a French traveller, Tavernier, heard that scaffolding was built of brick, as wood was scarce. Modern scholars think bamboo is more likely.',
     yaw: 0.34, pitch: 0.2, dist: 98, target: [0, 13, -72] },
   { title: 'Last, the planting', text: 'Cypresses line the paths, and fruit trees and flowers fill the beds. Babur wrote that he planted roses and narcissus in beds that matched each other. Then came the gardeners\' work, which never ends.',
     yaw: -0.35, pitch: 0.46, dist: 152, target: [0, 0, -12] },
@@ -112,12 +112,12 @@ export const WATER = [
   },
   {
     title: 'Hidden under the paths',
-    text: 'Inside the wall the water drops into pipes of baked clay, buried out of sight, and spreads to every fountain. At the Taj Mahal the main pipe lies about 1.8 metres down, set in solid masonry.',
+    text: 'Inside the wall the water drops into pipes of baked clay, buried out of sight, and spreads to every fountain. Archaeologists found clay pipes, copper pipes and parts of old fountains at Humayun\'s Tomb in Delhi.',
     pos: [-78, 88, 82], look: [0, 0, -6], phone: { pos: [0, 205, 118], look: [0, 0, 0] },
   },
   {
     title: 'Every jet the same height', cut: 0.3, // the garden is sliced open here (z), so this view must look level, straight up the garden
-    text: 'Here is the garden cut open. Under each fountain of the Taj Mahal sits a copper pot, fed by the clay pipe below. The pots fill first. Only then do the jets rise, all together and to the same height.',
+    text: 'Here is the garden cut open. Under each fountain sits a copper pot, fed by the clay pipe below. This clever system is known from the Taj Mahal. The pots fill first. Only then do the jets rise, all together and to the same height.',
     pos: [18, 2.7, 11.6], look: [18, 2.7, 0], phone: { pos: [18, 2.5, 15], look: [18, 2.5, 0] },
     labels: [['Copper pot', 14.41, -1], ['Clay pipe', 18, -1.8]],
   },
@@ -212,11 +212,11 @@ export const FLORA = [
   },
   {
     id: 'iris', name: 'Iris', local: 'susan',
-    text: 'Irises appear again and again in Mughal paintings and in the stone inlay of the Taj Mahal. In Kashmir they are still planted in large numbers.',
+    text: 'Irises appear again and again in Mughal paintings and in the stone inlay of Mughal tombs. In Kashmir they are still planted in large numbers.',
   },
   {
     id: 'jasmine', name: 'Jasmine', local: 'chameli',
-    text: 'White jasmine opens and smells strongest in the evening. Some Mughal gardens, such as the Mehtab Bagh, the moonlight garden across the river from the Taj Mahal, were planted with pale, fragrant flowers to be enjoyed at night.',
+    text: 'White jasmine opens and smells strongest in the evening. Mughal gardens were enjoyed after dark too. One in Agra, the Mehtab Bagh, was made for moonlit nights, and that is what its name means: the moonlight garden.',
   },
   {
     id: 'lotus', name: 'Sacred Lotus', local: 'kamal',
@@ -228,7 +228,7 @@ export const FLORA = [
   },
   {
     id: 'chinar', name: 'Chinar (Plane tree)', local: 'chinar',
-    text: 'A huge shady tree with leaves that turn red and gold in autumn. The Mughals planted many chinars in Kashmir; Akbar\'s Nasim Bagh in Srinagar was planted with hundreds of them.',
+    text: 'A huge shady tree with leaves that turn red and gold in autumn. The Mughals planted many chinars in Kashmir; Nasim Bagh in Srinagar, a garden begun by Akbar, still has hundreds of them.',
   },
   {
     id: 'mango', name: 'Mango', local: 'aam',
@@ -254,7 +254,7 @@ const EXTRA = {
   ewer: { name: 'Ewer and Cups', kind: 'Under the canopy', text: 'Long-necked ewers and small cups stand beside emperors in many Mughal paintings. The most famous cup that survives was made for Shah Jahan in 1657. It is carved from white jade in the shape of a gourd, with a handle that ends in the head of a goat.' },
   book: { name: 'An Illustrated Book', kind: 'Under the canopy', local: 'kitab', text: 'Mughal emperors kept great libraries and workshops of painters. Akbar had the memoirs of his grandfather Babur translated into Persian and filled with pictures. One of them shows Babur himself giving orders as his garden is laid out in four parts by channels of water.' },
   elephant: { name: 'Royal Elephant', kind: 'Animal', local: 'hathi', text: ELEPHANT },
-  cenotaph: { name: 'The Cenotaph', kind: 'Inside the tomb', text: 'This marble block, called a cenotaph, marks the grave, but the body is not here. In great Mughal tombs such as Humayun\'s Tomb and the Taj Mahal, the real grave lies in a quiet chamber underneath, and the cenotaph in the hall above is the one visitors see. Humayun\'s is plain white. These flowers are inlaid stone, as at the Taj Mahal.' },
+  cenotaph: { name: 'The Cenotaph', kind: 'Inside the tomb', text: 'This marble block, called a cenotaph, marks the grave, but the body is not here. In great Mughal tombs such as Humayun\'s Tomb and the Taj Mahal, the real grave lies in a quiet chamber underneath, and the cenotaph in the hall above is the one visitors see. The flowers are coloured stone set into the marble, as in several Mughal tombs of the 1600s.' },
   'tomb-inside': { name: 'The Tomb Hall', kind: 'Inside the tomb', text: 'The central hall is lined with white marble and rises high under the dome. Light comes in through the four great doorways and through stone screens called jali, carved with patterns of tiny holes, so the room stays cool and softly lit. In 1611 an English merchant, William Finch, saw rich carpets in Humayun\'s Tomb.' },
   dome: { name: 'The Marble Dome', kind: 'Building', text: 'A great onion-shaped dome of white marble crowns the tomb. It sits on a round base called a drum, and is topped by a gilded finial. Domes like this can be seen on Humayun\'s Tomb and the Taj Mahal.' },
   chhatri: { name: 'Chhatri', kind: 'Building', text: 'A chhatri is a small domed pavilion held up on slender pillars. The word means umbrella. Chhatris stand on the corners of the roof and make the outline of the building more graceful against the sky.' },
