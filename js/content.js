@@ -173,7 +173,7 @@ export const PLACES = [
   {
     id: 'wall', name: 'Garden Walls', at: [-59, 9.5, -20], plan: [-59, -20],
     walk: [-54, 4],
-    text: 'Sandstone walls with a row of blind arches on the inside enclose the whole garden. Towers with domed pavilions stand at the four corners.',
+    text: 'Sandstone walls with a row of blind arches on the inside enclose the whole garden. The row of pointed stones along the top is called a kangura. Towers with domed pavilions stand at the four corners.',
   },
   {
     id: 'view', name: 'View from the Terrace', at: [-19, 7.5, -61], plan: [-19, -64],

@@ -1396,14 +1396,21 @@ export function createGarden(canvas, opts = {}) {
 
   // ---- walls ----
   const wallH = 6.5, wt = 1.6;
+  const merlonShape = (half) => new THREE.Shape([...half, ...half.slice(0, -1).reverse().map(([x, y]) => [-x, y])].map(([x, y]) => new THREE.Vector2(x, y)));
+  const MERLON = merlonShape(lowPower ? [[0.4, 0], [0.55, 0.42], [0.42, 0.84], [0, 1.34]] : [[0.38, 0], [0.5, 0.2], [0.56, 0.45], [0.5, 0.7], [0.36, 0.9], [0.17, 1.06], [0.06, 1.2], [0, 1.36]]);
+  const BUD = merlonShape([[0.1, 0.22], [0.22, 0.42], [0.2, 0.58], [0.08, 0.74], [0, 0.92]]);
   const wallSeg = (x0, x1, z0, z1) => {
     B.add('sand', boxFrom(x0, x1, -0.4, wallH, z0, z1));
     B.add('marble', boxFrom(x0 - 0.05, x1 + 0.05, wallH - 0.1, wallH + 0.15, z0 - 0.05, z1 + 0.05, 2));
     const alongX = (x1 - x0) > (z1 - z0);
     const len = alongX ? x1 - x0 : z1 - z0;
-    for (let s = 0.8; s < len; s += 1.7) {
-      const x = alongX ? x0 + s : (x0 + x1) / 2, z = alongX ? (z0 + z1) / 2 : z0 + s;
-      B.add('sand', box(alongX ? 0.85 : wt * 0.6, 0.9, alongX ? wt * 0.6 : 0.85, x, wallH + 0.55, z));
+    // kanguras: a row of stones shaped like a pointed leaf, standing on a low course, each with a marble leaf let into both faces
+    const n = Math.round(len / 1.32), y = wallH + 0.15, T = 0.56;
+    B.add('sand', alongX ? boxFrom(x0, x1, y, y + 0.22, (z0 + z1) / 2 - 0.4, (z0 + z1) / 2 + 0.4) : boxFrom((x0 + x1) / 2 - 0.4, (x0 + x1) / 2 + 0.4, y, y + 0.22, z0, z1));
+    for (let i = 0; i < n; i++) {
+      const s = (i + 0.5) / n * len, m = M4().makeRotationY(alongX ? 0 : Math.PI / 2).setPosition(alongX ? x0 + s : (x0 + x1) / 2, y + 0.2, alongX ? (z0 + z1) / 2 : z0 + s);
+      B.add('sand', new THREE.ExtrudeGeometry(MERLON, { depth: T, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -T / 2), m.clone());
+      for (const f of [0, Math.PI]) B.add('marble', new THREE.ShapeGeometry(BUD).translate(0, 0, T / 2 + 0.03).rotateY(f), m.clone());
     }
   };
   wallSeg(W.x0 - wt, W.x0, W.z0 - wt, W.z1 + wt); wallSeg(W.x1, W.x1 + wt, W.z0 - wt, W.z1 + wt);
