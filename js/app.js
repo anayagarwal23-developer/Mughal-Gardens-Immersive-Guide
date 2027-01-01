@@ -519,7 +519,29 @@ function showPlanInfo(pl) {
   $('#planInfo').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-$('#floraGrid').innerHTML = FLORA.map(f => `<article class="flora"><div class="pic">${floraSVG(f.id)}</div><div><h3>${f.name}</h3><p class="local">${f.local}</p><p>${f.text}</p><button class="seeit" data-plant="${f.id}"><svg aria-hidden="true"><use href="#i-walk"/></svg>See it in the garden</button></div></article>`).join('');
+$('#floraGrid').innerHTML = FLORA.map(f => `<article class="flora" id="flora-${f.id}"><div class="pic">${floraSVG(f.id)}</div><div><h3>${f.name}</h3><p class="local">${f.local}</p><p>${f.text}</p><button class="seeit" data-plant="${f.id}"><svg aria-hidden="true"><use href="#i-walk"/></svg>See it in the garden</button></div></article>`).join('');
+// a row of small portraits above the list: tap one to go to it, and the one you are reading about stays lit
+{
+  const nav = $('#floraNav'), body = $('#flora .sheetbody');
+  nav.innerHTML = FLORA.map((f) => `<button data-to="${f.id}"><span class="pic">${floraSVG(f.id, true)}</span>${f.name.replace(/ \(.*/, '').replace('Sacred ', '')}</button>`).join('');
+  const tabs = [...nav.children], cards = FLORA.map((f) => $('#flora-' + f.id));
+  let lit = 0, held = 0;
+  const light = (k) => {
+    if (k === lit) return; lit = k;
+    tabs.forEach((b, i) => { if (i === k) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+    const b = tabs[k]; nav.scrollTo({ left: b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2, behavior: calm.matches ? 'auto' : 'smooth' });
+  };
+  const reading = () => {
+    if (performance.now() < held) return;
+    const top = body.getBoundingClientRect().top + 60; // the last card that has reached the top; at the very end, the last of all
+    light(body.scrollTop + body.clientHeight > body.scrollHeight - 4 && body.scrollTop > 0 ? cards.length - 1 : Math.max(0, cards.findLastIndex((c) => c.getBoundingClientRect().top <= top)));
+  };
+  tabs.forEach((b, i) => { b.onclick = () => {
+    Sound.click(); held = performance.now() + 900; light(i);
+    body.scrollTo({ top: body.scrollTop + cards[i].getBoundingClientRect().top - body.getBoundingClientRect().top - 14, behavior: calm.matches ? 'auto' : 'smooth' });
+  }; });
+  body.addEventListener('scroll', reading, { passive: true }); tabs[0].setAttribute('aria-current', 'true');
+}
 // walk to the nearest real one, then show its card there
 for (const b of document.querySelectorAll('#floraGrid .seeit')) b.onclick = () => seePlant(b.dataset.plant);
 function seePlant(id, near) {

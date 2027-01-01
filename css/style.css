@@ -206,6 +206,15 @@ body.touring .tour { transform: none; }
 @keyframes flow { to { stroke-dashoffset: -12; } }
 
 /* flora */
+.floranav { flex: none; display: flex; gap: 4px; overflow-x: auto; position: relative; margin-top: 6px; padding: 10px 14px 9px; background: #f3e9d6; box-shadow: 0 1px 0 rgba(35, 22, 15, .09); scrollbar-width: none; overscroll-behavior-x: contain; }
+.floranav::-webkit-scrollbar { display: none; }
+.floranav button { flex: none; min-width: 66px; display: grid; justify-items: center; gap: 4px; padding: 4px 5px 3px; border-radius: 14px; font-size: 12.5px; font-weight: 600; line-height: 1.2; color: var(--ink2); transition: transform .15s, color .2s; }
+.floranav .pic { width: 50px; height: 50px; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 42%, #fffaf0, #f3e4c6); box-shadow: 0 0 0 1.5px rgba(181, 85, 47, .28); transition: box-shadow .2s; }
+.floranav .pic svg { width: 100%; height: 100%; display: block; }
+.floranav button[aria-current] { color: var(--sand-d); }
+.floranav button[aria-current] .pic { box-shadow: 0 0 0 2px #f3e9d6, 0 0 0 4.5px var(--sand); }
+.floranav button:active { transform: scale(.95); }
+@media (max-height: 480px) { .floranav { padding: 6px calc(14px + env(safe-area-inset-left, 0px)) 5px; } .floranav button { grid-auto-flow: column; align-items: center; gap: 7px; min-height: 44px; } .floranav .pic { width: 32px; height: 32px; } }
 .floragrid { display: grid; gap: 12px; grid-template-columns: 1fr; max-width: 900px; margin: 0 auto; }
 @media (min-width: 640px) { .floragrid { grid-template-columns: 1fr 1fr; } }
 /* the name sits beside the picture, the text runs the full width under both, and the button sits at the bottom */
@@ -319,7 +328,7 @@ body.welcoming.arriving .top { opacity: 0; pointer-events: none; }
   #plan .lead { grid-column: 1 / -1; }
   #plan .planwrap { grid-row: 2 / 4; width: 100%; }
   #plan .planinfo, #plan .planlist { margin: 0 0 10px; max-width: none; }
-  .floragrid { grid-template-columns: 1fr 1fr; }
+  .floragrid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
   .sheet.small { width: 380px; left: 50%; right: auto; transform: translate(-50%, 110%); }
   .sheet.small.open { transform: translate(-50%, 0); }
   .sheetbody.center { padding: 16px 20px; }
@@ -481,13 +490,14 @@ body[data-mode="overview"]:not(.welcoming, .touring):not(:has(.card.open)):not(:
 body[data-mode="overview"] .snap { bottom: calc(216px + var(--safe-b)); }
 .onwelcome { margin-top: 12px; }
 .onwelcome .story { height: 100px; }
+@media (min-width: 381px) and (max-width: 420px) { .onwelcome .story b { font-size: 18px; } }
 .onplan { max-width: 440px; margin: 0 auto 16px; }
 .onplan .story { height: 100px; }
 #tourEnd .stories { margin-top: 18px; }
 @media (max-width: 400px) { #tourEnd .story b { font-size: 16px; } #tourEnd .story .st { left: 10px; right: 4px; } }
 @media (hover: hover) and (pointer: fine) { .story:hover { filter: brightness(1.1); } }
 @media (max-width: 380px) { .story b { font-size: 17px; } .story .st { left: 10px; } }
-@media (max-width: 345px) { .story b { font-size: 15.5px; } }
+@media (max-width: 345px) { .story b { font-size: 14.5px; } }
 /* on a big screen they stand in the corner, clear of the garden */
 @media (min-width: 1040px) and (min-height: 521px) {
   .stories.float { left: auto; right: 24px; bottom: 24px; width: 250px; grid-template-columns: 1fr; transform: translateY(10px); }
