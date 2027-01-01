@@ -2728,7 +2728,21 @@ export function createGarden(canvas, opts = {}) {
       renderer.setRenderTarget(null); jobs.push(renderer.compileAsync(scene, camera));
       await Promise.race([Promise.all(jobs), new Promise((ok) => setTimeout(ok, 6000))]);
     } catch (e) { console.warn(e); } // they are then built at the first drawing, as before
-    renderer.setRenderTarget(null); reflect(true);
+    renderer.setRenderTarget(null);
+    // Each shader's settings are read and each picture sent to the graphics chip a few at a time, so neither the loading
+    // screen nor the opening doors stand still for it.
+    try {
+      const breath = () => new Promise((ok) => { requestAnimationFrame(ok); setTimeout(ok, 60); }), done = new Set(); let t = performance.now();
+      const rest = async () => { if (performance.now() - t > 9) { await breath(); t = performance.now(); } };
+      const all = []; scene.traverse((o) => { if (o.material) all.push(...[o.material].flat()); });
+      for (const m of all) {
+        if (done.has(m)) continue; done.add(m);
+        for (const p of renderer.properties.get(m).programs?.values() ?? []) if (!done.has(p)) { done.add(p); p.getUniforms(); p.getAttributes(); await rest(); }
+        for (const v of Object.values(m)) if (v?.isTexture && !v.isRenderTargetTexture && v.image && !done.has(v)) { done.add(v); renderer.initTexture(v); await rest(); }
+      }
+      await breath();
+    } catch (e) { console.warn(e); }
+    reflect(true);
   }
 
   return { making, endMaking, waterMesh, pond, canopy, works, storm, ripple, trees: treeSizes, renderer, scene, camera, peacocks, elephants, fireworks, sunrise, setHour, hourFor, get travelling() { return sunMoved || hour !== hourTo; }, update, pickables, identify, findPlant, setNight, setDetail, sun, prepare };
