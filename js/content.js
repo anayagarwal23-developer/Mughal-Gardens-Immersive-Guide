@@ -197,6 +197,17 @@ export const PLACES = [
   },
 ];
 
+// the real gardens, in the order they were made; "at" is longitude and latitude
+export const GARDENS = [
+  { name: 'Bagh-e Babur', city: 'Kabul', when: 'Early 1500s', at: [69.17, 34.53], text: 'A garden that climbs a hillside above Kabul in terraces. Babur, the first Mughal emperor, is buried here. He died in Agra in 1530, and his body was brought here in the 1540s.' },
+  { name: 'Ram Bagh', city: 'Agra', when: '1520s', at: [78.03, 27.18], text: 'Often called the oldest Mughal garden in India. Babur is said to have laid it out beside the Yamuna River soon after he took Agra.' },
+  { name: 'Humayun\'s Tomb', city: 'Delhi', when: '1560s', at: [77.22, 28.61], text: 'The first of the great Mughal garden tombs, built for the second emperor while his son Akbar ruled. It stands in the middle of a four-part garden. Its red sandstone and white marble inspired the tomb in this garden.' },
+  { name: 'Shalimar Bagh', city: 'Srinagar', when: 'About 1620', at: [74.87, 34.12], text: 'Made for Emperor Jahangir near Dal Lake in Kashmir, while his son, the future Shah Jahan, oversaw the work. Around 1630 a second garden was added above it, with a pavilion of black marble.' },
+  { name: 'Nishat Bagh', city: 'Srinagar', when: '1630s', at: [74.87, 34.12], text: 'Twelve terraces step down the hillside to Dal Lake, with water running through the middle. It was made by Asaf Khan, the brother of Empress Nur Jahan.' },
+  { name: 'Taj Mahal', city: 'Agra', when: 'Begun about 1632', at: [78.03, 27.18], text: 'The tomb that Shah Jahan built for his wife, Mumtaz Mahal. It stands above the Yamuna River, at the far end of its four-part garden, like the tomb in this one.' },
+  { name: 'Shalimar Gardens', city: 'Lahore', when: '1641 to 1642', at: [74.35, 31.56], text: 'Laid out for Shah Jahan on three terraces, each lower than the one before, with more than 400 fountains.' },
+];
+
 export const FLORA = [
   {
     id: 'rose', name: 'Rose', local: 'gul',

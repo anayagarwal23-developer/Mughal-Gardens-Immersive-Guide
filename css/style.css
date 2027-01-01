@@ -159,7 +159,7 @@ body.touring .tour { transform: none; }
 .prose li { margin-bottom: 6px; }
 .prose > p:first-child { margin-top: 0; }
 /* how to use it: the same buttons you see on screen, beside what they do */
-.prose .howto, .prose .visit { list-style: none; padding: 0; }
+.prose .howto { list-style: none; padding: 0; }
 .prose .howto { padding: 4px 16px; }
 .howto { margin: 10px 0 0; background: #fff; border-radius: 18px; box-shadow: 0 2px 14px rgba(70, 40, 15, .07); }
 .prose .howto li { display: flex; align-items: center; gap: 14px; margin: 0; padding: 12px 0; line-height: 1.45; }
@@ -167,10 +167,27 @@ body.touring .tour { transform: none; }
 .howicon { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: #2c1c13; color: #fbf6ec; }
 .howicon.gold { color: var(--gold-l); }
 .howicon svg { width: 21px; height: 21px; }
-.visit { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 20px; }
-.prose .visit li { margin: 0; padding: 12px 14px 11px; background: #fff; border-radius: 14px; border-top: 3px solid var(--sand); box-shadow: 0 2px 14px rgba(70, 40, 15, .07); line-height: 1.25; }
-.visit b { display: block; font-size: 20px; font-weight: 600; color: var(--ink); }
-.visit span { font-size: 14px; color: var(--sand-d); }
+/* the map of the real gardens */
+.prose h3 + .muted { margin: 2px 0 0; text-wrap: balance; }
+.realmap { max-width: 480px; margin: 12px auto 0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 14px rgba(35, 22, 15, .08); scroll-margin-top: 14px; }
+.realmap svg { display: block; width: 100%; height: auto; }
+.realmap text { font: 650 3.9px var(--sans); fill: var(--ink); }
+.realmap .city { paint-order: stroke; stroke: #f3e5c2; stroke-width: 1.1px; stroke-linejoin: round; }
+.realmap .river { font: italic 600 3.9px var(--display); fill: #2d6c84; paint-order: stroke; stroke: #ece0b6; stroke-width: .8px; }
+.realmap .range { font: 600 4.2px var(--display); letter-spacing: .5px; fill: #6d4a30; paint-order: stroke; stroke: #ead4a8; stroke-width: .9px; }
+.realmap .pin { cursor: pointer; }
+.realmap .pin .tapper { fill: transparent; }
+.realmap .pin .dot { fill: var(--ink); stroke: #fffaf0; stroke-width: .7; transition: fill .2s; }
+.realmap .pin.sel .dot { fill: var(--sand); stroke-width: 1.1; }
+.realmap .pin text { font-size: 4.4px; font-weight: 700; fill: #fff; text-anchor: middle; }
+.planinfo.realinfo { max-width: 480px; min-height: 176px; }
+.realinfo p.where { margin: 0 0 6px; font-size: 14.5px; font-weight: 600; color: var(--sand-d); }
+.realinfo p:last-child { margin: 0; }
+.prose .realinfo h3 { margin: 0 0 4px; }
+.prose #realList { max-width: 480px; list-style: none; padding: 0; margin: 10px auto 20px; }
+.prose #realList li { margin: 0; }
+#realList button[aria-current] { background: var(--cream); color: var(--sand-d); font-weight: 650; }
+#realList button[aria-current] .num { background: var(--sand); }
 
 /* plan */
 .planwrap { max-width: 440px; margin: 0 auto; background: #f6e8cb; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 14px rgba(35, 22, 15, .08); }

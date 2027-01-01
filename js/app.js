@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { createGarden, heightAt, floorAt, clampWalk, avoidTrees, WALL_IN, TOMB, walkRoute, smoothWay, stepWalk, CANOPY, onCarpet } from './garden.js';
 import { STEPS } from './making.js';
-import { MAKING, WATER, TOUR, PLACES, FLORA, describe } from './content.js';
+import { MAKING, WATER, TOUR, PLACES, FLORA, GARDENS, describe } from './content.js';
 import { PAGE, drawPage } from './postcard.js';
-import { planSVG, floraSVG } from './drawings.js';
+import { planSVG, floraSVG, realMapSVG } from './drawings.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#scene');
@@ -535,6 +535,19 @@ function showPlanInfo(pl) {
   for (const el of document.querySelectorAll('#planWrap .hot')) el.classList.toggle('sel', el.dataset.place === pl.id);
   $('#planInfo').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
+
+// the real gardens, on a map: tap a number or a name to read about one
+$('#realMap').innerHTML = realMapSVG(GARDENS);
+$('#realList').innerHTML = GARDENS.map((g, i) => `<li><button data-garden="${i}"><span class="num">${i + 1}</span>${g.name}</button></li>`).join('');
+function showReal(i) {
+  const g = GARDENS[i];
+  $('#realInfo').innerHTML = `<h3><span class="num">${i + 1}</span>${g.name}</h3><p class="where">${g.city} &middot; ${g.when}</p><p>${g.text}</p>`;
+  for (const el of document.querySelectorAll('#realMap .pin')) el.classList.toggle('sel', +el.dataset.garden === i);
+  for (const el of document.querySelectorAll('#realList button')) { if (+el.dataset.garden === i) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current'); }
+}
+for (const el of document.querySelectorAll('#realMap .pin')) el.addEventListener('click', () => { Sound.click(); showReal(+el.dataset.garden); });
+for (const el of document.querySelectorAll('#realList button')) el.onclick = () => { Sound.click(); showReal(+el.dataset.garden); $('#realMap').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'start' }); };
+showReal(0);
 
 $('#floraGrid').innerHTML = FLORA.map(f => `<article class="flora" id="flora-${f.id}"><div class="pic">${floraSVG(f.id)}</div><div><h3>${f.name}</h3><p class="local">${f.local}</p><p>${f.text}</p><button class="seeit" data-plant="${f.id}"><svg aria-hidden="true"><use href="#i-walk"/></svg>See it in the garden</button></div></article>`).join('');
 // a row of small portraits above the list: tap one to go to it, and the one you are reading about stays lit
