@@ -54,26 +54,33 @@ export function rises(m, kind = 0, tile = 0, plant = false) {
   };
 }
 
-// brick scaffolding round the tomb: Tavernier was told that wood was too scarce for any other kind
+// bamboo scaffolding round the tomb: poles lashed together, with plank floors to work from. (Tavernier was told it was brick; scholars doubt it)
 function scaffolding(scene, low) {
-  const geos = [], box = (w, h, d, x, y, z) => geos.push(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z)), Y = 4.5, H = 13.8, Z = -75;
-  // on each side an arcade four storeys high, tied back by floors to work from
-  const face = new THREE.Shape([[-14, 0], [14, 0], [14, H], [-14, H]].map((q) => new THREE.Vector2(...q)));
-  for (const y of [0, 3.5, 7, 10.5]) for (let i = 0; i < 7; i++) { const x = -12 + i * 4, w = 1.3, h = y ? 2.75 : 2.9, q = new THREE.Path(); q.moveTo(x - w, y ? y + 0.1 : 0.02); q.lineTo(x - w, y + h - 1.1); q.quadraticCurveTo(x - w, y + h - 0.35, x, y + h); q.quadraticCurveTo(x + w, y + h - 0.35, x + w, y + h - 1.1); q.lineTo(x + w, y ? y + 0.1 : 0.02); q.closePath(); face.holes.push(q); }
+  const geos = [], Y = 4.5, H = 14.9, Z = -75, UP = new THREE.Vector3(0, 1, 0), POLE = ['#c79a4e', '#b98a42', '#d3aa60'], PLANK = '#8f6a3e';
+  const tint = (g, k) => { const q = g.index ? g.toNonIndexed() : g, c = new THREE.Color(k); q.deleteAttribute('uv'); q.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: q.attributes.position.count * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3)); geos.push(q); return q; };
+  const pole = (ax, ay, az, bx, by, bz, r = 0.13) => { const v = new THREE.Vector3(bx - ax, by - ay, bz - az), l = v.length(); return tint(new THREE.CylinderGeometry(r * 0.85, r, l, low ? 4 : 6, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, v.normalize())).translate((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2), POLE[geos.length % 3]); };
+  // on each side two rows of uprights, four floors between them, and braces across the front
+  const LV = [3.42, 6.92, 10.42, 13.82], N = 10, X = (i) => -14 + i * 2.8;
   for (let s = 0; s < 4; s++) {
-    const n = geos.length; geos.push(new THREE.ExtrudeGeometry(face, { depth: 0.7, bevelEnabled: false, curveSegments: 3 }).translate(0, 0, 13.3));
-    for (const y of [3.1, 6.6, 10.1, 13.5]) box(26.6, 0.32, 2.4, 0, y, 12.2);
+    const n = geos.length;
+    for (let i = 0; i <= N; i++) { if (i < N) pole(X(i), 0, 13.9, X(i) + 0.08, H + (i * 7 % 5) * 0.22, 13.9, 0.15); if (i && i < N) pole(X(i), 0, 11.7, X(i), H - 0.3, 11.7); }
+    LV.forEach((y, k) => {
+      tint(new THREE.BoxGeometry(26.4, 0.09, 2.1).translate(0, y - 0.045, 12.8), PLANK);
+      pole(-14.5, y - 0.2, 13.75, 14.5, y - 0.2, 13.75); pole(-13, y + 1, 13.75, 14.3, y + 1, 13.75, 0.1); pole(-12, y - 0.2, 11.85, 12, y - 0.2, 11.85, 0.1);
+      const y0 = k ? LV[k - 1] : 0; for (let i = k % 2; i < N; i += 2) { const up = (i >> 1) % 2; pole(X(i), up ? y0 : y - 0.2, 14.05, X(i + 1), up ? y - 0.2 : y0, 14.05, 0.1); }
+    });
     for (const g of geos.slice(n)) g.rotateY(s * Math.PI / 2).translate(0, Y, Z);
   }
   // and a narrower ring standing on the roof, round the drum and the dome
-  const n = geos.length, N = 14; for (let i = 0; i < N; i++) { const a = (i + 0.5) / N * 6.2832; geos.push(new THREE.BoxGeometry(0.9, 15.5, 1).rotateY(-a).translate(Math.cos(a) * 9.4, 7.75, Math.sin(a) * 9.4)); }
-  for (const y of [3.6, 7.4, 11.2, 15.1]) geos.push(new THREE.LatheGeometry([[8.1, 0], [9.9, 0], [9.9, 0.6], [8.1, 0.6], [8.1, 0]].map((q) => new THREE.Vector2(...q)), low ? 20 : 32).translate(0, y - 0.3, 0));
+  const n = geos.length, M = 16, at = (i, r) => { const a = (i + 0.5) / M * 6.2832; return [Math.cos(a) * r, Math.sin(a) * r]; };
+  for (let i = 0; i < M; i++) { const [x, z] = at(i, 9.8), [u, w] = at(i, 8.3), [p, q] = at(i + 1, 9.8); pole(x, 0, z, x, 16.4 + (i * 7 % 5) * 0.2, z, 0.15); pole(u, 0, w, u, 15.6, w);
+    [3.9, 7.7, 11.5, 15.4].forEach((y, k) => { pole(x, y - 0.2, z, p, y - 0.2, q); pole(x, y + 1, z, p, y + 1, q, 0.1); pole(u, y - 0.2, w, x, y - 0.2, z, 0.1); if ((i + k) % 2) { const y0 = [0, 3.9, 7.7, 11.5][k]; pole(x, y0, z, p, y - 0.2, q, 0.1); } }); }
+  for (const y of [3.9, 7.7, 11.5, 15.4]) tint(new THREE.LatheGeometry([[8.2, -0.09], [9.75, -0.09], [9.75, 0], [8.2, 0], [8.2, -0.09]].map((q) => new THREE.Vector2(...q)), M * 2).translate(0, y, 0), PLANK);
   for (const g of geos.slice(n)) g.translate(0, Y + 13.5, Z);
-  const uTop = { value: 0 }, mat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+  const uTop = { value: 0 }, mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => { sh.uniforms.uTop = uTop;
-    sh.vertexShader = 'uniform float uTop; varying vec3 vAt; varying vec3 vUp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n if (position.y > uTop) transformed.y = uTop < 18.0 && length(position.xz + vec2(0.0, 75.0)) < 10.4 ? 0.0 : uTop - min((position.y - uTop) * 0.01, 0.2); vAt = transformed; vUp = normal;');
-    sh.fragmentShader = 'varying vec3 vAt; varying vec3 vUp;\n' + BRICK + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = brickwork(abs(vUp.y) > 0.5 ? vAt.xz : vec2(vAt.x + vAt.z, vAt.y)) * 1.15;'); };
-  const m = new THREE.Mesh(mergeGeometries(geos.map((g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; })), mat); m.visible = false; m.frustumCulled = false; scene.add(m);
+    sh.vertexShader = 'uniform float uTop;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n if (position.y > uTop) transformed.y = uTop < 18.0 && length(position.xz + vec2(0.0, 75.0)) < 10.4 ? 0.0 : uTop - min((position.y - uTop) * 0.01, 0.2);'); };
+  const m = new THREE.Mesh(mergeGeometries(geos), mat); m.visible = false; m.frustumCulled = false; scene.add(m);
   return { mesh: m, to(y) { uTop.value = y; m.visible = y > Y + 0.1; } };
 }
 

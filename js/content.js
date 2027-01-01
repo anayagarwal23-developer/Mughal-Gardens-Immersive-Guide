@@ -92,7 +92,7 @@ export const MAKING = [
     yaw: -0.28, pitch: 0.72, dist: 128, target: [0, 0, 2] },
   { title: 'Walls all around', text: 'High walls keep out dust, animals and the hot wind, and a great gateway lets you in. Our word paradise comes from an old Persian word for a place with a wall around it.',
     yaw: 0.5, pitch: 0.4, dist: 150, target: [0, 0, 2] },
-  { title: 'The tomb rises', text: 'This was the slowest part. Humayun\'s Tomb in Delhi was begun in the 1560s and took several years to build. At Agra a French traveller, Tavernier, heard that scaffolding was built of brick, as wood was scarce. Modern scholars think bamboo is more likely.',
+  { title: 'The tomb rises', text: 'This was the slowest part. Humayun\'s Tomb in Delhi was begun in the 1560s and took several years to build. At Agra a French traveller, Tavernier, heard that scaffolding was built of brick, as wood was scarce. Scholars now think bamboo, as here, is likelier.',
     yaw: 0.34, pitch: 0.2, dist: 98, target: [0, 13, -72] },
   { title: 'Last, the planting', text: 'Cypresses line the paths, and fruit trees and flowers fill the beds. Babur wrote that he planted roses and narcissus in beds that matched each other. Then came the gardeners\' work, which never ends.',
     yaw: -0.35, pitch: 0.46, dist: 152, target: [0, 0, -12] },
