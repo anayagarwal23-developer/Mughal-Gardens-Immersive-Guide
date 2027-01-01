@@ -72,6 +72,20 @@ export function createPeacocks(scene, heightAt) {
     ...[-0.5, 0, 0.5, Math.PI].map((a) => tube([[0, -0.4, 0, 0.011, 0.009, '#8d7d68'], [Math.sin(a) * (a > 3 ? 0.04 : 0.085), -0.412, Math.cos(a) * (a > 3 ? 0.04 : 0.085), 0.005, 0.005, '#4e4438']], 5)),
   ]);
 
+  // small feathers lying over one another like tiles, each with a bright rim, and a sheen that slides from blue to green as you move
+  hide(flesh, 'peacock plumage', '', `
+    float blue = smoothstep(0.02, 0.12, vColor.b - vColor.r);
+    if (blue > 0.0) {
+      bool neck = vRest.w > 0.5; float turn = neck ? atan(vRest.x, vRest.z - 0.04) : atan(vRest.x, vRest.y - 0.62), along = neck ? vRest.y * 62.0 : vRest.z * -44.0;
+      float fine = 1.0 - smoothstep(0.25, 0.7, fwidth(along)), row = floor(along); vec2 f = vec2(fract(turn * 3.8197 + 0.5 * mod(row, 2.0)) - 0.5, fract(along));
+      float lie = length(vec2(f.x * 1.5, f.y - 0.95)), rim = smoothstep(0.5, 0.66, lie) * (1.0 - smoothstep(0.78, 0.92, lie));
+      vec3 eye = normalize(vViewPosition); float slant = 1.0 - abs(dot(normalize(vNormal), eye));
+      H = -smoothstep(0.5, 1.0, lie) * 0.0016 * blue * fine;
+      vec3 sheen = mix(diffuseColor.rgb, vec3(0.0, 0.30, 0.34), smoothstep(0.25, 0.85, slant) * 0.75);
+      diffuseColor.rgb = mix(diffuseColor.rgb, sheen * mix(1.0, 0.72 + rim * 0.95 - smoothstep(0.85, 1.05, lie) * 0.35, fine) + vec3(0.0, 0.05, 0.06) * rim * fine, blue);
+    }`);
+  rest(bodyGeo); rest(neckGeo, 1); rest(legGeo);
+
   // the tail: rows of feathers, longest at the back. A feather is a strip bending slightly forward at the tip
   const featherGeo = new THREE.PlaneGeometry(1, 1, 1, 5).translate(0, 0.5, 0);
   { const p = featherGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getY(i) ** 2 * 0.1); featherGeo.computeVertexNormals(); }
@@ -539,6 +553,20 @@ export function createChinars(scene, trees, { sway, canvasTex, boxUV, low }) {
 // ---------- elephants ----------
 // Two of the emperor's elephants in ceremonial dress, waiting on the paving outside the gateway.
 // They flap their ears and swing their trunks; a tap on one and it lifts its trunk and trumpets.
+// Hide and plumage are worked out from where each point sits on the animal at rest, so the pattern stays put as it moves.
+const rest = (g, kind = 0, at = g.attributes.position) => { const a = new Float32Array(at.count * 4); for (let i = 0; i < at.count; i++) a.set([at.getX(i), at.getY(i), at.getZ(i), kind], i * 4); g.setAttribute('aRest', new THREE.BufferAttribute(a, 4)); return g; };
+// body: GLSL that reads vRest and sets H (height in metres) and may change diffuseColor
+function hide(m, name, functions, body) {
+  m.customProgramCacheKey = () => name;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute vec4 aRest; varying vec4 vRest;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest = aRest;');
+    sh.fragmentShader = `varying vec4 vRest;\n${functions}\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n float H = 0.0;\n { ${body} }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1); normal = normalize(abs(det) * normal - sign(det) * (dFdx(H) * r1 + dFdy(H) * r2)); }`);
+  };
+  return m;
+}
+
 export function createElephants(scene, places, { canvasTex, plant, low }) {
   const SKIN = '#85776c', DARK = '#64584f', PINK = '#a8877a', GOLD = '#d9a336', RED = '#a01f22', IVORY = '#efe4c8';
   const solid = (g, color) => { const q = g.index ? g.toNonIndexed() : g, c = new THREE.Color(color), n = q.attributes.position.count; q.deleteAttribute('uv'); q.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3)); return q; };
@@ -605,6 +633,23 @@ export function createElephants(scene, places, { canvasTex, plant, low }) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; })();
 
   const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, emissive: '#1b1613' }), gear = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25, side: THREE.DoubleSide, emissive: '#1a0e06' }), cloth = new THREE.MeshStandardMaterial({ map: clothTex, roughness: 0.8, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: clothTex, emissiveIntensity: 0.1 });
+  // thick, dry skin: a net of fine creases, deeper folds running round the legs and trunk, and pale dust along the back
+  hide(skin, 'elephant hide', `float eh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+    float en(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(eh(i), eh(i + vec3(1, 0, 0)), f.x), mix(eh(i + vec3(0, 1, 0)), eh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(eh(i + vec3(0, 0, 1)), eh(i + vec3(1, 0, 1)), f.x), mix(eh(i + vec3(0, 1, 1)), eh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+    float crease(float n){ return 1.0 - smoothstep(0.0, 0.16, abs(n - 0.5)); }`, `
+    float bare = (1.0 - smoothstep(0.3, 0.45, vColor.r)) * smoothstep(0.02, 0.05, vColor.r), away = length(vViewPosition), near = 1.0 - smoothstep(6.0, 16.0, away);
+    if (bare > 0.0) {
+      // turned and bent, so the creases never line up with the grid they are made from
+      vec3 w = vRest.xyz, q = mat3(0.80, 0.36, -0.48, -0.60, 0.48, -0.64, 0.0, 0.80, 0.60) * w; q += 0.055 * sin(q.yzx * 9.0 + 1.7 * sin(q.zxy * 5.0)) + 20.0;
+      float limb = vRest.w, broad = en(q * 2.3), folds = crease(en(q * 5.0)) * 0.55;
+      if (limb > 0.0) { w += 0.03 * sin(w.zxy * 13.0) + 20.0; folds = mix(folds, crease(en(w * vec3(3.5, 18.0, 3.5))) * 0.8, limb); }
+      float net = near > 0.0 ? crease(en(q * 24.0)) * 0.6 + crease(en(q * 47.0 + 9.0)) * 0.4 : 0.35;
+      H = -(folds * 0.006 + net * 0.003 * near) * bare * (1.0 - smoothstep(14.0, 30.0, away));
+      diffuseColor.rgb *= 1.0 + bare * ((broad - 0.5) * 0.34 + 0.15 - folds * 0.27 - net * 0.24);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.27, 0.19), bare * 0.3 * smoothstep(0.45, 0.8, broad) * (1.0 - limb));
+    }`);
+  // the legs and the trunk crease across; the body and head every way
+  for (const [g, legs] of [[skinGeo, true], [headGeo, false], [earGeo, false]]) { rest(g); if (legs) { const a = g.attributes.aRest; for (let i = 0; i < a.count; i++) a.setW(i, 1 - smooth(a.getY(i), 1.1, 1.6)); } }
   const NR = 18, NS = 12, hitGeo = new THREE.BoxGeometry(2, 3.6, 4.6).translate(0, 2, 0.4);
   const herd = places.map(({ x, y, z, yaw }, i) => {
     const g = new THREE.Group(), head = new THREE.Group(); head.position.set(0, 2.36, 1.42);
@@ -612,6 +657,7 @@ export function createElephants(scene, places, { canvasTex, plant, low }) {
     const tg = new THREE.BufferGeometry(), tp = new Float32Array((NR + 1) * NS * 3), tc = new Float32Array(tp.length), idx = [], c = new THREE.Color(), pink = new THREE.Color(PINK);
     for (let r = 0; r <= NR; r++) for (let s = 0; s < NS; s++) { c.set(SKIN).lerp(pink, smooth(r / NR, 0.35, 1) * 0.45).multiplyScalar(r % 2 ? 0.86 : 1.04); tc.set([c.r, c.g, c.b], (r * NS + s) * 3); if (r) { const a = (r - 1) * NS + s, b = (r - 1) * NS + (s + 1) % NS; idx.push(a, b, a + NS, b, b + NS, a + NS); } }
     tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('color', new THREE.BufferAttribute(tc, 3)); tg.setIndex(idx);
+    tg.setAttribute('aRest', new THREE.BufferAttribute(new Float32Array(Array.from({ length: (NR + 1) * NS }, (_, j) => { const b = j % NS / NS * 6.2832, d = Math.floor(j / NS) / NR; return [Math.cos(b) * 0.2, d * 2, Math.sin(b) * 0.2, 1]; }).flat()), 4));
     const trunk = new THREE.Mesh(tg, skin); trunk.frustumCulled = false; head.add(new THREE.Mesh(headGeo, skin), new THREE.Mesh(browGeo, gear), trunk);
     const hit = new THREE.Mesh(hitGeo, skin); hit.visible = false; hit.userData.what = () => 'elephant';
     g.add(new THREE.Mesh(skinGeo, skin), new THREE.Mesh(clothGeo, cloth), new THREE.Mesh(gearGeo, gear), head, hit);
