@@ -319,8 +319,6 @@ function makeTextures(maxAniso, simple) {
   });
   const grass = canvasTex(512, (g, s) => {
     g.fillStyle = '#56782f'; g.fillRect(0, 0, s, s);
-    // mowing stripes
-    for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? 'rgba(120,160,70,0.13)' : 'rgba(30,60,20,0.10)'; g.fillRect(0, i * s / 4, s, s / 4); }
     noise(g, s, 9000, ['#4c6d29', '#638a37', '#6e933d', '#466426', '#7a9c46'], 0.7, 2.2, 0.5, r);
     // short blade strokes
     g.lineWidth = 1;
@@ -1153,6 +1151,15 @@ export function createGarden(canvas, opts = {}) {
   T.grass.repeat.set(30, 40); T.field.repeat.set(7, 7);
   const lawn = new THREE.Mesh(new THREE.PlaneGeometry(W.x1 - W.x0, W.z1 - W.z0), mats.lawn);
   lawn.rotation.x = -Math.PI / 2; lawn.position.set(0, -0.35, (W.z0 + W.z1) / 2); lawn.receiveShadow = true; scene.add(lawn);
+  // at your feet the grass has depth: clumps, blades, and worn patches where the earth shows through
+  { const m = mats.lawn, before = m.onBeforeCompile; m.customProgramCacheKey = () => 'lawn underfoot';
+    m.onBeforeCompile = (sh, rd) => { before.call(m, sh, rd); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      float away = length(vViewPosition), nearBy = 1.0 - smoothstep(9.0, 30.0, away);
+      if (nearBy > 0.0) {
+        vec2 q = vSpot + 128.0; float clump = sn(q * 2.7 + 3.0), fine = mix(0.5, sn(q * vec2(21.0, 13.0)) * 0.55 + sn(q.yx * vec2(37.0, 23.0)) * 0.45, 1.0 - smoothstep(4.0, 13.0, away)), worn = sn(q * 0.55) * 0.55 + sn(q * 1.7 + 7.0) * 0.45;
+        vec3 turf = mix(vec3(0.045, 0.085, 0.018), vec3(0.15, 0.215, 0.05), clump * 0.5 + fine * 0.5) * (0.6 + fine * 0.8), soil = mix(vec3(0.10, 0.060, 0.030), vec3(0.19, 0.120, 0.062), fine);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(turf, soil, 0.85 * smoothstep(0.55, 0.74, worn + (clump - 0.5) * 0.22 + (fine - 0.5) * 0.12)), nearBy * 0.92);
+      }`); }; }
   const outside = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400, 24, 24), mats.field);
   // the picture of the fields is made to be seen from above: at your feet it gives way to grass
   mats.field.onBeforeCompile = (sh) => {
@@ -1552,7 +1559,29 @@ export function createGarden(canvas, opts = {}) {
       for (const [ox, oy] of [[0, 0], [0, -S], [S, 0], [-S, 0]]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.quadraticCurveTo(x + ox + (q() - 0.5) * 12, y + oy + h / 2, x + ox + (q() - 0.5) * 8, y + oy + h); g.stroke(); }
     }
   });
-  const trunkMat = new THREE.MeshLambertMaterial({ color: '#b59b80', map: barkTex, emissive: '#2a2018' });
+  const trunkMat = new THREE.MeshLambertMaterial({ color: '#dccbb4', map: barkTex, emissive: '#3b3027' });
+  // close up the bark has real depth: long plates with cracks winding between them, crossed here and there
+  trunkMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vBark;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vBark = position;
+      #ifdef USE_INSTANCING
+      vBark = position * length(instanceMatrix[0].xyz) + vec3(fract(instanceMatrix[3].x) * 9.0 + 20.0, 20.0, fract(instanceMatrix[3].z) * 9.0 + 20.0);
+      #endif`);
+    sh.fragmentShader = `varying vec3 vBark;
+      float bh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+      float bn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(bh(i), bh(i + vec3(1, 0, 0)), f.x), mix(bh(i + vec3(0, 1, 0)), bh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(bh(i + vec3(0, 0, 1)), bh(i + vec3(1, 0, 1)), f.x), mix(bh(i + vec3(0, 1, 1)), bh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+      ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      float barkH = 0.0, barkNear = 1.0 - smoothstep(7.0, 20.0, length(vViewPosition));
+      if (barkNear > 0.0) {
+        vec3 b = vBark; b.xz += 0.05 * sin(b.y * 5.0 + b.zx * 7.0);
+        float plate = abs(bn(b * vec3(13.0, 2.6, 13.0)) - 0.5) * 2.0, small = abs(bn(b * vec3(30.0, 7.0, 30.0) + 5.0) - 0.5) * 2.0, grain = bn(b * vec3(70.0, 22.0, 70.0)), mossy = smoothstep(0.5, 0.75, bn(b * 2.1 + 3.0));
+        float ridge = smoothstep(0.02, 0.36, plate) * 0.7 + smoothstep(0.0, 0.4, small) * 0.3;
+        barkH = (ridge * 0.026 + grain * 0.004) * barkNear;
+        vec3 tone = diffuseColor.rgb * (0.34 + 0.86 * ridge) * (0.82 + 0.36 * grain); tone = mix(tone, tone * vec3(0.78, 1.0, 0.62), mossy * 0.55);
+        diffuseColor.rgb = mix(diffuseColor.rgb, tone, barkNear);
+      }`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (barkNear > 0.0) { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1); normal = normalize(abs(det) * normal - sign(det) * (dFdx(barkH) * r1 + dFdy(barkH) * r2)); }`);
+  };
   const leafTile = foliageTile(false), needleTile = foliageTile(true); leafTile.anisotropy = needleTile.anisotropy = T.floor.anisotropy;
   // (the tiles are darker than white on average, so the colours are raised to match)
   const cypressMat = swayMaterial({ vertexColors: true, color: new THREE.Color('#34522a').multiplyScalar(1.75), map: needleTile, emissiveMap: needleTile }, 0.012, true);
@@ -1589,16 +1618,24 @@ export function createGarden(canvas, opts = {}) {
   })();
   // a trunk that flares into roots at the ground and forks into branches under the leaves
   const trunkGeo = (() => {
-    const g = new THREE.CylinderGeometry(1, 1, 1.6, 9, 5, true).translate(0, 0.8, 0), p = g.attributes.position;
+    const g = new THREE.CylinderGeometry(1, 1, 1.6, lowPower ? 10 : 18, lowPower ? 6 : 10, true), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, 1.6 * Math.pow(Math.max(0, p.getY(i) / 1.6 + 0.5), 1.7)); // more of the shape is near the ground, where the roots are
     for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)), foot = Math.pow(1 - y / 1.6, 5);
-      const rad = 0.13 - 0.035 * y / 1.6 + foot * (0.085 + 0.045 * Math.cos(a * 4 + 0.6)), lean = Math.sin(y * 2.2) * 0.022;
-      p.setX(i, Math.cos(a) * rad + lean); p.setZ(i, Math.sin(a) * rad - lean * 0.6);
+      const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)), foot = Math.pow(1 - y / 1.6, 8);
+      // five roots of different strength, running on up the trunk as shallow flutes
+      const root = Math.pow(0.5 + 0.5 * Math.cos(a * 5 + 0.6 + 0.5 * Math.sin(a * 2)), 1.6) * (0.75 + 0.35 * Math.sin(a * 2 + 1)), flute = 0.011 * Math.cos(a * 5 + 0.6 + y * 1.3) + 0.008 * Math.sin(a * 3 - y * 2);
+      const rad = 0.13 - 0.035 * y / 1.6 + flute + foot * (0.02 + 0.12 * root), top = 1 - 0.72 * THREE.MathUtils.smoothstep(y, 1.1, 1.6), lean = Math.sin(y * 2.2) * 0.022;
+      p.setX(i, Math.cos(a) * rad * top + lean); p.setZ(i, Math.sin(a) * rad * top - lean * 0.6);
     }
     const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * 1.5);
-    const limbs = [[0.3, 0.95, 0.5], [2.5, 1.1, 0.46], [4.4, 0.85, 0.42]].map(([a, y, len]) =>
-      new THREE.CylinderGeometry(0.028, 0.062, len, 5, 1, true).translate(0, len / 2, 0).rotateZ(-0.75).rotateY(-a).translate(Math.cos(a) * 0.05, y, Math.sin(a) * 0.05));
-    const m = mergeGeometries([g, ...limbs]); m.computeVertexNormals(); return m;
+    // boughs leave the trunk thick, bend upwards and taper away among the leaves
+    const limbs = [[0.3, 0.92, 0.72], [2.4, 1.06, 0.66], [4.3, 0.98, 0.7], [5.5, 1.22, 0.55], [1.3, 1.36, 0.6]].map(([a, y, len]) => {
+      const q = new THREE.CylinderGeometry(1, 1, 1, lowPower ? 5 : 7, 4, true).translate(0, 0.5, 0), b = q.attributes.position;
+      for (let i = 0; i < b.count; i++) { const t = b.getY(i), w = 0.066 * Math.pow(1 - t, 0.8) + 0.008, out = len * (0.72 * t - 0.2 * t * t); b.setXYZ(i, b.getX(i) * w + out, len * (0.5 * t + 0.42 * t * t) - b.getX(i) * w * 0.7, b.getZ(i) * w); }
+      return q.rotateY(-a).translate(Math.cos(a) * 0.03, y, Math.sin(a) * 0.03); });
+    const m = mergeGeometries([g, ...limbs]); m.computeVertexNormals();
+    { const n = m.attributes.normal, w = (lowPower ? 10 : 18) + 1, v = new THREE.Vector3(); for (let j = 0; j < (lowPower ? 7 : 11); j++) { const k = j * w, e = k + w - 1; v.set(n.getX(k) + n.getX(e), n.getY(k) + n.getY(e), n.getZ(k) + n.getZ(e)).normalize(); n.setXYZ(k, v.x, v.y, v.z); n.setXYZ(e, v.x, v.y, v.z); } } // no seam up the side
+    return m;
   })();
   // A crown is a gathering of boughs, each a clump of leaves of its own: a ring of large ones, smaller ones above, and a top.
   // Every bough catches the light by itself, and it is dark in the hollows where they meet.
@@ -1681,7 +1718,9 @@ export function createGarden(canvas, opts = {}) {
     ...outsideTrees.map(t => ({ x: t.x, z: t.z, s: t.s * 0.8, y: -0.4 }))];
   const nCyp = cyp.length, nFruitT = fruitTrees.length;
   const treeId = (t) => t ? ['orange', 'mango', 'pomegranate', 'chinar'][t.kind] : 'village-tree';
-  const trunkMesh = im(trunkGeo, trunkMat, allTrunks.length, (i, d) => { const t = allTrunks[i]; d.position.set(t.x, t.y, t.z); if (fruitTrees[i - nCyp]?.kind === 3) d.scale.setScalar(0); else d.scale.set(t.s, t.s * (t.s > 3 ? 1.4 : 1), t.s); d.rotation.set(0, 0, 0); d.updateMatrix(); });
+  const trunkMesh = im(trunkGeo, trunkMat, allTrunks.length, (i, d) => { const t = allTrunks[i]; d.position.set(t.x, t.y, t.z); if (fruitTrees[i - nCyp]?.kind === 3) d.scale.setScalar(0); else d.scale.set(t.s, t.s * (t.s > 3 ? 1.4 : 1), t.s); d.rotation.set(0, i * 2.4, 0); d.updateMatrix(); });
+  // orange: smooth and grey; mango: dark; pomegranate: pale and yellowish; cypress: reddish
+  allTrunks.forEach((t, i) => trunkMesh.setColorAt(i, new THREE.Color(i < nCyp ? '#e0b598' : ['#cfcab8', '#b39c88', '#e2cfa4', '#ffffff'][fruitTrees[i - nCyp]?.kind ?? 1]).multiplyScalar(0.94 + 0.12 * ((i * 7) % 5) / 4)));
   trunkMesh.userData.what = (i) => i < nCyp ? 'cypress' : treeId(fruitTrees[i - nCyp]);
   const cypMesh = im(cypGeo, cypressMat, cyp.length, (i, d) => { const [x, z, s] = cyp[i]; d.position.set(x, heightAt(x, z), z); d.scale.set(s, s * (1 + (i % 3) * 0.06), s); d.rotation.y = i; d.updateMatrix(); });
   // ---- leaves: sprays of real leaf shapes all over each crown, so close up a tree is leaves and not a smooth lump ----
@@ -2071,6 +2110,19 @@ export function createGarden(canvas, opts = {}) {
   }
   const tuftMat = dappled(swayMaterial({ vertexColors: true, side: THREE.DoubleSide }, 0.16, false, true));
   splitByBed(im(tuftGeo, tuftMat, tufts.length, (i, d, m) => { const [x, z] = tufts[i]; d.position.set(x, -0.36, z); d.scale.set(1, 0.7 + r() * 0.8, 1); d.rotation.set(0, r() * 6.3, 0); d.updateMatrix(); m.setColorAt(i, col.set(r() < 0.5 ? '#5f8a35' : '#6f9a3e').offsetHSL(0, 0, (r() - 0.5) * 0.08)); }, false), { to: GRASS });
+  // fallen leaves under the fruit trees, brown and yellow, lying as they dropped; drawn only from eye height
+  const litter = (() => {
+    const q = rng(611), p = [], c = [], k = new THREE.Color(), TONE = ['#7a4f22', '#9a6a2c', '#b98a34', '#6b5a2a', '#8c4a1e', '#a79a45'], under = fruitTrees.filter((t) => t.kind < 3 && Math.abs(t.z) < 54);
+    for (let i = 0; i < (lowPower ? 34 : 70); i++) {
+      const a = q() * 6.28, d = 0.16 + 0.95 * Math.sqrt(q()), x = Math.cos(a) * d, z = Math.sin(a) * d, t = q() * 6.28, L = 0.02 + q() * 0.013, W2 = L * 0.36, ux = Math.cos(t), uz = Math.sin(t), y = 0.006 + q() * 0.012, lift = q() * 0.012;
+      const at = (u, v, h) => [x + ux * L * u + uz * W2 * v, y + h, z + uz * L * u - ux * W2 * v], tail = at(-1, 0, 0), tip = at(1.1, 0, lift * 0.5), a1 = at(-0.45, 0.9, lift), b1 = at(0.35, 0.85, lift), a2 = at(-0.45, -0.9, lift), b2 = at(0.35, -0.85, lift);
+      p.push(...tail, ...tip, ...a1, ...tip, ...b1, ...a1, ...tail, ...a2, ...tip, ...tip, ...a2, ...b2); k.set(TONE[(q() * TONE.length) | 0]).multiplyScalar(0.8 + q() * 0.4); for (let j = 0; j < 12; j++) { const v = (j / 3 | 0) % 2 ? 1 : 0.9; c.push(k.r * v, k.g * v, k.b * v); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+    const m = new THREE.InstancedMesh(g, dappled(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), under.length), o = new THREE.Object3D();
+    under.forEach((t, i) => { o.position.set(t.x, -0.35, t.z); o.rotation.y = i * 1.9; o.scale.setScalar(t.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.receiveShadow = true; m.frustumCulled = false; m.visible = false; scene.add(m); return m;
+  })();
   // wild grass outside the gate, along the foot of the wall and the edges of the track; drawn only when you are near it
   const wild = []; { const q = rng(83); while (wild.length < (lowPower ? 420 : 1000)) { const x = (q() - 0.5) * 104, z = 61.8 + Math.pow(q(), 1.3) * 48, ax = Math.abs(x); if (ax < 12.5 && z < 91 || ax < 6.6 || (Math.abs(z - W.z1 - 22) < 7.6 && ax < 42)) continue; const n = 1 + q() * 4; for (let k = 0; k < n; k++) wild.push([x + (q() - 0.5) * 1.1, z + (q() - 0.5) * 0.9, 0.9 + q() * 1.1, q()]); } }
   const wildMesh = im(tuftGeo, tuftMat, wild.length, (i, d, m) => { const [x, z, k, c] = wild[i]; d.position.set(x, -0.41, z); d.scale.set(k * 0.9, k, k * 0.9); d.rotation.set(0, c * 40, 0); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(c < 0.35 ? '#8f8a48' : c < 0.7 ? '#6f7f3a' : '#5f7a35')); }, false);
@@ -2594,7 +2646,7 @@ export function createGarden(canvas, opts = {}) {
     shared.uTime.value = t; skyMat.uniforms.uTime.value = t; water.uniforms.uTime.value = t; fmat.uniforms.uTime.value = t;
     fmat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     peacocks.update(dt, t, camera.position); const lit = fireworks.update(t); hemi.intensity = hemiNow + lit * 1.5; hemi.color.copy(skyNow).lerp(EMBER, Math.min(0.75, lit * 0.6));
-    wildMesh.visible = c.z > 40 && c.y < 14; elephants.update(dt, t, c); pond.update(dt, t, c); floats.update(t); canopy.update(t); works.update(dt, t, c); fmat.uniforms.uRise.value = works.rise; chinars.update(t, c); beams.visible = Math.abs(sunDir.x) > 0.5 && c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
+    wildMesh.visible = c.z > 40 && c.y < 14; litter.visible = turf.visible; elephants.update(dt, t, c); pond.update(dt, t, c); floats.update(t); canopy.update(t); works.update(dt, t, c); fmat.uniforms.uRise.value = works.rise; chinars.update(t, c); beams.visible = Math.abs(sunDir.x) > 0.5 && c.y > 3 && c.y < 14 && Math.abs(c.x) < 14 && Math.abs(c.z - TOMB.z) < 17;
     for (const b of birds) {
       const a = t * b.sp + b.ph;
       b.g.position.set(b.cx + Math.cos(a) * b.rad, b.h + Math.sin(t * 0.3 + b.ph) * 2, b.cz + Math.sin(a) * b.rad);
