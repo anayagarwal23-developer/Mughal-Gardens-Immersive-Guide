@@ -22,8 +22,8 @@ export const TOUR = [
   },
   {
     title: 'Raised walkways',
-    text: 'The paths are built higher than the flower beds. Walking along them, visitors looked down over the flowers, as if over a carpet. In fact, Persian and Mughal carpets were often woven with this very pattern of channels, paths and flower beds, so that a garden could be carried indoors.',
-    cues: [0, 3.02, 8.24], len: 18.0,
+    text: 'The paths are built higher than the flower beds. Walking along them, visitors looked down over the flowers, as if over a carpet. In fact, Persian carpets were often woven with this very pattern of channels, paths and flower beds, so that a garden could be carried indoors.',
+    cues: [0, 3.02, 8.21], len: 17.4,
     pos: [-50, 2.1, 1.8], look: [0, 0.4, 0],
   },
   {
