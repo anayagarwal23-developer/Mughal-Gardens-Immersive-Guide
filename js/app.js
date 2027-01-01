@@ -1099,7 +1099,7 @@ addEventListener('resize', resize); resize();
 
 setMode('overview'); placeOrbit();
 const tourPanel = $('#tourPanel');
-const panelsAtSide = () => innerWidth >= 760 || (innerWidth > innerHeight && innerHeight <= 520);
+const panelsAtSide = () => innerWidth > innerHeight && (innerWidth >= 760 || innerHeight <= 520); // a tablet held upright has its panels below, like a phone
 // Shift the picture without stretching it: off > 0 moves it up (or right, when side is set), off < 0 moves it left.
 // The camera's frame is made bigger than the screen and only part of it shown; aspect and zoom keep the scale true.
 function applyOff(off, side) {

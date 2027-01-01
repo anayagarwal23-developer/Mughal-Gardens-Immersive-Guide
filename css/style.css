@@ -543,3 +543,23 @@ body[data-mode="overview"] .snap { bottom: calc(216px + var(--safe-b)); }
 .cuttags span::after { content: ""; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: #fdf6ea; box-shadow: 0 0 0 3px rgba(30, 19, 13, .45); }
 .cuttags b { position: absolute; left: 32px; top: -15px; padding: 5px 11px; border-radius: 999px; background: rgba(30, 19, 13, .82); border: 1px solid var(--glass-b); color: #fdf6ea; font-size: 13px; font-weight: 650; line-height: 18px; white-space: nowrap; }
 @media (max-width: 345px) { .card.water .eyebrow { letter-spacing: .06em; white-space: nowrap; } }
+/* a tablet held upright: the phone's layout, drawn larger, with the garden clear above it */
+@media (min-width: 760px) and (orientation: portrait) {
+  .welcome { justify-content: center; align-items: flex-end; padding: 0 40px calc(44px + var(--safe-b)); background: linear-gradient(to top, rgba(22, 13, 8, .95) 0%, rgba(22, 13, 8, .84) 28%, rgba(22, 13, 8, .5) 42%, rgba(22, 13, 8, .1) 54%, rgba(22, 13, 8, 0) 60%); }
+  .wcard { max-width: 620px; }
+  .wcard h1 { font-size: 88px; margin-bottom: 16px; }
+  .wcard p { font-size: 20px; margin-bottom: 26px; max-width: 42ch; }
+  .wcard .fine { font-size: 14.5px; margin-top: 16px; }
+  .wcard .btn { min-height: 64px; font-size: 19px; border-radius: 20px; }
+  .onwelcome { margin-top: 14px; gap: 14px; } .wbtns { gap: 14px; }
+  .onwelcome .story { height: 168px; } .onwelcome .story b, .stories.float .story b { font-size: 26px; } .onwelcome .story small, .stories.float .story small { font-size: 15px; }
+  .onwelcome .story .st, .stories.float .story .st { left: 18px; bottom: 14px; }
+  .wcard p { text-wrap: balance; }
+  body[data-mode="overview"] .snap { left: calc(50% - 280px); bottom: calc(256px + var(--safe-b)); }
+  .stories.float { width: 560px; gap: 14px; } .stories.float .story { height: 150px; }
+  .card { left: 20px; right: 20px; width: auto; max-width: 620px; margin: 0 auto; padding: 18px 24px 24px; }
+  .card.water { bottom: calc(28px + var(--safe-b)); }
+  .card h2 { font-size: 34px; } .card p { font-size: 18px; }
+  .tour { left: 20px; right: 20px; width: auto; max-width: 660px; margin: 0 auto; bottom: calc(28px + var(--safe-b)); padding: 18px 24px; }
+  .tour h2 { font-size: 30px; } .caption { font-size: 18px; }
+}
