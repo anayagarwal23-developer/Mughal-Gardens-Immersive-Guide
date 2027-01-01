@@ -616,6 +616,29 @@ function mouldingGeo(w, h, out, deep) {
   const s = new THREE.Shape(archPoints(0, -out, w + out * 2, h + out * 2.1, 16)); s.holes.push(new THREE.Path(archPoints(0, 0, w, h, 16).reverse()));
   const g = new THREE.ExtrudeGeometry(s, { depth: deep, bevelEnabled: false }), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 2, uv.getY(i) / 2); return g;
 }
+// the vault in the head of a great arch: it curves back from the arch (w x h, at z = front) to a smaller one round the
+// window over the door, in a net of diamond hollows. Gives the hollows, the ribs between them, and the ledge it springs from
+function netVaultGeos(w, h, iw, ih, front, cols = 12, rows = 6) {
+  const spring = h - w * 0.62, run = (pts) => { const at = [0]; pts.forEach((p, i) => { if (i) at.push(at[i - 1] + p.distanceTo(pts[i - 1])); }); const all = at[at.length - 1];
+    return (t) => { const d = t * all; let i = 1; while (i < at.length - 1 && at[i] < d) i++; return pts[i - 1].clone().lerp(pts[i], (d - at[i - 1]) / (at[i] - at[i - 1])); }; };
+  const out = run(archPoints(0, 0, w, h, 24).slice(1, -1)), inn = run(archPoints(0, spring, iw, ih, 24)), eye = new THREE.Vector3(0, spring + 0.6, front + 1.6);
+  const P = (i, j, sink = 0) => { const q = j / rows * Math.PI / 2, t = THREE.MathUtils.clamp(i / cols, 0, 1), p = out(t).lerp(inn(t), 1 - Math.cos(q)), v = new THREE.Vector3(p.x, p.y, front - (front - 0.05) * Math.sin(q)); return sink ? v.add(v.clone().sub(eye).normalize().multiplyScalar(sink)) : v; };
+  const solid = (list) => { const g = new THREE.BufferGeometry(), pos = [], uv = [], n = new THREE.Vector3(), e = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let [a, b, d] of list) { n.crossVectors(e.subVectors(b, a), c.subVectors(d, a)); if (n.lengthSq() < 1e-8) continue; if (n.dot(e.subVectors(eye, a)) < 0) [b, d] = [d, b]; for (const q of [a, b, d]) { pos.push(q.x, q.y, q.z); uv.push(q.x / 2, (q.y + q.z) / 2); } }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g; };
+  const cells = [], ribs = [], t = new THREE.Vector3(), side = new THREE.Vector3();
+  const rib = (a, b) => { side.crossVectors(t.subVectors(b, a), new THREE.Vector3().subVectors(eye, a)).normalize().multiplyScalar(0.032); if (a.distanceTo(b) < 0.02) return; const q = [a.clone().add(side), a.clone().sub(side), b.clone().sub(side), b.clone().add(side)]; ribs.push([q[0], q[1], q[2]], [q[0], q[2], q[3]]); };
+  for (let j = -1; j < rows; j++) for (let i = 0; i <= cols; i++) { // each diamond stands on (x, j) and reaches two rows up
+    const x = i + (((j + 2) % 2) ? 0.5 : 0), lo = Math.max(j, 0), hi = Math.min(j + 2, rows); if (x - 0.5 > cols) continue;
+    const flatLo = j < 0, flatHi = j + 2 > rows, L = P(x - 0.5, j + 1), R = P(x + 0.5, j + 1), D = P(x, lo), U = P(x, hi), mid = P(THREE.MathUtils.clamp(x, 0.12, cols - 0.12), (lo + hi) / 2, 0.15);
+    const ring = flatLo ? [L, R, U] : flatHi ? [L, D, R] : [L, D, R, U]; if (flatLo || flatHi) mid.lerp(P(x, j + 1), 0.5);
+    ring.forEach((p, k) => cells.push([p, ring[(k + 1) % ring.length], mid]));
+    for (const e of [L, R]) { if (!flatLo) rib(P(x, lo, -0.02), P(e === L ? x - 0.5 : x + 0.5, j + 1, -0.02)); }
+    if (j + 2 <= rows) for (const q of [-0.5, 0.5]) if (flatLo) rib(P(x, hi, -0.02), P(x + q, j + 1, -0.02));
+  }
+  const ledge = [-1, 1].map((sx) => { const pts = [new THREE.Vector2(sx * w / 2, 0), new THREE.Vector2(0, 0), new THREE.Vector2(0, -0.14)]; for (let k = 8; k >= 0; k--) { const p = P(sx < 0 ? 0 : cols, k / 8 * rows); pts.push(new THREE.Vector2(p.x - sx * 0.1, -p.z - 0.06)); } const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.2, bevelEnabled: false }); return g.rotateX(-Math.PI / 2).translate(0, spring - 0.2, 0); });
+  return { cells: solid(cells), ribs: solid(ribs), ledge, spring };
+}
 // a band of inlaid stars, w long and h high, centred on (x, y); always a whole number of stars
 function friezeGeo(w, h, x, y, z = 0) {
   const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, n = Math.max(1, Math.round(w / h));
@@ -1313,7 +1336,13 @@ export function createGarden(canvas, opts = {}) {
     B.add('marble', archBandGeo(8.2, 12.3, 7.2, 11.5), base.clone().multiply(M4().makeTranslation(0, 0, 1.22)));
     // the wall of the hall behind, with a real doorway you can walk through
     B.add('marble', archedPanel(2 * half, bodyH, WT, 3.4, 6), base.clone().multiply(M4().makeTranslation(0, 0, -WT)));
-    B.add('marble', archBandGeo(4.6, 8.6, 3.4, 6).translate(0, 0, 0.01), base.clone());
+    B.add('sand', mouldingGeo(3.4, 6, 0.3, 0.07), base.clone());
+    { // the head of the great arch: a net vault over a latticed window
+      const v = netVaultGeos(7.2, 11.5, 2.5, 3.1, 1.14), y = v.spring + 0.14;
+      B.add('marble', v.cells, base.clone()); B.add('sand', v.ribs, base.clone()); for (const g of v.ledge) B.add('marble', g, base.clone());
+      const g = archShapeGeo(1.9, 2.62, 16).translate(0, y, 0.06), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.9, uv.getY(i) * 1.9); B.add('screen', g, base.clone());
+      B.add('sand', mouldingGeo(1.9, 2.62, 0.12, 0.16).translate(0, y, 0), base.clone());
+    }
     // inside: sandstone blind arches either side of the door, and dark latticed windows above
     for (const sx of [-1, 1]) {
       const m = base.clone().multiply(M4().makeTranslation(sx * 5.2, 0.15, -WT - 0.02)).multiply(M4().makeRotationY(Math.PI));
@@ -1336,12 +1365,11 @@ export function createGarden(canvas, opts = {}) {
       for (const [yy, hh] of [[0.2, 6.75], [7.2, 6.75]]) for (const g of frameGeos(5.3, hh, sx * 7.72, yy, 0.13, 1.26)) B.add('marble', g, base.clone());
       for (const yy of [5.75, 12.75]) for (const e of [-1, 1]) B.add('marble', hexStarGeo(0.3, sx * 7.6 + e * 1.75, yy, 1.26), base.clone());
       // the great archway: borders up both sides of the inner wall
-      B.add('frieze', friezeGeo(8.2, 0.55, 0, 0, 0).rotateZ(Math.PI / 2).translate(sx * 2.98, 4.15, 0.05), base.clone());
+      B.add('frieze', friezeGeo(6.6, 0.55, 0, 0, 0).rotateZ(Math.PI / 2).translate(sx * 2.98, 3.5, 0.05), base.clone());
       // the hall: a white line inside each red arch, and a frieze between the arches and the windows
       const inn = base.clone().multiply(M4().makeTranslation(0, 0.15, -WT - 0.02)).multiply(M4().makeRotationY(Math.PI));
       B.add('marble', archBandGeo(2.6, 5.75, 2.45, 5.6).translate(sx * 5.2, 0.08, 0.04), inn);
     }
-    B.add('frieze', friezeGeo(7, 0.55, 0, 8.95, 0.05), base.clone());
     B.add('frieze', friezeGeo(2 * (half - WT), 0.6, 0, 6.85, 0).rotateY(Math.PI).translate(0, 0, -WT - 0.05), base.clone());
     // the parapet: a solid band of red and white leaves between two marble courses
     parapet(2 * half + 2, panelH, 1.2, base);

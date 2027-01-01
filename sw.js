@@ -1,6 +1,6 @@
 // Keeps the garden working if the museum Wi-Fi drops: always tries the network first
 // (so updates show at once), and falls back to the last saved copy only when offline.
-const CACHE = 'garden-v36';
+const CACHE = 'garden-v37';
 const CORE = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/garden.js', 'js/content.js', 'js/drawings.js', 'js/wonders.js', 'js/waterworks.js', 'js/making.js', 'js/postcard.js',
   'js/three.module.min.js', 'js/BufferGeometryUtils.js', 'fonts/cormorant.woff2', 'icon.svg', 'img/built.webp', 'img/water.webp'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).catch(() => {})); });
