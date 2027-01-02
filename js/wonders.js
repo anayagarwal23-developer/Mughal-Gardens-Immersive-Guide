@@ -485,16 +485,19 @@ export function createChinars(scene, trees, { sway, canvasTex, boxUV, low }) {
   let seed = 19; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   // one leaf: five pointed lobes on a stalk, growing up from (0, 0), one unit long
   const LEAF = [[0, 0], [-0.16, 0.06], [-0.48, 0.02], [-0.4, 0.2], [-0.66, 0.44], [-0.36, 0.46], [-0.4, 0.78], [-0.17, 0.64], [0, 1], [0.17, 0.64], [0.4, 0.78], [0.36, 0.46], [0.66, 0.44], [0.4, 0.2], [0.48, 0.02], [0.16, 0.06]];
-  const drawLeaf = (g, x, y, a, k, shade, mask) => {
+  const drawLeaf = (g, x, y, a, k, shade, mask, ripe = 1) => { // ripe below 1: redder than the rest
     g.save(); g.translate(x, y); g.rotate(a); g.scale(k, -k); const v = Math.round(255 * shade);
-    g.beginPath(); LEAF.forEach(([lx, ly], i) => g[i ? 'lineTo' : 'moveTo'](lx, ly)); g.closePath(); g.fillStyle = mask ? '#fff' : `rgb(${v},${v},${v})`; g.fill();
+    g.beginPath(); LEAF.forEach(([lx, ly], i) => g[i ? 'lineTo' : 'moveTo'](lx, ly)); g.closePath(); g.fillStyle = mask ? '#fff' : `rgb(${v},${Math.round(v * ripe)},${Math.round(v * ripe * ripe)})`; g.fill(); g.shadowColor = 'transparent';
     g.lineWidth = 0.05; g.strokeStyle = mask ? '#fff' : 'rgba(70,40,20,.55)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -0.28); g.stroke();
     if (!mask) { g.lineWidth = 0.028; g.strokeStyle = 'rgba(255,250,225,.75)'; g.beginPath(); for (const [lx, ly] of [[0, 0.9], [-0.56, 0.4], [0.56, 0.4], [-0.34, 0.68], [0.34, 0.68]]) { g.moveTo(0, 0.04); g.lineTo(lx, ly); } g.stroke(); }
     g.restore();
   };
   const pair = (draw) => { const [map, alphaMap] = [false, true].map((mask) => canvasTex(256, (g, S) => { g.fillStyle = mask ? '#000' : '#cfcfcf'; g.fillRect(0, 0, S, S); draw(g, S, mask); })); alphaMap.colorSpace = THREE.NoColorSpace; map.anisotropy = alphaMap.anisotropy = 4; return { map, alphaMap, alphaTest: 0.42, side: THREE.DoubleSide }; };
   const bunch = pair((g, S, mask) => { let q = 5; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 15; i++) { const a = i * 2.4, m = Math.sqrt(1 - i / 15) * S * 0.3; drawLeaf(g, S / 2 + Math.cos(a) * m, S / 2 + Math.sin(a) * m, a + Math.PI / 2 + (r() - 0.5) * 0.9, S * (0.17 + r() * 0.05), 0.74 + i / 15 * 0.2 + r() * 0.06, mask); } });
+    // leaves at all depths on a few twigs, hanging more than spreading, the nearer ones over the others; none sits in a ring, and the middle is covered
+    const AT = [[-0.3, -0.16], [0.28, -0.2], [-0.02, -0.33], [-0.33, 0.14], [0.33, 0.1], [0.12, 0.34], [-0.17, 0.32], [-0.15, -0.14], [0.17, -0.06], [-0.2, 0.08], [0.2, 0.16], [0, 0.14], [0.03, -0.1]];
+    AT.forEach(([ax, ay], i) => { const k = S * (0.27 + r() * 0.07), t = Math.PI / 2 + (r() - 0.5) * 2.1 + ax * -1.6, x = S * (0.5 + ax * 0.94) - Math.cos(t) * k * 0.5, y = S * (0.5 + ay * 0.94) - Math.sin(t) * k * 0.5;
+      if (!mask) { g.shadowColor = 'rgba(40,16,4,.75)'; g.shadowBlur = S * 0.02; g.shadowOffsetY = S * 0.008; } drawLeaf(g, x, y, t + Math.PI / 2, k, 0.6 + i / 13 * 0.32 + r() * 0.08, mask, 1 - r() * 0.26); }); });
   const single = pair((g, S, mask) => drawLeaf(g, S / 2, S * 0.82, 0, S * 0.68, 0.96, mask));
 
   // leaves packed edge to edge, dark in the gaps: the surface under the sprays
@@ -503,6 +506,9 @@ export function createChinars(scene, trees, { sway, canvasTex, boxUV, low }) {
   packed.wrapS = packed.wrapT = THREE.RepeatWrapping; packed.anisotropy = 4;
 
   const TONES = ['#c9431a', '#dd6a1c', '#e98f22', '#eeb035', '#b5341a', '#d9a02e', '#9a9a35'].map((c) => new THREE.Color(c)), tone = new THREE.Color();
+  // autumn goes through the tree as one: olive and gold low down and inside, amber, then red at the top and where the sun falls
+  const TURN = [[0, '#a5a23c'], [0.2, '#d6a32f'], [0.45, '#ecae36'], [0.64, '#e68c25'], [0.82, '#d8641d'], [1, '#bd3a1b']].map(([k, c]) => [k, new THREE.Color(c)]);
+  const turned = (x, y, z, more = 0) => { const k = THREE.MathUtils.clamp(0.56 + (y - 7.5) * 0.065 + 0.27 * Math.sin(x * 0.55 + 1.3) * Math.sin(z * 0.6 + 0.4) + 0.1 * Math.sin(y * 1.3 + x * 0.9) + more, 0, 1); let i = 1; while (i < TURN.length - 1 && TURN[i][0] < k) i++; return tone.lerpColors(TURN[i - 1][1], TURN[i][1], (k - TURN[i - 1][0]) / (TURN[i][0] - TURN[i - 1][0])); };
   // the crown, in metres for a tree of s = 5: [x, y, z, radius, tone]
   const masses = [[0, 8.2, 0, 2.9, 1], [0.3, 11, -0.2, 2.1, 0]];
   for (let i = 0; i < 7; i++) { const a = i / 7 * 6.2832 + 0.3; masses.push([Math.cos(a) * 3.8, 6.8 + (i % 3) * 0.45, Math.sin(a) * 3.8, 1.95 + (i * 5 % 3) * 0.2, [2, 3, 1, 5, 2, 6, 3][i]]); }
@@ -517,7 +523,7 @@ export function createChinars(scene, trees, { sway, canvasTex, boxUV, low }) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = m[3] * (0.84 + 0.2 * Math.sin(x * 4.1 + m[0]) * Math.sin(y * 3.9 + m[2]) + 0.11 * Math.sin(z * 6.3 + x * 4 + m[1]));
       const X = m[0] + x * k, Y = m[1] + y * k * (y < 0 ? 0.62 : 0.86), Z = m[2] + z * k, l = light(X, Y, Z, m);
       p.setXYZ(i, X, Y, Z); n.setXYZ(i, l.x, l.y, l.z);
-      const shade = THREE.MathUtils.clamp(0.66 + y * 0.24 + (Y - 7) * 0.035, 0.36, 1); tone.copy(TONES[m[4]]).multiplyScalar(shade); c.set([tone.r, tone.g, tone.b], i * 3);
+      const shade = THREE.MathUtils.clamp(0.66 + y * 0.24 + (Y - 7) * 0.035, 0.36, 1); turned(X, Y, Z).multiplyScalar(shade); c.set([tone.r, tone.g, tone.b], i * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return boxUV(g, 0.42);
   }));
@@ -525,13 +531,15 @@ export function createChinars(scene, trees, { sway, canvasTex, boxUV, low }) {
   const pos = [], nor = [], uvs = [], col = [], idx = [], R = new THREE.Vector3(), U = new THREE.Vector3(), F = new THREE.Vector3();
   for (const m of masses) { const N = Math.round((low ? 7 : 13) * m[3] * m[3]) + 7;
     for (let i = 0; i < N; i++) {
-      const y = 1 - 1.92 * (i + 0.5) / N, a = i * 2.39996 + m[0], w = Math.sqrt(1 - y * y), k = m[3] * (0.86 + rnd() * 0.3), X = m[0] + Math.cos(a) * w * k, Y = m[1] + y * k * (y < 0 ? 0.62 : 0.86), Z = m[2] + Math.sin(a) * w * k;
+      const y = 1 - 1.92 * (i + 0.5) / N, a = i * 2.39996 + m[0], w = Math.sqrt(1 - y * y), k = m[3] * (0.84 + rnd() * 0.2), X = m[0] + Math.cos(a) * w * k, Y = m[1] + y * k * (y < 0 ? 0.62 : 0.86), Z = m[2] + Math.sin(a) * w * k;
       if (masses.some((o) => o !== m && Math.hypot(X - o[0], (Y - o[1]) * 1.2, Z - o[2]) < o[3] * 0.8)) continue; // buried in its neighbour
       F.set(Math.cos(a) * w + (rnd() - 0.5) * 1.1, y + (rnd() - 0.5) * 1.1, Math.sin(a) * w + (rnd() - 0.5) * 1.1).normalize(); const h = 0.62 + rnd() * 0.22, l = light(X, Y, Z, m);
       R.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(F).normalize().multiplyScalar(h); U.crossVectors(F, R).normalize().multiplyScalar(h);
-      tone.copy(TONES[rnd() < 0.7 ? m[4] : Math.floor(rnd() * 7)]).multiplyScalar(THREE.MathUtils.clamp(0.92 + y * 0.25 + (rnd() - 0.5) * 0.3, 0.6, 1.3));
-      const n = pos.length / 3; for (const [e, f] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(X + R.x * e + U.x * f, Y + R.y * e + U.y * f, Z + R.z * e + U.z * f); nor.push(l.x, l.y, l.z); uvs.push((e + 1) / 2, (f + 1) / 2); col.push(tone.r, tone.g, tone.b); }
-      idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+      turned(X, Y, Z, (rnd() - 0.5) * 0.34).multiplyScalar(THREE.MathUtils.clamp(0.94 + y * 0.22 + (rnd() - 0.5) * 0.26, 0.6, 1.25));
+      // curved round the bough: the middle stands out and the corners fall back, so from no side is it a thin line in the air
+      if (F.x * Math.cos(a) * w + F.y * y + F.z * Math.sin(a) * w < 0) F.negate();
+      const n = pos.length / 3, back = h * 0.3; for (const [e, f] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) { const q = e ? -back : back * 0.5; pos.push(X + R.x * e + U.x * f + F.x * q, Y + R.y * e + U.y * f + F.y * q, Z + R.z * e + U.z * f + F.z * q); nor.push(l.x, l.y, l.z); uvs.push((e + 1) / 2, (f + 1) / 2); col.push(tone.r, tone.g, tone.b); }
+      idx.push(n, n + 1, n + 4, n + 1, n + 2, n + 4, n + 2, n + 3, n + 4, n + 3, n, n + 4);
     } }
   const sprays = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uvs, 2], ['color', col, 3]]) sprays.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); sprays.setIndex(idx);
 
@@ -552,6 +560,7 @@ export function createChinars(scene, trees, { sway, canvasTex, boxUV, low }) {
   lumpMat.emissive.set('#7a340c'); sprayMat.emissive.set('#6e330c');
   const o = new THREE.Object3D(), n = trees.length, inst = (geo, mat, cast) => { const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = cast; m.receiveShadow = true; m.userData.what = () => 'chinar'; trees.forEach((t, i) => { const k = t.s / 5; o.position.set(t.x, t.y, t.z); o.rotation.set(0, i * 1.9, 0); o.scale.setScalar(k); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); scene.add(m); return m; };
   const crown = inst(lumps, lumpMat, true), trunk = inst(wood, new THREE.MeshLambertMaterial({ map: bark, emissive: '#1c140c' }), true), leaves = inst(sprays, sprayMat, false);
+  trees.forEach((t, i) => { const k = [0, 1, 0.5, 0.8, 0.25, 0.65][i % 6]; tone.setRGB(1.04 - k * 0.06, 1.1 - k * 0.24, 1.05 - k * 0.15); crown.setColorAt(i, tone); leaves.setColorAt(i, tone); }); // no two turn at quite the same pace
 
   // fallen leaves, and leaves falling
   const one = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), leafMat = new THREE.MeshLambertMaterial({ ...single, emissive: '#3a1a06' }), LIE = low ? 110 : 220, FALL = low ? 7 : 12;
