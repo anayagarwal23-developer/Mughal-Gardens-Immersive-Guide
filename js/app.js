@@ -199,6 +199,7 @@ const STAND = { peacock: 6.2, rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, 
 
 // at night, a tap on the sky sends up a firework that bursts just there
 let rainSeen = false;
+const indoors = () => mode === 'walk' && camera.position.y > 4.5 && Math.max(Math.abs(camera.position.x), Math.abs(camera.position.z - TOMB.z)) < TOMB.half;
 function skyTap(r) {
   if (hour < 1.3 && (mode === 'walk' || mode === 'overview')) { // by day it brings a monsoon shower, and the peacocks dance
     if (!G.storm.start()) return;
@@ -273,7 +274,7 @@ function onTap(cx, cy) {
   ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObjects(G.pickables, false)[0];
-  if (!hit) { closeCard(); skyTap(ray.ray); return; } // the sky
+  if (!hit) { closeCard(); if (!indoors()) skyTap(ray.ray); return; } // the sky (seen through an arch from inside the tomb, it is left alone)
   let id = G.identify(hit, ray.ray);
   if (hit.object === G.waterMesh) { // the water answers a touch, and in the big pool the fish come to be fed
     const w = hit.point; if (mode === 'walk') G.ripple(w.x, w.z);
@@ -332,6 +333,11 @@ function onTap(cx, cy) {
   if (id === 'peacock' && mode === 'walk' && camera.position.distanceTo(hit.point) < 13) { // the view goes with the bird, and leaves room for its tail
     const at = G.peacocks.birds.find((b) => b.hit === hit.object)?.g.position;
     if (at) { at.span = { low: 0, high: 2.5, r: 1.75 }; walk.facing = null; present = at; openCard(info, { point: at, id, arrived: true }); return; }
+  }
+  // a fountain close by: the whole jet above its card
+  if (mode === 'walk' && (id === 'fountain' || id === 'qfountain') && hit.object.userData.what) {
+    const big = id === 'fountain', s = hit.object.geometry.boundingSphere.center, at = new THREE.Vector3(big ? 0 : s.x, 0, big ? 0 : s.z), far = Math.hypot(camera.position.x - at.x, camera.position.z - at.z);
+    if (far < (big ? 16 : 10)) { at.span = big ? { low: 0, high: 3.9, r: 2 } : { low: 0, high: 1.5, r: 1.3 }; picked.material.opacity = 0; walk.facing = null; present = at; openCard(info, { point: at, id, arrived: true }); return; }
   }
   openCard(info, { point: hit.point.clone(), id });
 }

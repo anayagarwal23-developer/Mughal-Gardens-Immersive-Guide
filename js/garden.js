@@ -1589,6 +1589,9 @@ export function createGarden(canvas, opts = {}) {
   fg.setAttribute('aJet', new THREE.BufferAttribute(jet, 4));
   const fmat = fountainMaterial();
   const fountains = new THREE.Points(fg, fmat); fountains.frustumCulled = false; scene.add(fountains);
+  // spray is too thin to tap: an unseen column stands round each jet of the pools and answers for it
+  const jetHits = [[0, 0, 3.4, 0.6, 'fountain'], ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => [sx * 4.2, sz * 4.2, 0.9, 0.4, 'fountain'])), ...QF.map(([x, z]) => [x, z, 1.5, 0.45, 'qfountain'])].map(([x, z, h, r, id]) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 8).translate(x, h / 2, z)); m.userData.what = () => id; m.updateMatrixWorld(); return m; }); // (never added to the scene)
   fountains.add(jetMesh(jets.filter((j) => j.spread > 0.1), fmat.uniforms));
 
   // ---- trees ----
@@ -2505,7 +2508,7 @@ export function createGarden(canvas, opts = {}) {
   const turfOn = (x, z) => BEDS.some(([x0, x1, z0, z1]) => x > x0 + 0.5 && x < x1 - 0.5 && z > z0 + 0.5 && z < z1 - 0.5) && !paved(x, z);
 
   // things a tap can land on (tiny things such as flowers and grass are found by distance instead)
-  const pickables = [lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, chinars.crown, chinars.trunk, farCrownMesh, trunkMesh, fruitMesh, ...peacocks.hits, ...elephants.hits, ...pond.hits, ...canopy.hits, ...works.hits];
+  const pickables = [...jetHits, lawn, outside, road, forecourt, ...solids, waterMesh, cypMesh, crownMesh, chinars.crown, chinars.trunk, farCrownMesh, trunkMesh, fruitMesh, ...peacocks.hits, ...elephants.hits, ...pond.hits, ...canopy.hits, ...works.hits];
 
   // the flower nearest a point in a bed, within reach of a fingertip
   function nearestFlower(x, z, maxD) {
