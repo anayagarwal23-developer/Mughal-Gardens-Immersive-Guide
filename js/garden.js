@@ -1791,10 +1791,11 @@ export function createGarden(canvas, opts = {}) {
       const [x, y, a] = at(1); leafShape(g, x, y, a, S * 0.17, S * 0.05, 0.97, mask);
     }
   });
+  // cypress: slim upright shoots packed round a core and thinning to a few points, so none hangs loose in the air
   const needleSpray = spray((g, S, mask, q) => {
-    for (let i = 0; i < 80; i++) {
-      const x = (q() - 0.5) * 0.62, y = 0.92 - q() * 0.6;
-      leafShape(g, S * (0.5 + x), S * y, -Math.PI / 2 + x * 0.7 + (q() - 0.5) * 0.5, S * (0.2 + q() * 0.08), S * 0.024, 0.72 + (i / 80) * 0.18 + q() * 0.1, mask);
+    for (let i = 0; i < 90; i++) {
+      const u = i < 14 ? i / 14 : q(), x = (q() + q() - 1) * 0.3 * (1 - u * 0.55) * Math.min(1, 0.45 + u * 2), y = 0.97 - u * 0.66;
+      leafShape(g, S * (0.5 + x), S * y, -Math.PI / 2 + x * 1.5 + (q() - 0.5) * 0.36, S * (0.19 + q() * 0.1), S * 0.027, 0.68 + u * 0.16 + q() * 0.16, mask);
     }
   });
   // cards: [centre, facing, up, half size, light normal, brightness]
@@ -1834,12 +1835,14 @@ export function createGarden(canvas, opts = {}) {
     const q = rng(22), cards = [];
     for (let i = 0; i < N; i++) {
       const y = 0.95 + 7.9 * (1 - Math.sqrt(1 - (i + 0.5) / N * 0.985)), a = i * 2.39996, h = plumeAt(a, y);
-      const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), o = d.clone().multiplyScalar(cypRad(a, y) + 0.01); o.y = y;
+      const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), o = d.clone().multiplyScalar((cypRad(a, y) + 0.02)); o.y = y;
       const f = d.clone().add(new THREE.Vector3((q() - 0.5) * 1.3, 0.05, (q() - 0.5) * 1.3)).normalize();
       // every sprig points up and leans a little outward, brighter along a plume and dark in the furrows
-      const up = new THREE.Vector3((q() - 0.5) * 0.3, 1, (q() - 0.5) * 0.3).addScaledVector(d, 0.1 + q() * 0.28);
+      const up = new THREE.Vector3((q() - 0.5) * 0.3, 1, (q() - 0.5) * 0.3).addScaledVector(d, 0.16 + q() * 0.3);
       cards.push([o, f, up, (0.34 + q() * 0.13 - y * 0.014) * size, new THREE.Vector3(d.x + (q() - 0.5) * 0.5, 0.25, d.z + (q() - 0.5) * 0.5).normalize(), 0.42 + h * 1.15 + q() * 0.25]);
     }
+    // the top is a few young shoots, not a cone
+    for (let i = 0; i < 13; i++) { const a = i * 2.39996, t = i / 12, d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)); cards.push([new THREE.Vector3(d.x * 0.2 * (1 - t), 7.75 + t * 1.15, d.z * 0.2 * (1 - t)), d, new THREE.Vector3((q() - 0.5) * 0.16, 1, (q() - 0.5) * 0.16).addScaledVector(d, -0.1 * (1 - t)), 0.42 - t * 0.06, new THREE.Vector3(d.x, 0.5, d.z).normalize(), 1.15 + q() * 0.3]); }
     return cardGeo(cards);
   }, cypLeafGeo = cypLeaves(lowPower ? 120 : 230, 1), cypFarLeafGeo = cypLeaves(lowPower ? 56 : 84, 1.6);
   const leafCardMat = swayMaterial({ ...broadSpray }, 0.02, true, true), cypCardMat = swayMaterial({ ...needleSpray, color: '#34522a' }, 0.012, true, true);
