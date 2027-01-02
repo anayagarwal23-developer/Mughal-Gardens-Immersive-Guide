@@ -755,14 +755,14 @@ export function createCanopy(scene, place, { canvasTex, plant, lampMat, low }) {
     for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4; rosette(g, s + Math.cos(a) * R * 0.45, s + Math.sin(a) * R * 0.45, R / 420, '#e6b64a', CREAM); }
     rosette(g, s, s, R / 130, '#c23a2c', GOLD);
   };
-  const quarter = (size, draw) => { const t = canvasTex(size, (g, s) => { g.scale(s / 1024, s / 1024); draw(g, 1024); }, 2); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = 8; return t; };
+  const quarter = (size, draw) => { const t = canvasTex(size, (g, s) => { g.scale(s / 1024, s / 1024); draw(g, 1024); }, 2); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.offset.y = 1; t.anisotropy = 8; return t; }; // (canvases run downwards: half a turn on puts the borders outside and the medallion in the middle)
   const Q = low ? 512 : 1024;
   // the carpet: a lattice of flowering plants on crimson, as in the carpets woven at Lahore
   const carpetTex = quarter(1024, (g, s) => {
     g.fillStyle = '#7d1720'; g.fillRect(0, 0, s, s);
     for (let j = 0; j < 6; j++) for (let i = 0; i < 5; i++) { // drawn in real proportions: the quarter is wider than it is deep
       const x = 300 + i * 175 + (j % 2 ? 88 : 0), y = 372 + j * 142; if (Math.hypot(x - s, (y - s) * 0.72) < 330) continue;
-      g.save(); g.translate(x, y); g.scale(1.05, 1.05 * W / D); plant(g, (i + j * 2) % 4); g.restore();
+      g.save(); g.translate(x, y - 62); g.scale(1.05, -1.05 * W / D); plant(g, (i + j * 2) % 4); g.restore(); // growing away from you as you come up to it
     }
     g.save(); g.translate(s, s); g.scale(1, W / D); g.translate(-s, -s); medallion(g, s, 300); g.restore();
     g.fillStyle = '#5b1018'; g.fillRect(0, 0, s, 26); g.fillRect(0, 0, 26, s);
@@ -811,13 +811,47 @@ export function createCanopy(scene, place, { canvasTex, plant, lampMat, low }) {
   }
   add(mergeGeometries(poles), things, 'canopy');
   // the seat: a low gilded platform with a railing behind, a mattress and bolsters
-  const bolster = (x, y, z, r, len, c, turn = 0) => { const t = [paint(new THREE.CapsuleGeometry(r, len, 6, 16).rotateZ(Math.PI / 2), c), ...[-1, 1].flatMap((s) => [paint(new THREE.TorusGeometry(r * 0.92, 0.018, 6, 18).rotateY(Math.PI / 2).translate(s * len / 2, 0, 0), GOLD), ball(s * (len / 2 + r), 0, 0, 0.05, 0.05, 0.05, GOLD, 8, 6)])]; return mergeGeometries(t).rotateY(turn).translate(x, y, z); };
-  const seat = [box(2.7, 0.2, 1.3, 0, 0.16, 0, GOLD), box(2.62, 0.1, 1.31, 0, 0.16, 0, RED), box(2.76, 0.04, 1.36, 0, 0.27, 0, GOLD), paint(new THREE.BoxGeometry(2.5, 0.12, 1.12).translate(0, 0.34, 0), '#f1e4c8'),
+  // silks for the seat, four in one picture: crimson, green, saffron, and white for the mattress, each with flowering sprigs
+  const silkTex = canvasTex(1024, (g, S) => {
+    const s = S / 2; [['#8f1b24', GOLD, 0, 0], ['#1f5148', GOLD, 1, 0], ['#c0832a', '#8f1b24', 0, 1], ['#efe3ca', '#8f1b24', 1, 1]].forEach(([ground, trim, cx, cy], k) => {
+      g.save(); g.beginPath(); g.rect(cx * s, cy * s, s, s); g.clip(); g.translate(cx * s, cy * s); g.fillStyle = ground; g.fillRect(0, 0, s, s);
+      if (k < 3) { // a bolster: u runs round it, v from end to end, with the ends gathered in pleats
+        for (let j = 0; j < 5; j++) for (let i = -1; i < 6; i++) { const x = (i + (j % 2) / 2 + 0.25) * s / 5, y = 128 + j * 64; g.save(); g.translate(x, y); g.scale(0.62, 0.62); rosette(g, 0, 0, 1, k === 2 ? '#f3e3bd' : '#e6b64a', k === 2 ? RED : CREAM); g.fillStyle = k === 1 ? '#8fb573' : '#55793f'; for (const m of [-1, 1]) { g.beginPath(); g.ellipse(m * 30, 20, 13, 5, m * 0.7, 0, 7); g.fill(); } g.restore(); }
+        for (const y of [72, s - 92]) { g.fillStyle = trim; g.fillRect(0, y, s, 20); g.fillStyle = ground; for (let x = 8; x < s; x += 32) { g.beginPath(); g.ellipse(x + 8, y + 10, 9, 5, 0, 0, 7); g.fill(); } }
+        for (const [y0, y1] of [[0, 62], [s - 62, s]]) for (let i = 0; i < 24; i++) { const x = i * s / 24, w = s / 24, q = g.createLinearGradient(x, 0, x + w, 0); q.addColorStop(0, 'rgba(20,4,0,.5)'); q.addColorStop(0.45, 'rgba(255,235,190,.16)'); q.addColorStop(1, 'rgba(20,4,0,.5)'); g.fillStyle = q; g.fillRect(x, y0, w, y1 - y0); }
+      } else { // the mattress: quilted in diamonds, a sprig in each, and a border
+        const w = s / 10, h = s / 5;
+        for (let j = -1; j < 6; j++) for (let i = -1; i < 11; i++) for (const o of [0, 0.5]) { const x = (i + o) * w, y = (j + o) * h; g.save(); g.translate(x, y); g.scale(w / 2, h / 2); const f = g.createRadialGradient(0, 0, 0.1, 0, 0, 1); f.addColorStop(0, 'rgba(255,255,255,.35)'); f.addColorStop(1, 'rgba(90,60,30,.2)'); g.fillStyle = f; g.beginPath(); g.moveTo(0, -1); g.lineTo(1, 0); g.lineTo(0, 1); g.lineTo(-1, 0); g.fill(); g.restore(); g.save(); g.translate(x, y); g.scale(0.36, 0.8); rosette(g, 0, 0, 1, o ? '#b8434a' : '#3d6f63', GOLD); g.restore(); }
+        g.fillStyle = trim; g.fillRect(0, 0, s, 46); g.fillRect(0, s - 46, s, 46); g.fillRect(0, 0, 22, s); g.fillRect(s - 22, 0, 22, s); g.fillStyle = GOLD; g.fillRect(22, 46, s - 44, 7); g.fillRect(22, s - 53, s - 44, 7); g.fillRect(22, 46, 4, s - 92); g.fillRect(s - 26, 46, 4, s - 92);
+      }
+      g.fillStyle = 'rgba(20,6,4,.07)'; for (let y = 0; y < s; y += 4) g.fillRect(0, y, s, 1.5); g.restore(); // the weave
+    }); });
+  silkTex.anisotropy = 8; const silkMat = cloth(silkTex, 0.14);
+  const into = (q, k) => { const uv = q.attributes.uv, cx = k % 2, cy = k >> 1; for (let i = 0; i < uv.count; i++) uv.setXY(i, (cx + 0.008 + uv.getX(i) * 0.984) / 2, 1 - (cy + 0.008 + (1 - uv.getY(i)) * 0.984) / 2); return q; }, silks = [];
+  // a round bolster, full in the middle, its ends gathered to a gold knot, settled a little under its own weight
+  const bolster = (x, y, z, r, len, k, turn = 0) => {
+    const L = len / 2 + r * 0.75, P = [[0.02, 0], [0.3, 0.03], [0.62, 0.02], [0.86, 0.06], [0.97, 0.16]], prof = [...P.map(([a, b]) => [a * r, -L + b * r * 1.6]), ...[-0.6, -0.3, 0, 0.3, 0.6].map((t) => [r * (1.04 - 0.05 * t * t), t * L]), ...P.slice().reverse().map(([a, b]) => [a * r, L - b * r * 1.6])];
+    const q = new THREE.LatheGeometry(prof.map((e) => new THREE.Vector2(...e)), low ? 24 : 36), p = q.attributes.position, uv = q.attributes.uv, span = [0, 0.04, 0.08, 0.11, 0.14, 0.27, 0.385, 0.5, 0.615, 0.73, 0.86, 0.89, 0.92, 0.96, 1];
+    for (let i = 0; i < p.count; i++) { const j = i % prof.length, end = j < 4 || j > prof.length - 5 ? 1 : 0, a = uv.getX(i) * Math.PI * 2, f = 1 + end * 0.035 * Math.cos(a * 12); p.setX(i, p.getX(i) * f); p.setZ(i, p.getZ(i) * f); uv.setY(i, span[j]); }
+    q.rotateZ(Math.PI / 2); for (let i = 0; i < p.count; i++) if (p.getY(i) < -r * 0.72) p.setY(i, -r * 0.72 + (p.getY(i) + r * 0.72) * 0.35);
+    q.computeVertexNormals(); { const n = q.attributes.normal, m = prof.length, e = p.count - m; for (let j = 0; j < m; j++) { const v = new THREE.Vector3(n.getX(j) + n.getX(e + j), n.getY(j) + n.getY(e + j), n.getZ(j) + n.getZ(e + j)).normalize(); n.setXYZ(j, v.x, v.y, v.z); n.setXYZ(e + j, v.x, v.y, v.z); } } // no seam along it
+    silks.push(into(q, k).rotateY(turn).translate(x, y, z));
+    return mergeGeometries([-1, 1].flatMap((s) => [ball(s * (L + 0.012), 0, 0, 0.03, 0.04, 0.04, GOLD, 10, 7), paint(new THREE.ConeGeometry(0.032, 0.11, 9).translate(s * (L + 0.03), -0.075, 0), GOLD)])).rotateY(turn).translate(x, y, z);
+  };
+  // the mattress: soft at the edges and a little fuller in the middle
+  const mattress = (() => { const w = 2.5, h = 0.15, d = 1.14, q = new THREE.BoxGeometry(w, h, d, 24, 4, 14), p = q.attributes.position, uv = q.attributes.uv, R = 0.06;
+    for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const ix = THREE.MathUtils.clamp(x, -w / 2 + R, w / 2 - R), iy = THREE.MathUtils.clamp(y, -h / 2 + R, h / 2 - R), iz = THREE.MathUtils.clamp(z, -d / 2 + R, d / 2 - R), v = new THREE.Vector3(x - ix, y - iy, z - iz); uv.setXY(i, x / w + 0.5, THREE.MathUtils.clamp(0.5 - z / d, 0, 1)); if (v.length() > R) v.setLength(R); x = ix + v.x; y = iy + v.y; z = iz + v.z; if (y > 0) y += 0.022 * (1 - (2 * x / w) ** 2) * (1 - (2 * z / d) ** 2) ; p.setXYZ(i, x, y, z); }
+    const n = q.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i) - THREE.MathUtils.clamp(p.getX(i), -w / 2 + R, w / 2 - R), p.getY(i) - THREE.MathUtils.clamp(p.getY(i), -h / 2 + R, h / 2 - R), p.getZ(i) - THREE.MathUtils.clamp(p.getZ(i), -d / 2 + R, d / 2 - R)); if (v.lengthSq() > 1e-8) { v.normalize(); n.setXYZ(i, v.x, v.y, v.z); } }
+    return into(q, 3).translate(0, 0.355, 0); })();
+  const backing = into(new THREE.BoxGeometry(2.6, 0.36, 0.03), 0).translate(0, 0.52, -0.62);
+  const seat = [box(2.7, 0.2, 1.3, 0, 0.16, 0, GOLD), box(2.62, 0.1, 1.31, 0, 0.16, 0, RED), box(2.76, 0.04, 1.36, 0, 0.27, 0, GOLD), 
     ...Array.from({ length: 11 }, (_, i) => ball(-1.2 + i * 0.24, 0.16, 0.66, 0.07, 0.035, 0.02, CREAM, 8, 5)), ...[-1, 1].flatMap((s) => [-1, 1].map((e) => turned([[0, 0], [0.09, 0], [0.06, 0.05], [0.1, 0.1]], s * 1.25, 0, e * 0.56, GOLD, 10))),
-    box(2.7, 0.05, 0.05, 0, 0.92, -0.62, GOLD), box(2.6, 0.4, 0.03, 0, 0.7, -0.62, RED), ...Array.from({ length: 7 }, (_, i) => ball(-1.05 + i * 0.35, 0.7, -0.6, 0.1, 0.15, 0.02, i % 2 ? CREAM : GOLD, 10, 6)), ...[-1, 1].map((s) => turned([[0, 0.3], [0.05, 0.3], [0.04, 0.9], [0.07, 0.96], [0.04, 1.03], [0, 1.12]], s * 1.33, 0, -0.62, GOLD, 10)),
-    bolster(0, 0.58, -0.36, 0.2, 1.3, '#a3222a'), bolster(-0.98, 0.51, 0.08, 0.13, 0.42, '#2d6a60', 1.5), bolster(0.98, 0.51, 0.08, 0.13, 0.42, '#2d6a60', -1.5)];
+    box(2.7, 0.05, 0.05, 0, 0.92, -0.62, GOLD), box(2.6, 0.04, 0.04, 0, 0.7, -0.62, GOLD), ...Array.from({ length: 15 }, (_, i) => turned([[0.012, 0.7], [0.022, 0.73], [0.012, 0.76], [0.026, 0.81], [0.012, 0.86], [0.02, 0.89], [0.012, 0.92]], -1.19 + i * 0.17, 0, -0.62, GOLD, 8)), ...[-1, 1].map((s) => turned([[0, 0.3], [0.05, 0.3], [0.04, 0.9], [0.07, 0.96], [0.04, 1.03], [0, 1.12]], s * 1.33, 0, -0.62, GOLD, 10)),
+    bolster(0, 0.58, -0.36, 0.2, 1.3, 0), bolster(-0.98, 0.52, 0.08, 0.13, 0.42, 1, 1.5), bolster(0.98, 0.52, 0.08, 0.13, 0.42, 1, -1.5)];
   add(mergeGeometries(seat).translate(0, 0.03, -1.6), things, 'carpet');
-  add(mergeGeometries([bolster(-2.75, 0.24, -0.5, 0.2, 0.8, '#c98a2b', 1.35), bolster(2.75, 0.24, -0.5, 0.2, 0.8, '#c98a2b', -1.35)]), things, 'carpet');
+  const onSeat = silks.splice(0);
+  add(mergeGeometries([bolster(-2.75, 0.24, -0.5, 0.2, 0.8, 2, 1.35), bolster(2.75, 0.24, -0.5, 0.2, 0.8, 2, -1.35)]), things, 'carpet');
+  add(mergeGeometries([mergeGeometries([mattress, backing, ...onSeat]).translate(0, 0.03, -1.6), ...silks]), silkMat, 'carpet');
   // fruit on a gilt tray: a cut melon, pomegranates, oranges and grapes
   const tray = (r, h) => [[0, h], [r * 0.9, h], [r, h + 0.05], [r * 1.02, h + 0.045], [r * 0.93, h - 0.02], [r * 0.3, h - 0.03], [r * 0.24, 0.03], [r * 0.5, 0], [0, 0]];
   const melon = (() => { const q = new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 1.5).toNonIndexed(); q.scale(0.15, 0.13, 0.15); return [paint(q, '#c9a94e'), ...[[0, 0], [1.5 * Math.PI, 0]].map(([a]) => paint(new THREE.CircleGeometry(1, 20, -Math.PI / 2, Math.PI).scale(0.15, 0.13, 1).rotateY(a ? Math.PI - a : Math.PI), '#f0c27a')), ball(0, 0, 0, 0.05, 0.06, 0.05, '#e58f3f', 8, 6)]; })();
@@ -862,7 +896,7 @@ export function createCanopy(scene, place, { canvasTex, plant, lampMat, low }) {
   const hits = [['fruit', -1.15, 1.45, 0.95], ['ewer', 1.75, 0.95, 0.95], ['book', 0.62, 1.55, 0.8]].map(([what, x, z, s]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(s, what === 'ewer' ? 0.95 : 0.6, s).translate(x, 0.33, z)); m.visible = false; m.userData.what = () => what; g.add(m); return m; });
   return {
     group: g, hits: [...g.children.filter((o) => o.isMesh)],
-    setNight(n) { lights.visible = n > 0.05; for (const [m, k] of [[carpetMat, 0.42], [canopyMat, 0.34], [things, 0.42], [pageMat, 0.5]]) m.emissiveIntensity = lerp(m.userData.day, k, n); for (const m of [carpetMat, canopyMat, pageMat, things]) m.emissive.setRGB(1, lerp(1, 0.72, n), lerp(1, 0.42, n)); },
+    setNight(n) { lights.visible = n > 0.05; for (const [m, k] of [[carpetMat, 0.42], [canopyMat, 0.34], [things, 0.42], [silkMat, 0.42], [pageMat, 0.5]]) m.emissiveIntensity = lerp(m.userData.day, k, n); for (const m of [carpetMat, canopyMat, pageMat, silkMat, things]) m.emissive.setRGB(1, lerp(1, 0.72, n), lerp(1, 0.42, n)); },
     update(t) { uTime.value = t; },
   };
 }
