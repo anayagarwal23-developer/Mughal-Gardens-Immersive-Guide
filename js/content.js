@@ -103,12 +103,12 @@ export const WATER = [
   {
     title: 'Drawn from the well',
     text: 'The plains have few streams, so water had to be lifted. Babur described how it was done around Agra. A rope runs from a big bucket, over a roller held by a wooden fork, to a bullock. One person drives the bullock and another empties the bucket.',
-    pos: [-94, 11.5, 19], look: [-75, 4.4, 0], phone: { pos: [-91, 13, 17], look: [-76.6, 4.4, 1.5] },
+    pos: [-94, 11.5, 19], look: [-75, 4.4, 0], phone: { pos: [-94, 14.4, 18.6], look: [-77, 2.3, 2] },
   },
   {
     title: 'Across on arches',
     text: 'The bucket is tipped out high above the ground, into a channel carried on arches. Starting high is the secret: from here the water needs no pump, because its own weight pushes it all the way through the garden.',
-    pos: [-90, 13, 30], look: [-66, 4, 3], phone: { pos: [-83, 14, 29], look: [-69, 4.6, 3] },
+    pos: [-88, 13, 20], look: [-71, 2.4, 2], phone: { pos: [-87, 15, 20], look: [-69, 2.6, 2.5] },
   },
   {
     title: 'Hidden under the paths',
