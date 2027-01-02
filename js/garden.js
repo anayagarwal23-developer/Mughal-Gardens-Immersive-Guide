@@ -1188,8 +1188,11 @@ export function createGarden(canvas, opts = {}) {
       float away = length(vViewPosition), nearBy = 1.0 - smoothstep(9.0, 30.0, away);
       if (nearBy > 0.0) {
         vec2 q = vSpot + 128.0; float clump = sn(q * 2.7 + 3.0), fine = mix(0.5, sn(q * vec2(21.0, 13.0)) * 0.55 + sn(q.yx * vec2(37.0, 23.0)) * 0.45, 1.0 - smoothstep(4.0, 13.0, away)), worn = sn(q * 0.55) * 0.55 + sn(q * 1.7 + 7.0) * 0.45;
-        vec3 turf = mix(vec3(0.045, 0.085, 0.018), vec3(0.15, 0.215, 0.05), clump * 0.5 + fine * 0.5) * (0.6 + fine * 0.8), soil = mix(vec3(0.10, 0.060, 0.030), vec3(0.19, 0.120, 0.062), fine);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(turf, soil, 0.85 * smoothstep(0.55, 0.74, worn + (clump - 0.5) * 0.22 + (fine - 0.5) * 0.12)), nearBy * 0.92);
+        // blades lying this way and that: fine streaks, turned a different way in each clump
+        float lie = clump * 5.0, cs = cos(lie), sn1 = sin(lie); vec2 s1 = vec2(q.x * cs - q.y * sn1, q.x * sn1 + q.y * cs), s2 = vec2(s1.x * 0.62 - s1.y * 0.78, s1.x * 0.78 + s1.y * 0.62);
+        float blade = mix(0.5, max(sn(s1 * vec2(44.0, 6.0)), sn(s2 * vec2(39.0, 5.0) + 9.0)), 1.0 - smoothstep(5.0, 15.0, away)); fine = mix(fine, blade, 0.65);
+        vec3 turf = mix(vec3(0.055, 0.105, 0.020), vec3(0.19, 0.285, 0.062), clump * 0.4 + fine * 0.6) * (0.55 + fine * 0.9), soil = mix(vec3(0.10, 0.060, 0.030), vec3(0.19, 0.120, 0.062), fine);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(turf, soil, 0.6 * smoothstep(0.62, 0.82, worn + (clump - 0.5) * 0.22 + (fine - 0.5) * 0.12)), nearBy * 0.92);
       }`); }; }
   const outside = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400, 24, 24), mats.field);
   // the picture of the fields is made to be seen from above: at your feet it gives way to grass
@@ -2479,11 +2482,11 @@ export function createGarden(canvas, opts = {}) {
 
   // ---- turf ----
   // round your feet the beds are real grass, blade by blade; it thins out into the painted lawn further away
-  const TURF = lowPower ? 7 : 11, CELL = 0.5, turfMax = Math.ceil(Math.PI * TURF * TURF / CELL / CELL * 0.72) + 60;
+  const TURF = lowPower ? 11 : 14, CELL = 0.5, turfMax = Math.ceil(Math.PI * TURF * TURF / CELL / CELL * 0.72) + 60;
   const turf = (() => {
     const p = [], c = [], q = rng(404), k = new THREE.Color(), lo = new THREE.Color('#35521c'), hi = new THREE.Color('#8fb455');
     for (let i = 0; i < 20; i++) {
-      const x = (q() - 0.5) * 0.62, z = (q() - 0.5) * 0.62, a = q() * 6.28, h = 0.1 + q() * 0.13, w = 0.008 + q() * 0.006, lean = 0.02 + q() * 0.08, b = q() * 6.28, ux = Math.cos(a) * w, uz = Math.sin(a) * w, lx = Math.cos(b) * lean, lz = Math.sin(b) * lean, tone = 0.8 + q() * 0.4;
+      const x = (q() - 0.5) * 0.62, z = (q() - 0.5) * 0.62, a = q() * 6.28, h = 0.11 + q() * 0.15, w = 0.013 + q() * 0.011, lean = 0.03 + q() * 0.11, b = q() * 6.28, ux = Math.cos(a) * w, uz = Math.sin(a) * w, lx = Math.cos(b) * lean, lz = Math.sin(b) * lean, tone = 0.8 + q() * 0.4;
       const A = [x - ux, 0, z - uz], B2 = [x + ux, 0, z + uz], C = [x - ux * 0.75 + lx * 0.35, h * 0.6, z - uz * 0.75 + lz * 0.35], D = [x + ux * 0.75 + lx * 0.35, h * 0.6, z + uz * 0.75 + lz * 0.35], E2 = [x + lx, h, z + lz];
       for (const v of [A, B2, C, B2, D, C, C, D, E2]) { p.push(...v); k.lerpColors(lo, hi, v[1] / 0.2).multiplyScalar(tone); c.push(k.r, k.g, k.b); }
     }
@@ -2500,7 +2503,7 @@ export function createGarden(canvas, opts = {}) {
     for (let i = Math.floor((c.x - R) / CELL); i <= (c.x + R) / CELL; i++) for (let j = Math.floor((c.z - R) / CELL); j <= (c.z + R) / CELL; j++) {
       const h = hash(i, j), x = (i + 0.5 + (h - 0.5) * 0.5) * CELL, z = (j + 0.5 + (hash(j, i) - 0.5) * 0.5) * CELL, dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz);
       if (d > R || dx * fx + dz * fz < -1.2 - d * 0.1 || k >= turfMax || !turfOn(x, z)) continue;
-      const q = 1 - THREE.MathUtils.smoothstep(d, R * 0.55, R), y = (0.75 + h * 0.6) * q, a = h * 6.28 * 3, w = 0.55 + 0.45 * q, ca = Math.cos(a) * w, sa = Math.sin(a) * w, o = k++ * 16;
+      const q = 1 - THREE.MathUtils.smoothstep(d, R * 0.6, R), y = (0.75 + h * 0.6) * q, a = h * 6.28 * 3, w = (0.55 + 0.45 * q) * (1 + 0.7 * d / R), ca = Math.cos(a) * w, sa = Math.sin(a) * w, o = k++ * 16;
       e[o] = ca; e[o + 1] = 0; e[o + 2] = -sa; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = y; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = sa; e[o + 9] = 0; e[o + 10] = ca; e[o + 11] = 0; e[o + 12] = x; e[o + 13] = -0.355; e[o + 14] = z; e[o + 15] = 1;
     }
     turf.count = k; turf.instanceMatrix.needsUpdate = true;
