@@ -1256,7 +1256,8 @@ function loop(now) {
         const d = walk.autoTurn && left > 1.6 ? Math.atan2(Math.sin(aim - walk.yaw), Math.cos(aim - walk.yaw)) : 0;
         walk.spin += (THREE.MathUtils.clamp(d * 3, -2.2, 2.2) - walk.spin) * Math.min(1, dt * 6); walk.yaw += walk.spin * dt;
         // after looking down at a flower or up at a tree, look ahead again on the way (a drag during the walk is left alone)
-        if (walk.autoTurn && left > 2.5) walk.pitch += (THREE.MathUtils.clamp(walk.pitch, -0.16, 0.2) - walk.pitch) * Math.min(1, dt * 2.2);
+        if (walk.autoTurn && left > 2.5) { // going up the steps, look up to where they lead
+          const up = heightAt(ax, az) > h + 0.3; walk.pitch += (THREE.MathUtils.clamp(walk.pitch, up ? 0.24 : -0.16, up ? 0.4 : 0.2) - walk.pitch) * Math.min(1, dt * 2.2); }
       }
       if (stepAcc > 1.4) { stepAcc = 0; Sound.step(); }
     } else walk.pace = walk.spin = 0;
@@ -1270,7 +1271,10 @@ function loop(now) {
       walk.pitch += (pitchT - walk.pitch) * Math.min(1, dt * 3);
       if (done && Math.abs(pitchT - walk.pitch) < 0.02) walk.facing = null;
     }
-    const gy = heightAt(walk.x, walk.z) + (walk.sit ? 1.36 : EYE + (onCarpet(walk.x, walk.z) ? 0.2 : 0));
+    // the eyes follow the ground a little late, so aim for the ground a little ahead: then on the steps they rise and sink with the feet
+    const ux = dt > 0 && walk.ox !== undefined ? (walk.x - walk.ox) / dt : 0, uz = dt > 0 && walk.oz !== undefined ? (walk.z - walk.oz) / dt : 0, lead = Math.hypot(ux, uz) < 16 ? 1 / 6 : 0; walk.ox = walk.x; walk.oz = walk.z;
+    const gh = heightAt(walk.x + ux * lead, walk.z + uz * lead), ground = gh + (gh > 0.05 && gh < 4.45 ? 0.25 : 0); // on a step: the tread stands above the slope
+    const gy = ground + (walk.sit ? 1.36 : EYE + (onCarpet(walk.x, walk.z) ? 0.2 : 0));
     walk.y += (gy - walk.y) * Math.min(1, dt * (walk.sit ? 2.6 : 6));
     placeWalk();
     const dw = Math.min(Math.abs(walk.x), Math.abs(walk.z), Math.hypot(walk.x, walk.z) * 0.6);

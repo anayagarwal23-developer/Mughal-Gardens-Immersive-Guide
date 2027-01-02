@@ -132,7 +132,9 @@ export function createPeacocks(scene, heightAt) {
   }
 
   const turn = (b, yaw, rate) => { let d = yaw - b.g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); b.g.rotation.y += THREE.MathUtils.clamp(d, -rate, rate); return Math.abs(d); };
-  let awake = true, lastX = 1e9, lastZ = 0, speed = 0;
+  let awake = true, lastX = 1e9, lastZ = 0, speed = 0, goX = 0, goZ = 0;
+  // paving, with no bed, water or steps under it
+  const clearPath = (x, z) => Math.abs(heightAt(x, z)) < 0.01 && Math.min(Math.abs(x), Math.abs(z)) > 1.75 && Math.max(Math.abs(x), Math.abs(z)) > 8.4;
   // where to go when a visitor comes too close: the place on its round that is well away from them, and not past them
   const refuge = (b, cam) => {
     const p = b.g.position, d = Math.hypot(p.x - cam.x, p.z - cam.z) || 1; let best = null, top = d + 0.5; // or stay, if nowhere is better
@@ -152,7 +154,7 @@ export function createPeacocks(scene, heightAt) {
     setAwake(on) { awake = on; for (const b of birds) { b.g.visible = on; b.hit.layers.set(on ? 0 : 5); } }, // peacocks fly up into the trees to sleep
     update(dt, t, cam) {
       if (!awake) return;
-      const went = Math.hypot(cam.x - lastX, cam.z - lastZ); lastX = cam.x; lastZ = cam.z; if (dt > 0 && went < 4) speed += (Math.min(9, went / dt) - speed) * Math.min(1, dt * 6);
+      const went = Math.hypot(cam.x - lastX, cam.z - lastZ); if (went > 0.001) { goX = (cam.x - lastX) / went; goZ = (cam.z - lastZ) / went; } lastX = cam.x; lastZ = cam.z; if (dt > 0 && went < 4) speed += (Math.min(9, went / dt) - speed) * Math.min(1, dt * 6);
       for (const b of birds) {
         const p = b.g.position, dx = cam.x - p.x, dz = cam.z - p.z, d = Math.hypot(dx, dz), near = d < 15 && cam.y < 9;
         const here = d < 110 && cam.y < 70; b.g.visible = here && (d > 0.8 || cam.y > 4); if (!here) continue;
@@ -165,6 +167,12 @@ export function createPeacocks(scene, heightAt) {
           b.open = Math.max(0, b.open - dt / 0.8); b.shiver = 0; b.wait = 1;
           if (b.open < 0.5 && stroll(b, b.shy, 1.7, dt)) { b.shy = refuge(b, cam) || b.shy; neckTurn = THREE.MathUtils.clamp(Math.atan2(Math.sin(Math.atan2(dx, dz) - b.g.rotation.y), Math.cos(Math.atan2(dx, dz) - b.g.rotation.y)), -1.1, 1.1); } // nowhere better: it stands and watches you
           else head = Math.sin(b.stride * 2) * 0.09;
+          // right in the way of someone walking: it hurries to the side of the path
+          const ahead = -dx * goX - dz * goZ, side = dx * goZ - dz * goX; // (how far in front of them, and how far off their line)
+          if (speed > 1.5 && ahead > -0.5 && ahead < 8 && Math.abs(side) < 2) for (const k of side < 0 ? [-1, 1] : [1, -1]) {
+            const s = dt * 2.6 * k, nx = p.x - goZ * s, nz = p.z + goX * s;
+            if (clearPath(nx, nz)) { p.x = nx; p.z = nz; b.stride += dt * 14; b.stepped = true; break; }
+          }
         } else if (b.want) {
           // turns to face the visitor, tail up, shivering it now and then so the eyes shimmer
           b.shown += dt; turn(b, Math.atan2(dx, dz) + Math.sin(t * 0.35 + b.ph) * 0.28, dt * 1.1);
