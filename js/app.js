@@ -195,7 +195,7 @@ const WALK_HINT = finePointer
 if (finePointer) $('#hint').innerHTML = '<b>Drag</b> to look&ensp;·&ensp;<b>Scroll</b> to zoom&ensp;·&ensp;<b>Click</b> anything to learn about it';
 const LOOK_HINT = $('#hint').innerHTML;
 // how far back to stand to look at each kind of thing
-const STAND = { rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, elephant: 6, fountain: 6, lotus: 4.5, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4, peacock: 4.2, canopy: 7, fruit: 1.7, ewer: 1.7, book: 1.5 };
+const STAND = { peacock: 6.2, rose: 1.8, tulip: 1.8, narcissus: 1.8, iris: 1.8, jasmine: 1.8, shrub: 2.2, lawn: 3, cypress: 4.5, mango: 5, orange: 4.5, pomegranate: 4, chinar: 8, elephant: 6, fountain: 6, lotus: 4.5, pool: 9, qfountain: 5, channel: 3, wall: 6, tower: 10, gate: 16, 'chhatri-gate': 18, steps: 8, terrace: 9, 'terrace-top': 6, tomb: 26, dome: 34, chhatri: 30, cenotaph: 3.4, 'tomb-inside': 4, peacock: 4.2, canopy: 7, fruit: 1.7, ewer: 1.7, book: 1.5 };
 
 // at night, a tap on the sky sends up a firework that bursts just there
 let rainSeen = false;
@@ -322,11 +322,16 @@ function onTap(cx, cy) {
   const gx = hit.point.x, gz = hit.point.z;
   const groundY = hit.point.y < 2 ? hit.point.y : heightAt(gx, gz);
   picked.position.set(gx, groundY + 0.08, gz); picked.material.opacity = 1; picked.userData.t = 0;
+  if (id === 'peacock' && mode === 'walk') picked.material.opacity = 0; // it walks off, and the ring would stay behind
   picked.material.depthTest = false;
   picked.scale.setScalar(Math.max(0.6, Math.min(4, camera.position.distanceTo(hit.point) / 14)));
   if (id === 'elephant') { // the ring goes round its feet, and close by the whole animal is shown above its card
     const e = hit.object.parent.position, at = new THREE.Vector3(e.x, 2.5, e.z); picked.position.set(e.x, 0.08, e.z); picked.scale.setScalar(3.4); picked.material.depthTest = true;
     if (mode === 'walk' && camera.position.distanceTo(at) < 13) { at.span = { low: 0, high: 5.6, r: 2.7 }; walk.facing = null; present = at; openCard(info, { point: at, id, arrived: true }); return; }
+  }
+  if (id === 'peacock' && mode === 'walk' && camera.position.distanceTo(hit.point) < 13) { // the view goes with the bird, and leaves room for its tail
+    const at = G.peacocks.birds.find((b) => b.hit === hit.object)?.g.position;
+    if (at) { at.span = { low: 0, high: 2.5, r: 1.75 }; walk.facing = null; present = at; openCard(info, { point: at, id, arrived: true }); return; }
   }
   openCard(info, { point: hit.point.clone(), id });
 }

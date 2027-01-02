@@ -132,7 +132,19 @@ export function createPeacocks(scene, heightAt) {
   }
 
   const turn = (b, yaw, rate) => { let d = yaw - b.g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); b.g.rotation.y += THREE.MathUtils.clamp(d, -rate, rate); return Math.abs(d); };
-  let awake = true;
+  let awake = true, lastX = 1e9, lastZ = 0, speed = 0;
+  // where to go when a visitor comes too close: the place on its round that is well away from them, and not past them
+  const refuge = (b, cam) => {
+    const p = b.g.position, d = Math.hypot(p.x - cam.x, p.z - cam.z) || 1; let best = null, top = d + 0.5; // or stay, if nowhere is better
+    for (const q of b.home) { const ex = q[0] - p.x, ez = q[1] - p.z, r = Math.hypot(ex, ez); if (r < 0.3) continue;
+      const score = Math.hypot(q[0] - cam.x, q[1] - cam.z) + 3.5 * Math.min(0, (ex * (p.x - cam.x) + ez * (p.z - cam.z)) / (r * d)); if (score > top) { top = score; best = q; } }
+    return best;
+  };
+  const stroll = (b, [tx, tz], pace, dt) => { // one step towards a place; true once there
+    const p = b.g.position, ex = tx - p.x, ez = tz - p.z, r = Math.hypot(ex, ez); if (r < 0.15) return true;
+    if (turn(b, Math.atan2(ex, ez), dt * (pace > 1 ? 5 : 1.8)) < 0.9) { const s = Math.min(r, dt * pace); p.x += ex / r * s; p.z += ez / r * s; p.y = heightAt(p.x, p.z); b.stride += s * (pace > 1 ? 7 : 11); b.stepped = true; }
+    return false;
+  };
   return {
     hits: birds.map((b) => b.hit), birds,
     // a tap on a bird: it fans its tail at once
@@ -140,13 +152,20 @@ export function createPeacocks(scene, heightAt) {
     setAwake(on) { awake = on; for (const b of birds) { b.g.visible = on; b.hit.layers.set(on ? 0 : 5); } }, // peacocks fly up into the trees to sleep
     update(dt, t, cam) {
       if (!awake) return;
+      const went = Math.hypot(cam.x - lastX, cam.z - lastZ); lastX = cam.x; lastZ = cam.z; if (dt > 0 && went < 4) speed += (Math.min(9, went / dt) - speed) * Math.min(1, dt * 6);
       for (const b of birds) {
         const p = b.g.position, dx = cam.x - p.x, dz = cam.z - p.z, d = Math.hypot(dx, dz), near = d < 15 && cam.y < 9;
-        b.g.visible = d < 110 && cam.y < 70; if (!b.g.visible) continue;
+        const here = d < 110 && cam.y < 70; b.g.visible = here && (d > 0.8 || cam.y > 4); if (!here) continue;
         if (b.rest > 0) b.rest -= dt;
         if (near && !b.want && b.rest <= 0) { b.want = 1; b.shown = 0; }
-        let head = 0, neckTurn = 0, moving = false;
-        if (b.want) {
+        let head = 0, neckTurn = 0; b.stepped = false;
+        // it keeps its distance: someone close, or coming fast, and the tail goes down and it walks off; it shows off from where all of it can be seen
+        const room = 4.6 + speed * 0.45; if (cam.y < 9 && d < (b.shy ? 5.8 : room)) { if (!b.shy) b.shy = refuge(b, cam) || [p.x, p.z]; } else b.shy = null;
+        if (b.shy) {
+          b.open = Math.max(0, b.open - dt / 0.8); b.shiver = 0; b.wait = 1;
+          if (b.open < 0.5 && stroll(b, b.shy, 1.7, dt)) { b.shy = refuge(b, cam) || b.shy; neckTurn = THREE.MathUtils.clamp(Math.atan2(Math.sin(Math.atan2(dx, dz) - b.g.rotation.y), Math.cos(Math.atan2(dx, dz) - b.g.rotation.y)), -1.1, 1.1); } // nowhere better: it stands and watches you
+          else head = Math.sin(b.stride * 2) * 0.09;
+        } else if (b.want) {
           // turns to face the visitor, tail up, shivering it now and then so the eyes shimmer
           b.shown += dt; turn(b, Math.atan2(dx, dz) + Math.sin(t * 0.35 + b.ph) * 0.28, dt * 1.1);
           b.open = Math.min(1, b.open + dt / 2.2); b.shiver = smooth(Math.sin(t * 0.9 + b.ph), 0.1, 0.6);
@@ -156,13 +175,12 @@ export function createPeacocks(scene, heightAt) {
           b.open = Math.max(0, b.open - dt / 1.8);
           if (b.wait > 0) { b.wait -= dt; head = smooth(Math.sin(t * 0.8 + b.ph * 3), 0.25, 0.6) * (1.55 + 0.12 * Math.sin(t * 9)); neckTurn = Math.sin(t * 0.5 + b.ph) * 0.5 * (head > 0.2 ? 0 : 1); } // pecks about, looks round
           else if (b.open < 0.05) {
-            const [tx, tz] = b.home[b.at], ex = tx - p.x, ez = tz - p.z, r = Math.hypot(ex, ez);
-            if (r < 0.15) { b.at = (b.at + 1) % b.home.length; b.wait = 4 + (b.ph * 7 + t) % 5; }
-            else if (turn(b, Math.atan2(ex, ez), dt * 1.8) < 0.9) { const s = Math.min(r, dt * 0.42); p.x += ex / r * s; p.z += ez / r * s; p.y = heightAt(p.x, p.z); b.stride += s * 11; moving = true; head = Math.sin(b.stride * 2) * 0.09; }
+            if (stroll(b, b.home[b.at], 0.42, dt)) { b.at = (b.at + 1) % b.home.length; b.wait = 4 + (b.ph * 7 + t) % 5; }
+            else if (b.stepped) head = Math.sin(b.stride * 2) * 0.09;
           }
         }
         b.neck.rotation.x += (head - b.neck.rotation.x) * Math.min(1, dt * 7); b.neck.rotation.y += (neckTurn - b.neck.rotation.y) * Math.min(1, dt * 3);
-        b.legs.forEach((l, i) => { l.rotation.x += ((moving ? Math.sin(b.stride + i * Math.PI) * 0.5 : 0) - l.rotation.x) * Math.min(1, dt * 12); });
+        b.legs.forEach((l, i) => { l.rotation.x += ((b.stepped ? Math.sin(b.stride + i * Math.PI) * 0.5 : 0) - l.rotation.x) * Math.min(1, dt * 12); });
         if (Math.abs(b.open - b.drawn) > 0.002 || (b.open > 0.9 && b.shiver > 0.05 && d < 25)) pose(b, t);
       }
     },
