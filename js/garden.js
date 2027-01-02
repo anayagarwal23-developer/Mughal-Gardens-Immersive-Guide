@@ -1201,10 +1201,15 @@ export function createGarden(canvas, opts = {}) {
     sh.fragmentShader = 'varying vec2 vGround;\nfloat gh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nfloat gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       float nearBy = 1.0 - smoothstep(14.0, 60.0, length(vViewPosition));
       if (nearBy > 0.0) {
-        // grass and bare earth in patches, then clumps, then blades that fade out before they grow too fine to see
-        vec2 q = mod(vGround, 512.0); float dist = length(vViewPosition), patchy = gn(q * 0.23) * 0.6 + gn(q * 0.9 + 7.0) * 0.4, clump = gn(q * 3.1 + 3.0), fine = mix(0.5, gn(q * vec2(17.0, 11.0)) * 0.6 + gn(q.yx * vec2(29.0, 19.0)) * 0.4, 1.0 - smoothstep(5.0, 16.0, dist));
-        vec3 turf = mix(vec3(0.085, 0.105, 0.026), vec3(0.17, 0.165, 0.05), clump * 0.6 + fine * 0.4), soil = vec3(0.21, 0.125, 0.06);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(turf, soil, smoothstep(0.56, 0.74, patchy + (clump - 0.5) * 0.25)) * (0.62 + fine * 0.76), nearBy * 0.9);
+        // grass and bare earth in patches, then tussocks, then blades; each fades out before it grows too fine to see
+        vec2 q = mod(vGround, 512.0); float dist = length(vViewPosition), mid = 1.0 - smoothstep(16.0, 44.0, dist), close = 1.0 - smoothstep(5.0, 17.0, dist);
+        float patchy = gn(q * 0.23) * 0.55 + gn(q * 0.9 + 7.0) * 0.3 + gn(q * 2.3 + 1.0) * 0.15, clump = gn(q * 3.1 + 3.0), tussock = mix(0.5, gn(q * 7.3 + clump * 1.5) * 0.6 + gn(q.yx * 12.7 + 5.0) * 0.4, mid);
+        float lie = clump * 5.0, cs = cos(lie), sn1 = sin(lie); vec2 s1 = vec2(q.x * cs - q.y * sn1, q.x * sn1 + q.y * cs), s2 = vec2(s1.x * 0.62 - s1.y * 0.78, s1.x * 0.78 + s1.y * 0.62);
+        float blade = mix(0.5, max(gn(s1 * vec2(42.0, 6.0)), gn(s2 * vec2(37.0, 5.0) + 9.0)), close), grit = mix(0.5, gn(q * 31.0) * 0.5 + gn(q * 13.0) * 0.5, close), g1 = tussock * 0.55 + blade * 0.45;
+        vec3 turf = mix(vec3(0.060, 0.088, 0.018), vec3(0.225, 0.250, 0.070), g1); turf = mix(turf, turf * vec3(1.45, 1.12, 0.95), smoothstep(0.45, 0.8, gn(q * 0.41 + 20.0))); // green, and sun-dried in places
+        vec3 soil = mix(vec3(0.165, 0.098, 0.048), vec3(0.285, 0.180, 0.095), grit * 0.6 + tussock * 0.4);
+        float bare = smoothstep(0.52, 0.68, patchy + (tussock - 0.5) * 0.28 + (blade - 0.5) * 0.10);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(turf * (0.62 + g1 * 0.8), soil * (0.8 + tussock * 0.4), bare), nearBy * 0.94);
       }`);
   };
   outside.rotation.x = -Math.PI / 2; outside.position.y = -0.4; outside.receiveShadow = true; scene.add(outside);

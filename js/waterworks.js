@@ -55,15 +55,31 @@ export function createWaterworks(scene, { mats, boxFrom, plant, canvasTex, beds,
     for (let i = 0; i < 260; i++) soft(GX + (q() - 0.5) * GW, GZ + (q() - 0.5) * GD, 1 + q() * 3, 1 + q() * 3, q() < 0.45 ? '176,162,96' : q() < 0.7 ? '104,122,56' : '128,138,66', 1);
     const E = '172,130,86'; soft(X, WELL + 1, 7, 6.5, E, 9); soft(X - 3.6, -2, 3, 13, E, 9); soft(X, -23, 5.5, 5, E, 8); for (let k = 0; k < 9; k++) soft(X - 3 - k * 2, WELL + 3 + k * 1.6 + Math.sin(k) * 0.6, 2.4, 2.2, E, 3); // the way people come with their pots
     soft(X, WELL + 0.6, 3.7, 3.4, '84,58,38', 5);
-    const blades = s * 16; for (let i = 0; i < blades; i++) { const x = q() * s, y = q() * s; g.strokeStyle = ['rgba(156,168,84,.75)', 'rgba(82,98,40,.6)', 'rgba(206,192,122,.6)'][(q() * 3) | 0]; g.lineWidth = s / 1024; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (q() - 0.5) * 4, y - 2 - q() * 4); g.stroke(); }
+    const blades = s * 5; for (let i = 0; i < blades; i++) { const x = q() * s, y = q() * s; g.strokeStyle = ['rgba(156,168,84,.4)', 'rgba(92,108,46,.3)', 'rgba(206,192,122,.35)'][(q() * 3) | 0]; g.lineWidth = s / 1024; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (q() - 0.5) * 4, y - 2 - q() * 4); g.stroke(); }
     for (let i = 0; i < 700; i++) { const a = q() * 7, R = Math.sqrt(q()) * 7, x = px(X + Math.cos(a) * R), y = pz(WELL + Math.sin(a) * R); g.fillStyle = q() < 0.5 ? 'rgba(196,164,122,.7)' : 'rgba(92,64,42,.6)'; g.beginPath(); g.arc(x, y, (0.5 + q()) * s / 1024, 0, 7); g.fill(); }
     // it melts into the fields at its edges
     const im = g.getImageData(0, 0, s, s), d = im.data; for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const wob = 0.03 * Math.sin(x / s * 19) + 0.03 * Math.sin(y / s * 23 + 1), e = (Math.min(x, s - x, y, s - y) / s + wob) / 0.14; d[(y * s + x) * 4 + 3] = 255 * smooth(e, 0.1, 1); } g.putImageData(im, 0, 0); });
-  { const m = add(new THREE.PlaneGeometry(GW, GD).rotateX(-Math.PI / 2).translate(GX, -0.365, GZ), new THREE.MeshLambertMaterial({ map: ground, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 }), all, false); m.renderOrder = -1; }
+  const groundMat = new THREE.MeshLambertMaterial({ map: ground, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
+  // the picture gives the lie of the land; tussocks, blades and crumbs of earth are worked out at each point, so it is never a blur
+  groundMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec2 vGround;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGround = position.xz;');
+    sh.fragmentShader = `varying vec2 vGround;
+      float gh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }
+    ` + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      { vec2 q = vGround + 200.0; float dist = length(vViewPosition), mid = 1.0 - smoothstep(24.0, 60.0, dist), close = 1.0 - smoothstep(6.0, 18.0, dist);
+        float clump = gn(q * 1.9 + 3.0), tussock = mix(0.5, gn(q * 4.7 + clump * 1.5) * 0.6 + gn(q.yx * 9.3 + 5.0) * 0.4, mid), lie = clump * 5.0, cs = cos(lie), sn = sin(lie);
+        vec2 s1 = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs), s2 = vec2(s1.x * 0.62 - s1.y * 0.78, s1.x * 0.78 + s1.y * 0.62);
+        float blade = mix(0.5, max(gn(s1 * vec2(42.0, 6.0)), gn(s2 * vec2(37.0, 5.0) + 9.0)), close), crumb = mix(0.5, gn(q * 29.0) * 0.5 + gn(q * 14.0) * 0.5, close);
+        vec3 c = diffuseColor.rgb; float green = smoothstep(-0.03, 0.05, c.g - c.r + (tussock - 0.5) * 0.10); // ragged where the grass gives out
+        vec3 grass = c * mix(vec3(0.50, 0.58, 0.38), vec3(1.42, 1.46, 1.20), clump * 0.25 + tussock * 0.35 + blade * 0.4), earth = c * (0.66 + tussock * 0.34 + crumb * 0.36);
+        diffuseColor.rgb = mix(earth, grass, green); }`);
+  };
+  { const m = add(new THREE.PlaneGeometry(GW, GD).rotateX(-Math.PI / 2).translate(GX, -0.365, GZ), groundMat, all, false); m.renderOrder = -1; }
   // tufts of grass, thicker along the foot of the walls
   { const tuftMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); tuftMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); }; // lit from above, whichever side of a blade you see
-    const q = rng(4401), n = low ? 260 : 800, blade = (a, h) => { const c = Math.cos(a), d = Math.sin(a), w = 0.035; return [-d * w, 0, c * w, d * w, 0, -c * w, c * h * 0.45, h, d * h * 0.45]; }, pos = [], col = [];
-    for (let k = 0; k < 9; k++) { pos.push(...blade(k * 2.4, 0.55 + 0.45 * ((k * 7 % 5) / 5))); for (const l of [0.42, 0.42, 1]) col.push(l, l, l); }
+    const q = rng(4401), n = low ? 420 : 1100, blade = (a, h, b) => { const c = Math.cos(a), d = Math.sin(a), w = 0.022, at = (o, y, s) => [c * o - d * s, y, d * o + c * s], l0 = at(b, 0, -w), r0 = at(b, 0, w), l1 = at(b + h * 0.14, h * 0.6, -w * 0.8), r1 = at(b + h * 0.14, h * 0.6, w * 0.8), tip = at(b + h * 0.42, h, 0); return [...l0, ...r0, ...r1, ...l0, ...r1, ...l1, ...l1, ...r1, ...tip]; }, pos = [], col = [];
+    for (let k = 0; k < 9; k++) { pos.push(...blade(k * 2.4, 0.4 + 0.4 * ((k * 7 % 5) / 5), 0.02 + (k % 3) * 0.05)); for (const l of [0.5, 0.5, 0.85, 0.5, 0.85, 0.85, 0.85, 0.85, 1.2]) col.push(l, l, l); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     const m = new THREE.InstancedMesh(g, tuftMat, n), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), c = new THREE.Color(); let i = 0;
     while (i < n) { const foot = q() < 0.45, k = q() < 0.5 ? -1 : 1, x = foot ? X + k * (2.35 + q() * q() * 1.4) : GX + (q() - 0.5) * 36, z = foot ? -21 + q() * 26 : GZ + (q() - 0.5) * 50; if (!foot && (Math.abs(x - X) < 2.5 && z > -21.5 && z < 6 || Math.hypot(x - X, z - WELL) < 5 || x > -60 || (z > 3.6 && z < 5.6 && x > X))) continue;
@@ -71,10 +87,17 @@ export function createWaterworks(scene, { mats, boxFrom, plant, canvasTex, beds,
     m.receiveShadow = true; all.add(m); }
   // ---- running water ----
   const uTime = { value: 0 }, wet = new THREE.ShaderMaterial({ uniforms: { uTime, uNight: { value: 0 } }, side: THREE.DoubleSide,
-    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec3 vP; uniform float uTime, uNight; void main(){
-      float a = sin(vP.x * 5.0 - uTime * 6.0 + sin(vP.z * 9.0) * 1.3) * sin(vP.x * 2.3 - uTime * 3.4 + vP.z * 7.0);
-      vec3 c = mix(vec3(0.16, 0.42, 0.50), vec3(0.72, 0.88, 0.92), smoothstep(0.45, 0.95, a) * 0.75); gl_FragColor = vec4(c * mix(1.0, 0.16, uNight), 1.0); }` });
+    vertexShader: 'varying vec3 vP, vE; void main(){ vP = position; vec4 w = modelMatrix * vec4(position, 1.0); vE = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `varying vec3 vP, vE; uniform float uTime, uNight;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      // ripples drawn out along the stream, two layers running at different speeds
+      float run(vec2 p){ return n(vec2(p.x * 1.5 - uTime * 2.3, p.y * 6.0 + 0.5 * sin(p.x * 1.3))) * 0.6 + n(vec2(p.x * 3.1 - uTime * 3.6, p.y * 11.0) + 7.0) * 0.4; }
+      void main(){
+        vec2 p = vP.xz + 200.0 + vec2(0.0, vP.y * 0.6); float d = length(vE), calm = 1.0 - smoothstep(18.0, 55.0, d), a = run(p), e = 0.06; vec2 tilt = vec2(run(p + vec2(e, 0.0)) - a, run(p + vec2(0.0, e)) - a) * vec2(1.6, 0.8) * calm;
+        float face = clamp(dot(vE / d, normalize(vec3(-tilt.x, 1.0, -tilt.y))), 0.0, 1.0), sky = 0.16 + 0.84 * pow(1.0 - face, 2.2);
+        vec3 c = mix(vec3(0.13, 0.33, 0.37) * (0.8 + 0.4 * a), vec3(0.66, 0.79, 0.86), sky); c += vec3(0.30, 0.34, 0.34) * smoothstep(0.64, 0.86, a) * (0.35 + 0.65 * calm);
+        gl_FragColor = vec4(c * mix(vec3(1.0), vec3(0.15, 0.17, 0.22), uNight), 1.0); }` });
   all.add(new THREE.Mesh(mergeGeometries([new THREE.PlaneGeometry(x1 - x0 + 0.3, 0.82).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, TOP + 0.24, CH), new THREE.PlaneGeometry(3.7, 1.75).rotateX(-Math.PI / 2).translate(X + 0.15, TOP + 0.3, 4.6)]), wet));
   // ---- wood: the fork and its roller ----
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: '#ffffff', emissiveIntensity: 0.05 });
