@@ -1250,6 +1250,8 @@ function loop(now) {
       else { // the head turns smoothly too: it starts and stops turning gently, and never whips round
         const d = walk.autoTurn && left > 1.6 ? Math.atan2(Math.sin(aim - walk.yaw), Math.cos(aim - walk.yaw)) : 0;
         walk.spin += (THREE.MathUtils.clamp(d * 3, -2.2, 2.2) - walk.spin) * Math.min(1, dt * 6); walk.yaw += walk.spin * dt;
+        // after looking down at a flower or up at a tree, look ahead again on the way (a drag during the walk is left alone)
+        if (walk.autoTurn && left > 2.5) walk.pitch += (THREE.MathUtils.clamp(walk.pitch, -0.16, 0.2) - walk.pitch) * Math.min(1, dt * 2.2);
       }
       if (stepAcc > 1.4) { stepAcc = 0; Sound.step(); }
     } else walk.pace = walk.spin = 0;
