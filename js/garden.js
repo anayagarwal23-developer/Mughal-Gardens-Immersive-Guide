@@ -834,11 +834,19 @@ function dappled(m) {
   return m;
 }
 
+// the colours of the clear sky, low down, above that and overhead, in the direction v: for the sky and for plain water under it
+const SKY_COLOURS = `void skyColours(vec3 v, vec3 sunAt, float ni, float du, float da, out vec3 hor, out vec3 mid, out vec3 zen){
+        zen = mix(vec3(0.20,0.42,0.78), vec3(0.008,0.014,0.045), ni), hor = mix(vec3(0.98,0.84,0.62), vec3(0.045,0.062,0.125), ni), mid = mix(vec3(0.50,0.66,0.86), vec3(0.022,0.036,0.09), ni);
+        float west = 0.5 + 0.5 * dot(normalize(v.xz + 1e-5), normalize(sunAt.xz)); // sunset burns brightest on the sun's side
+        // (sunrise is paler and pinker than sunset: gold and rose low down, lilac above, and blue overhead already)
+        hor = mix(hor, mix(mix(vec3(1.0, 0.44, 0.28), vec3(1.25, 0.50, 0.13), west), mix(vec3(1.02, 0.58, 0.52), vec3(1.25, 0.62, 0.32), west), da), du); mid = mix(mid, mix(mix(vec3(0.42, 0.26, 0.42), vec3(0.86, 0.36, 0.26), west), mix(vec3(0.72, 0.50, 0.66), vec3(0.90, 0.44, 0.40), west), da), du * 0.92); zen = mix(zen, mix(vec3(0.13, 0.14, 0.36), vec3(0.24, 0.32, 0.60), da), du * 0.8);
+      }
+`;
 function waterMaterial(sunDir) {
   return new THREE.ShaderMaterial({
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      uTime: { value: 0 }, uDeep: { value: new THREE.Color('#1f5560') }, uSky: { value: new THREE.Color('#8fb7dc') },
+      uTime: { value: 0 }, uDeep: { value: new THREE.Color('#1f5560') }, uSkyNow: { value: new THREE.Vector2() },
       uSun: { value: sunDir.clone() }, uSunCol: { value: new THREE.Color('#fff0d0') }, uNight: { value: 0 }, uDusk: { value: 0 }, uStorm: { value: 0 }, uMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 }, uFlow: { value: 1e4 }, uDrop: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -99, 0)) },
     }]),
     vertexShader: `varying vec3 vW; varying vec4 vM; uniform mat4 uMirrorM;
@@ -846,8 +854,8 @@ function waterMaterial(sunDir) {
       void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vM = uMirrorM * w; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
       }`,
-    fragmentShader: `uniform vec4 uDrop[6]; uniform sampler2D uFloor; uniform float uFlow, uTime, uNight, uDusk, uStorm, uMirrorOn; uniform sampler2D uMirror; uniform vec3 uDeep, uSky, uSun, uSunCol; varying vec3 vW; varying vec4 vM;
-      #include <fog_pars_fragment>
+    fragmentShader: `uniform vec4 uDrop[6]; uniform sampler2D uFloor; uniform float uFlow, uTime, uNight, uDusk, uStorm, uMirrorOn; uniform sampler2D uMirror; uniform vec3 uDeep, uSun, uSunCol; uniform vec2 uSkyNow; varying vec3 vW; varying vec4 vM;
+      ${SKY_COLOURS}      #include <fog_pars_fragment>
       // sunlight gathered by the ripples into bright moving threads on the floor
       float threads(vec2 q, float t){ q *= 2.3; q += 0.55 * vec2(sin(q.y * 1.3 + t), cos(q.x * 1.1 - t * 0.8));
         float a = 1.0 - abs(sin(q.x + 0.75 * sin(q.y * 1.7 + t * 0.7))), b = 1.0 - abs(sin(q.y * 1.1 + 0.8 * sin(q.x * 1.45 - t * 0.6)));
@@ -871,12 +879,16 @@ function waterMaterial(sunDir) {
         }
         vec3 n = normalize(vec3(d.x, 1.0, d.y));
         vec3 v = normalize(cameraPosition - vW);
-        float fr = 0.06 + 0.7 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+        // near the ground the water is a good mirror at a slant; from high above it is calmer
+        float fr = mix(0.10 + 0.10 * uDusk + 0.82 * pow(1.0 - max(dot(normalize(vec3(d.x * 0.5, 1.0, d.y * 0.5)), v), 0.0), 3.2), 0.06 + 0.7 * pow(1.0 - max(dot(n, v), 0.0), 5.0), smoothstep(16.0, 26.0, cameraPosition.y));
         vec3 r = reflect(-v, n);
         float spec = pow(max(dot(r, normalize(uSun)), 0.0), 220.0) * 3.0;
-        // reflected sky: blue overhead, warm haze low down, and the dark line of trees and walls along the edge
-        vec3 sky = mix(vec3(0.98,0.86,0.66), uSky, smoothstep(0.05, 0.45, r.y));
-        sky = mix(vec3(0.14,0.21,0.13), sky, smoothstep(0.0, 0.14, r.y + (d.x + d.y) * 0.03));
+        // for phones too slow for the real reflection: the sky's own colours, above a dark line of treetops that opens along the channels
+        vec3 sky = vec3(0.0); if (uMirrorOn < 1.0) { vec3 c = reflect(-v, normalize(vec3(d.x * 0.3, 1.0, d.y * 0.3))), hor, mid, zen; skyColours(c, uSun, uNight, uSkyNow.x, uSkyNow.y, hor, mid, zen);
+          sky = mix(mix(hor, mid, smoothstep(0.0, 0.18, c.y)), zen, smoothstep(0.15, 0.75, c.y)); sky = mix(sky, vec3(0.5, 0.53, 0.57), uStorm);
+          vec2 h = normalize(c.xz + 1e-5); float an = atan(h.y, h.x) * 11.0, tops = mix(0.07, 0.17 + 0.13 * pow(abs(sin(an)), 3.0) + 0.04 * sin(an * 2.7), smoothstep(0.06, 0.32, min(abs(h.x), abs(h.y))));
+          vec3 trees = vec3(0.05, 0.10, 0.045) * mix(vec3(1.0), vec3(0.85, 0.62, 0.6), uDusk) * (1.0 - 0.75 * uNight);
+          sky = mix(trees, sky, smoothstep(tops - 0.045, tops + 0.045, c.y)); }
         // deep water: darker where it is calm, a little brighter on ripple crests
         float crest = clamp(0.5 + (d.x - d.y) * 4.0, 0.0, 1.0);
         vec3 deep = mix(uDeep * 0.7, uDeep * 1.25, crest);
@@ -887,18 +899,17 @@ function waterMaterial(sunDir) {
           float wall = 0.0; if (pool) wall = max(abs(f.x), abs(f.y)) - 7.0; else if (vW.y < 0.0) wall = min(abs(f.x), abs(f.y)) - 1.2;
           vec3 bed = texture2D(uFloor, f * vec2(0.25, -0.25)).rgb * vec3(0.62, 0.95, 0.95); bed = mix(bed, vec3(0.6, 0.7, 0.68), smoothstep(0.0, 0.02, wall));
           float edge = pool ? 7.0 - max(abs(f.x), abs(f.y)) : 1.0; bed *= 0.72 + 0.28 * smoothstep(0.0, 0.7, edge); // a little shade at the foot of the rim
-          bed *= 0.7 + min(threads(f, t * 0.9), 1.3) * 0.75 * (1.0 - uNight) * (1.0 - uStorm * 0.8);
-          bed *= mix(vec3(1.0), vec3(0.09, 0.12, 0.2), uNight) * mix(vec3(1.0), vec3(1.0, 0.72, 0.55), uDusk * 0.7);
+          bed *= 0.7 + min(threads(f, t * 0.9), 1.3) * 0.75 * (1.0 - uNight) * (1.0 - uStorm * 0.8) * (1.0 - uDusk * 0.6);
+          bed *= mix(vec3(1.0), vec3(0.09, 0.12, 0.2), uNight) * mix(vec3(1.0), vec3(0.40, 0.36, 0.50), uDusk); // a low sun hardly reaches the floor, so the sky's reflection takes over
           float clear = exp(-go * (pool ? 0.95 : 1.5)); deep = mix(deep * 1.15, bed * vec3(0.66, 1.0, 1.06), clear); }
         // little sun sparkles on the ripples
         float sp = pow(max(sin(p.x * 9.0 + t * 2.3) * sin(p.y * 8.0 - t * 1.9), 0.0), 24.0) * pow(max(dot(r, normalize(uSun)), 0.0), 10.0);
-        sky = mix(sky, vec3(0.05, 0.075, 0.15) * (0.35 + smoothstep(0.0, 0.14, r.y)), uNight); deep *= mix(vec3(1.0), vec3(0.10, 0.13, 0.24), uNight); sky = mix(sky, vec3(0.95, 0.42, 0.2), uDusk * 0.7);
+        deep *= mix(vec3(1.0), vec3(0.10, 0.13, 0.24), uNight);
         // the real reflection of the tomb, trees and sky, shaken by the ripples (more up and down than sideways, as on real water)
         if (uMirrorOn > 0.0) {
           vec2 uv = vM.xy / vM.w + d * vec2(0.09, 0.25);
           vec3 m = texture2D(uMirror, clamp(uv, 0.002, 0.998)).rgb;
           sky = mix(sky, m, uMirrorOn);
-          fr = mix(fr, 0.10 + 0.82 * pow(1.0 - max(dot(normalize(vec3(d.x * 0.5, 1.0, d.y * 0.5)), v), 0.0), 3.2), uMirrorOn);
         }
         vec3 col = mix(deep, sky, fr) + mix(uSunCol, vec3(0.62, 0.75, 1.0) * 0.7, uNight) * (spec + sp * 0.35) * (1.0 - uStorm);
         gl_FragColor = vec4(col, 1.0);
@@ -915,17 +926,14 @@ function skyMaterial(sunDir) {
     uniforms: { uSun: { value: sunDir.clone() }, uTime: { value: 0 }, uNight: { value: 0 }, uDusk: { value: 0 }, uDawn: { value: 0 }, uStorm: { value: 0 }, uBow: { value: 0 } },
     vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `uniform vec3 uSun; uniform float uTime, uNight, uDusk, uDawn, uStorm, uBow; varying vec3 vP;
-      float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      ${SKY_COLOURS}      float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
       float fbm(vec2 p){ float a = 0.5, v = 0.0; for (int i = 0; i < 4; i++){ v += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return v; }
       void main(){
         vec3 vD = normalize(vP); // per pixel, or the sun and moon are lost between the dome's corners
         float y = max(vD.y, 0.0);
-        vec3 zen = mix(vec3(0.20,0.42,0.78), vec3(0.008,0.014,0.045), uNight), hor = mix(vec3(0.98,0.84,0.62), vec3(0.045,0.062,0.125), uNight), mid = mix(vec3(0.50,0.66,0.86), vec3(0.022,0.036,0.09), uNight);
-        float west = 0.5 + 0.5 * dot(normalize(vD.xz + 1e-5), normalize(uSun.xz)); // sunset burns brightest on the sun's side
-        // (sunrise is paler and pinker than sunset: gold and rose low down, lilac above, and blue overhead already)
-        hor = mix(hor, mix(mix(vec3(1.0, 0.44, 0.28), vec3(1.25, 0.50, 0.13), west), mix(vec3(1.02, 0.58, 0.52), vec3(1.25, 0.62, 0.32), west), uDawn), uDusk); mid = mix(mid, mix(mix(vec3(0.42, 0.26, 0.42), vec3(0.86, 0.36, 0.26), west), mix(vec3(0.72, 0.50, 0.66), vec3(0.90, 0.44, 0.40), west), uDawn), uDusk * 0.92); zen = mix(zen, mix(vec3(0.13, 0.14, 0.36), vec3(0.24, 0.32, 0.60), uDawn), uDusk * 0.8);
+        vec3 hor, mid, zen; skyColours(vD, uSun, uNight, uDusk, uDawn, hor, mid, zen); float west = 0.5 + 0.5 * dot(normalize(vD.xz + 1e-5), normalize(uSun.xz));
         vec3 c = mix(hor, mid, smoothstep(0.0, 0.18, y)); c = mix(c, zen, smoothstep(0.15, 0.75, y));
         if (vD.y < 0.0) c = hor * 0.95;
         // stars: one in a few cells of a fine grid over the sky, gently twinkling, hidden by cloud
@@ -2426,7 +2434,7 @@ export function createGarden(canvas, opts = {}) {
     horizon.lerpColors(DAY.fog, NIGHT.fog, n); sun.color.lerpColors(DAY.sun, NIGHT.sun, n); sun.intensity = L(DAY.sunI, NIGHT.sunI, n);
     hemi.color.lerpColors(DAY.sky, NIGHT.sky, n); hemi.groundColor.lerpColors(DAY.gnd, NIGHT.gnd, n); hemi.intensity = L(DAY.hemi, NIGHT.hemi, n);
     // the sun goes down in between: everything turns gold and rose, then blue
-    const dusk = Math.pow(Math.sin(Math.PI * Math.pow(night, 0.8)), 1.5); skyMat.uniforms.uDusk.value = dusk; water.uniforms.uDusk.value = dusk * (1 - 0.6 * dawn); skyMat.uniforms.uDawn.value = dawn; const rosy = dusk * dawn;
+    const dusk = Math.pow(Math.sin(Math.PI * Math.pow(night, 0.8)), 1.5); skyMat.uniforms.uDusk.value = dusk; water.uniforms.uDusk.value = dusk * (1 - 0.6 * dawn); water.uniforms.uSkyNow.value.set(dusk, dawn); skyMat.uniforms.uDawn.value = dawn; const rosy = dusk * dawn;
     horizon.lerp(warm.lerpColors(HAZE, MIST, dawn), dusk * 0.85); scene.fog.near = 170 - 158 * rosy; scene.fog.far = 900 - 490 * rosy; sun.color.lerp(warm.lerpColors(DUSK, SUNUP, dawn), dusk * 0.85); sun.intensity *= 1 - dusk * 0.25; hemi.color.lerp(ROSE, dusk * 0.7);
     uLamp.value = n;
     // under a pink sky red stone would lose its shading and turn a flat scarlet: keep its ochre, so it glows like an ember and the blocks still show
