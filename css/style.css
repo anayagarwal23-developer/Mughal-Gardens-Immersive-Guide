@@ -523,6 +523,9 @@ body[data-mode="overview"] .snap { bottom: calc(216px + var(--safe-b)); }
 .onplan { max-width: 440px; margin: 0 auto 16px; }
 .onplan .story { height: 100px; }
 #tourEnd .stories { margin-top: 18px; }
+.maplink { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; margin: -2px auto -8px; padding: 0 14px; font-size: 15px; font-weight: 600; color: var(--gold-l); border-radius: 12px; }
+.maplink svg { width: 17px; height: 17px; }
+.maplink:active { opacity: .7; }
 @media (max-width: 400px) { #tourEnd .story b { font-size: 16px; } #tourEnd .story .st { left: 10px; right: 4px; } }
 @media (hover: hover) and (pointer: fine) { .story:hover { filter: brightness(1.1); } }
 @media (max-width: 380px) { .story b { font-size: 17px; } .story .st { left: 10px; } }
@@ -580,3 +583,6 @@ body[data-mode="overview"] .snap { bottom: calc(216px + var(--safe-b)); }
   .tour { left: 20px; right: 20px; width: auto; max-width: 660px; margin: 0 auto; bottom: calc(28px + var(--safe-b)); padding: 18px 24px; }
   .tour h2 { font-size: 30px; } .caption { font-size: 18px; }
 }
+.maplink { white-space: nowrap; }
+@media (max-width: 345px) { #tourEnd .story b { font-size: 13.5px; } #tourEnd .display { font-size: 29px; } #tourEnd .story .display { font-size: 13.5px; } .maplink { font-size: 14px; padding: 0 4px; } }
+@media (orientation: landscape) and (max-height: 520px) { #tourEnd .ornament { display: none; } #tourEnd .sheetbody { padding: 14px 20px 10px; } #tourEnd .stories { margin-top: 10px; } #tourEnd .story { height: 76px; } #tourEnd .btn { min-height: 42px; } #tourEnd .stack { gap: 8px; margin-top: 10px; } }

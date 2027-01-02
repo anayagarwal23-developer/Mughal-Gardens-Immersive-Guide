@@ -24,7 +24,7 @@ export const TOUR = [
     title: 'Raised walkways',
     text: 'The paths are built higher than the flower beds. Walking along them, visitors looked down over the flowers, as if over a carpet. In fact, Persian carpets were often woven with this very pattern of channels, paths and flower beds, so that a garden could be carried indoors.',
     cues: [0, 3.02, 8.21], len: 17.4,
-    pos: [-50, 2.1, 1.8], look: [0, 0.4, 0],
+    pos: [-28.5, 4.4, 26], look: [-25.2, -0.8, 13],
   },
   {
     title: 'Running water',
@@ -48,7 +48,7 @@ export const TOUR = [
     title: 'Cypress and fruit trees',
     text: 'Tall, dark cypress trees line the main walkway. The cypress stays green all year, so it stood for eternity. Fruit trees, such as mango, orange and pomegranate, flower and fruit again every year, so they stood for life and renewal. Planting them together showed both ideas side by side.',
     cues: [0, 3.37, 7.17, 15.36], len: 19.2,
-    pos: [3.0, 1.75, 46], look: [6, 5, 12],
+    pos: [19, 2.4, 4.5], look: [18.6, 4.6, -20], phone: { pos: [-19, 2.6, -4.5], look: [-17.5, 4.4, 20] },
   },
   {
     title: 'Flowers',

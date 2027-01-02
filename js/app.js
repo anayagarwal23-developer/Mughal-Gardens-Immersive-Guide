@@ -1005,6 +1005,7 @@ $('#tourSpeed').onclick = () => {
 };
 $('#tourClose').onclick = () => { Sound.click(); endTour(true); };
 $('#againBtn').onclick = () => startTour(0);
+$('#realBtn').onclick = () => { $('#exploreBtn').onclick(); openSheet('#about'); const body = $('#about .sheetbody'); body.scrollTop += $('#realHead').getBoundingClientRect().top - body.getBoundingClientRect().top - 16; };
 $('#exploreBtn').onclick = () => { $('#tourEnd').classList.remove('open'); if (tour.dusk) { tour.dusk = 0; setNightTo(false); } }; // and a new morning
 
 // ---------------- computers: keyboard & mouse ----------------
